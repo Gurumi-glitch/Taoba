@@ -17,8 +17,10 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 ts-rs = "12"
-
-[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "cookies", "json"] }
+webpki-root-certs = "1.0.12"
+thiserror = "2.0.21"
+serde_json = "1.0.157"
 tracing = "0.1"
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -48,3 +50,9 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+[dev-dependencies]
+strum = { version = "0.28.0", features = ["derive"] }
+tauri = { version = "2", features = ["test"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6.5"
