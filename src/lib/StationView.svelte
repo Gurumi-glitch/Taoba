@@ -3,16 +3,15 @@
   import type { Station, StopId } from "./bindings/ipc";
   import { poll } from "./poll";
   import StopRow from "./StopRow.svelte";
+  import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
-  const SOURCE = "資料來源：桃園市政府公車動態系統";
 
   let { stopId }: { stopId: StopId } = $props();
 
   let shown = $state<Station | null>(null);
   let error = $state<string | null>(null);
   let updatedAt = $state(0);
-  let now = $state(Date.now());
 
   $effect(() => {
     const id = stopId;
@@ -37,16 +36,8 @@
     };
   });
 
-  $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
-    return () => clearInterval(tick);
-  });
-
   const routeCount = $derived(
     shown ? `${new Set(shown.rows.map((r) => r.routeNo)).size} 條路線` : "",
-  );
-  const age = $derived(
-    `${Math.max(0, Math.floor((now - updatedAt) / 1000))} 秒前更新`,
   );
 </script>
 
@@ -56,8 +47,8 @@
       <h1 class="title">{shown.name}</h1>
       <div class="caption muted">{routeCount}</div>
     </header>
-    <div class="tb-status top-line">
-      <span>{age}</span><span>{SOURCE}</span>
+    <div class="top-line">
+      <UpdateStatus {updatedAt} />
     </div>
     {#each shown.rows as row (row.routeId)}
       <StopRow {row} />

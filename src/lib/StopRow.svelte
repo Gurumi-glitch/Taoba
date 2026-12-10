@@ -1,7 +1,5 @@
-<script lang="ts">
+<script lang="ts" module>
   import type { Eta, Row } from "./bindings/ipc";
-
-  let { row }: { row: Row } = $props();
 
   type EtaView = {
     state: "is-live" | "is-sched" | "is-idle";
@@ -15,7 +13,7 @@
   }
 
   /** The big text, small word and colour of each ETA state. */
-  function etaView(eta: Eta): EtaView {
+  export function etaView(eta: Eta): EtaView {
     switch (eta.kind) {
       case "minutes":
         return {
@@ -47,6 +45,10 @@
       }
     }
   }
+</script>
+
+<script lang="ts">
+  let { row }: { row: Row } = $props();
 
   const view = $derived(etaView(row.eta));
   const destination = $derived(`往 ${row.destination}`);
