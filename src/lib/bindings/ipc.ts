@@ -10,9 +10,20 @@ export type AppInfo = {
 version: string, };
 
 /**
+ * A failed command: why it failed, and the text the UI shows for it.
+ */
+export type CommandError = { kind: FailureKind, message: string, };
+
+/**
  * What the site says about the next **Trip** at a **Stop**.
  */
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
+
+/**
+ * Why a request to the site failed. The text is what the UI shows; the UI
+ * reads the kind to decide whether to retry.
+ */
+export type FailureKind = "offline" | "unavailable" | "formatChanged";
 
 /**
  * The **Stations** around a [`Point`].

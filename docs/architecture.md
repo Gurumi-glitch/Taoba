@@ -35,7 +35,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 | Module | Job |
 |---|---|
 | `lib/api.ts` | Wraps each `invoke` call and parses the result into named types. |
-| `lib/poll.ts` | Refresh loop for the visible screen. Pauses when the app is in the background. |
+| `lib/poll.ts` | Refresh loop for the visible screen. Pauses when the app is in the background, backs off while the site fails, stops after a format change until 立即更新. |
 | Screens | Open: which screens the first version has. Candidates: route search, route view, stop view, favorites, nearby stops. |
 
 ## Open questions
