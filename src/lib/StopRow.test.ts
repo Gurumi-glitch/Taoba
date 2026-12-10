@@ -1,6 +1,6 @@
-import { render } from "@testing-library/svelte";
-import { expect, test } from "vitest";
-import type { Eta } from "./bindings/ipc";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
+import type { Eta, Row } from "./bindings/ipc";
 import StopRow from "./StopRow.svelte";
 
 type Case = {
@@ -63,19 +63,25 @@ const cases: Case[] = [
   },
 ];
 
+function rowWith(eta: Eta): Row {
+  return {
+    routeId: "LHY30101",
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    destination: "桃園巨蛋",
+    eta,
+  };
+}
+
 test.each(cases)(
   "$eta.kind shows $big",
   ({ eta, big, bigClass, sub, state }) => {
-    const row = {
-      routeId: "LHY30101",
-      routeGroup: "LHY30101,LHY30102",
-      routeNo: "1",
-      destination: "桃園巨蛋",
-      eta,
-    };
-    const { container } = render(StopRow, { row });
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      onroute: () => {},
+    });
 
-    expect(container.querySelector(".tb-pill")?.textContent).toBe("1");
+    expect(container.querySelector(".tb-pill")?.textContent?.trim()).toBe("1");
     expect(container.querySelector(".tb-dest")?.textContent).toBe(
       "往 桃園巨蛋",
     );
@@ -85,3 +91,13 @@ test.each(cases)(
     expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
   },
 );
+
+test("tapping the route number opens that route", async () => {
+  const onroute = vi.fn();
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, onroute });
+
+  await fireEvent.click(screen.getByRole("button", { name: "1" }));
+
+  expect(onroute).toHaveBeenCalledWith(row);
+});

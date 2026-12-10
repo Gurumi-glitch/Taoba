@@ -15,8 +15,16 @@
 <script lang="ts">
   import { GPUInitializationError, Map } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
+  import { showRoute, type RouteMap } from "./routeMap";
 
-  let { layout, inset }: { layout: Layout; inset: number } = $props();
+  let {
+    layout,
+    inset,
+    route,
+  }: { layout: Layout; inset: number; route: RouteMap | null } = $props();
+
+  /* Margin in px around a route line fitted into view. */
+  const FIT_PADDING = 64;
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
@@ -26,6 +34,9 @@
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
   let failed = $state(false);
+  let loaded = $state(false);
+  /* The bounds last fitted, so a refresh does not move the map. */
+  let fitted: string | null = null;
 
   $effect(() => {
     try {
@@ -59,11 +70,24 @@
           ],
         },
       });
+      map.on("load", () => (loaded = true));
     } catch (e) {
       if (!(e instanceof GPUInitializationError)) throw e;
       failed = true;
     }
     return () => map?.remove();
+  });
+
+  $effect(() => {
+    if (map && loaded) showRoute(map, route);
+  });
+
+  $effect(() => {
+    const bounds = route?.bounds;
+    const key = JSON.stringify(bounds ?? null);
+    if (!map || !loaded || !bounds || key === fitted) return;
+    fitted = key;
+    map.fitBounds(bounds, { padding: FIT_PADDING });
   });
 
   $effect(() => {

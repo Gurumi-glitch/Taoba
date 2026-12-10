@@ -2,6 +2,8 @@
   import About from "./lib/About.svelte";
   import StationView from "./lib/StationView.svelte";
   import MapView, { type Layout } from "./lib/MapView.svelte";
+  import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import type { RouteMap } from "./lib/routeMap";
   import Sheet from "./lib/Sheet.svelte";
 
   // 復興中正路口(桃園火車站), until the map and search open Stations.
@@ -12,6 +14,13 @@
 
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
+  let route = $state<RouteTarget | null>(null);
+  let routeMap = $state<RouteMap | null>(null);
+
+  function closeRoute(): void {
+    route = null;
+    routeMap = null;
+  }
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
@@ -20,8 +29,16 @@
 <svelte:window bind:innerWidth />
 
 {#snippet content()}
-  <StationView stopId={STATION_STOP_ID} />
-  <About />
+  {#if route}
+    <RouteView target={route} onback={closeRoute} bind:map={routeMap} />
+  {:else}
+    <StationView
+      stopId={STATION_STOP_ID}
+      onroute={({ routeGroup, routeId, routeNo }, stationName) =>
+        (route = { routeGroup, routeId, routeNo, stationName })}
+    />
+    <About />
+  {/if}
 {/snippet}
 
 <main class="tb-app frame">
@@ -31,10 +48,17 @@
     </aside>
   {/if}
   <div class="mapbox">
-    <MapView {layout} inset={layout === "phone" ? sheetHeight : 0} />
+    <MapView
+      {layout}
+      inset={layout === "phone" ? sheetHeight : 0}
+      route={routeMap}
+    />
   </div>
   {#if layout === "phone"}
-    <Sheet label="附近與最愛" bind:height={sheetHeight}>
+    <Sheet
+      label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
+      bind:height={sheetHeight}
+    >
       {@render content()}
     </Sheet>
   {/if}

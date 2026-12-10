@@ -1,13 +1,19 @@
 <script lang="ts">
   import { station } from "./api";
-  import type { Station, StopId } from "./bindings/ipc";
+  import type { Row, Station, StopId } from "./bindings/ipc";
   import { poll } from "./poll";
   import StopRow from "./StopRow.svelte";
+  import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
-  const SOURCE = "資料來源：桃園市政府公車動態系統";
 
-  let { stopId }: { stopId: StopId } = $props();
+  let {
+    stopId,
+    onroute,
+  }: {
+    stopId: StopId;
+    onroute: (row: Row, stationName: string) => void;
+  } = $props();
 
   let shown = $state<Station | null>(null);
   let error = $state<string | null>(null);
@@ -45,22 +51,18 @@
   const routeCount = $derived(
     shown ? `${new Set(shown.rows.map((r) => r.routeNo)).size} 條路線` : "",
   );
-  const age = $derived(
-    `${Math.max(0, Math.floor((now - updatedAt) / 1000))} 秒前更新`,
-  );
 </script>
 
 <section class="station" aria-label={shown ? `${shown.name} 到站` : "到站"}>
   {#if shown}
+    {@const name = shown.name}
     <header class="head">
       <h1 class="title">{shown.name}</h1>
       <div class="caption muted">{routeCount}</div>
     </header>
-    <div class="tb-status top-line">
-      <span>{age}</span><span>{SOURCE}</span>
-    </div>
+    <UpdateStatus {updatedAt} {now} />
     {#each shown.rows as row (row.routeId)}
-      <StopRow {row} />
+      <StopRow {row} onroute={(r) => onroute(r, name)} />
     {/each}
   {:else if error}
     <p class="body-sm muted message">{error}</p>
@@ -78,9 +80,6 @@
   }
   .muted {
     color: var(--ink-muted);
-  }
-  .top-line {
-    border-top: 1px solid var(--line);
   }
   .message {
     margin: 0;
