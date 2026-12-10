@@ -68,6 +68,7 @@ test.each(cases)(
   ({ eta, big, bigClass, sub, state }) => {
     const row = {
       routeId: "LHY30101",
+      routeGroup: "LHY30101,LHY30102",
       routeNo: "1",
       destination: "桃園巨蛋",
       eta,

@@ -1,7 +1,8 @@
-//! Tauri app: registers the commands the UI calls and the ebus client they
-//! share, and starts the window.
+//! Tauri app: registers the commands the UI calls, the ebus client and the
+//! device cache they share, and starts the window.
 
 mod commands;
+mod device_cache;
 mod domain;
 mod ebus;
 
@@ -17,11 +18,15 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             let home = reqwest::Url::parse(ebus::HOME)?;
             app.manage(ebus::Client::new(home)?);
+            let cache_dir = app.path().app_cache_dir()?;
+            app.manage(device_cache::DeviceCache::new(cache_dir));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
-            commands::station
+            commands::station,
+            commands::route,
+            commands::route_line
         ])
         .run(tauri::generate_context!())
 }

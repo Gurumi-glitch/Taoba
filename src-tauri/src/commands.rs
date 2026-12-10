@@ -1,6 +1,10 @@
 //! The Tauri commands the UI calls, and the types they return.
 use crate::{
+    device_cache::DeviceCache,
     domain::{
+        Route,
+        RouteGroup,
+        RouteLine,
         Station,
         StopId, //
     },
@@ -38,6 +42,27 @@ pub async fn station(
     ebus.stop_arrivals(&stop_id).await
 }
 
+/// Lists the **Stops**, ETAs and **Vehicles** of every **Direction** of the
+/// **Route** `group`.
+#[tauri::command]
+pub async fn route(
+    ebus: tauri::State<'_, ebus::Client>,
+    group: RouteGroup,
+) -> Result<Route, ebus::Error> {
+    ebus.route_live(&group).await
+}
+
+/// The lines of the **Route** `group`, kept on the device for a week.
+#[tauri::command]
+pub async fn route_line(
+    ebus: tauri::State<'_, ebus::Client>,
+    cache: tauri::State<'_, DeviceCache>,
+    group: RouteGroup,
+) -> Result<Vec<RouteLine>, ebus::Error> {
+    let name = format!("route-line-{}.json", group.0);
+    cache.kept_or_fetch(&name, ebus.route_line(&group)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -45,10 +70,13 @@ mod tests {
         Value,
         json, //
     };
+    use std::time::Duration;
     use tauri::Manager;
+    use tempfile::TempDir;
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
         matchers::{
+            body_json,
             header,
             method,
             path, //
@@ -76,22 +104,133 @@ mod tests {
     }
 
     async fn answer(site: &MockServer, response: ResponseTemplate) {
+        answer_at(site, STOP_ARRIVALS, response).await;
+    }
+
+    async fn answer_at(site: &MockServer, endpoint: &str, response: ResponseTemplate) {
         Mock::given(method("POST"))
-            .and(path(STOP_ARRIVALS))
+            .and(path(endpoint))
             .respond_with(response)
             .mount(site)
             .await;
     }
 
-    /// Runs the `station` command against `site` and returns what the UI gets.
-    async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
+    /// An app whose ebus client talks to `site`.
+    fn app_for(site: &MockServer) -> tauri::App<tauri::test::MockRuntime> {
         let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
         let app = tauri::test::mock_app();
         app.manage(ebus::Client::new(home).unwrap());
-        let result = station(app.state(), StopId(stop_id.to_owned())).await;
+        app
+    }
+
+    /// What the UI gets from a command's result.
+    fn to_ui<T: Serialize>(result: Result<T, ebus::Error>) -> Result<Value, Value> {
         result
-            .map(|s| serde_json::to_value(s).unwrap())
+            .map(|v| serde_json::to_value(v).unwrap())
             .map_err(|e| serde_json::to_value(e).unwrap())
+    }
+
+    /// Runs the `station` command against `site` and returns what the UI gets.
+    async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
+        let app = app_for(site);
+        to_ui(station(app.state(), StopId(stop_id.to_owned())).await)
+    }
+
+    const ROUTE_LIVE: &str = "/ibusWeb/api/routeLive/";
+    const ROUTE_1: &str = "LHY30101,LHY30102";
+
+    async fn run_route(site: &MockServer, group: &str) -> Result<Value, Value> {
+        let app = app_for(site);
+        to_ui(route(app.state(), RouteGroup(group.to_owned())).await)
+    }
+
+    #[tokio::test]
+    async fn route_1_lists_both_directions_with_stops_and_vehicles() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(ROUTE_LIVE))
+            .and(body_json(json!({"routeIds": ROUTE_1, "withShape": false})))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(sample("routeLive_route1_running.json")),
+            )
+            .mount(&site)
+            .await;
+
+        let route = run_route(&site, ROUTE_1).await.unwrap();
+
+        assert_eq!(
+            (&route["number"], &route["name"]),
+            (&json!("1"), &json!("中壢 - 桃園"))
+        );
+        let directions = route["directions"].as_array().unwrap();
+        let summary: Vec<(&Value, &Value, usize, usize)> = directions
+            .iter()
+            .map(|d| {
+                let stops = d["stops"].as_array().unwrap().len();
+                let vehicles = d["vehicles"].as_array().unwrap().len();
+                (&d["routeId"], &d["destination"], stops, vehicles)
+            })
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                (&json!("LHY30101"), &json!("桃園巨蛋"), 49, 14),
+                (&json!("LHY30102"), &json!("中壢分局"), 43, 19),
+            ]
+        );
+        let go = &directions[0];
+        assert_eq!(
+            go["stops"][4],
+            json!({
+                "stopId": "5550",
+                "name": "新生路",
+                "position": {"lon": 121.222_835_4, "lat": 24.959_314_4},
+                "eta": {"kind": "atStop"},
+                "vehiclePlate": "EAL-0565",
+            })
+        );
+        assert_eq!(go["stops"][0]["vehiclePlate"], Value::Null);
+        let vehicle = |plate: &str| {
+            go["vehicles"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|v| v["plate"] == plate)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(
+            vehicle("EAL-0565"),
+            json!({
+                "plate": "EAL-0565",
+                "position": {"lon": 121.222_801_666_666_67, "lat": 24.959_605},
+                "gpsTime": "2026-12-10T08:40:03Z",
+                "positionAgeS": 12,
+                "afterStop": 3,
+            })
+        );
+        assert_eq!(vehicle("EAL-5951")["afterStop"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_route_with_no_buses_has_no_vehicles() {
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            ROUTE_LIVE,
+            ResponseTemplate::new(200).set_body_json(sample("routeLive.json")),
+        )
+        .await;
+
+        let route = run_route(&site, "LHY34201").await.unwrap();
+
+        let directions = route["directions"].as_array().unwrap();
+        assert_eq!(directions.len(), 1);
+        assert_eq!(directions[0]["vehicles"], json!([]));
+        assert_eq!(
+            directions[0]["stops"][0]["eta"],
+            json!({"kind": "scheduled", "hour": 16, "minute": 0})
+        );
     }
 
     #[tokio::test]
@@ -152,6 +291,7 @@ mod tests {
             rows[1],
             json!({
                 "routeId": "LHY10501",
+                "routeGroup": "LHY10501",
                 "routeNo": "T105",
                 "destination": "桃園區公所",
                 "eta": {"kind": "arriving"},
@@ -170,7 +310,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(i, time)| {
-                json!({"routeId": format!("R{i}"), "routeNo": format!("{i}"), "dest": "終點", "time": time})
+                json!({"routeId": format!("R{i}"), "routeIds": format!("R{i}"), "routeNo": format!("{i}"), "dest": "終點", "time": time})
             })
             .collect();
         json!({
@@ -222,6 +362,146 @@ mod tests {
                 &json!({"kind": "noData"}),
                 &json!({"kind": "noData"}),
             ]
+        );
+    }
+
+    /// Runs `route_line` with the device cache in `dir`.
+    async fn run_route_line(site: &MockServer, dir: &TempDir, group: &str) -> Result<Value, Value> {
+        let app = app_for(site);
+        app.manage(DeviceCache::new(dir.path().to_owned()));
+        to_ui(route_line(app.state(), app.state(), RouteGroup(group.to_owned())).await)
+    }
+
+    /// Mounts a `routeLive` answer with the shape, for `times` requests.
+    async fn answer_shape(site: &MockServer, file: &str, times: u64) {
+        Mock::given(method("POST"))
+            .and(path(ROUTE_LIVE))
+            .and(body_json(json!({"routeIds": ROUTE_1, "withShape": true})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sample(file)))
+            .expect(times)
+            .mount(site)
+            .await;
+    }
+
+    fn line_lengths(lines: &Value) -> Vec<(&Value, usize)> {
+        lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| (&l["routeId"], l["points"].as_array().unwrap().len()))
+            .collect()
+    }
+
+    /// Ages every file in `dir` by `days`.
+    fn age_files(dir: &TempDir, days: u64) {
+        let then = std::time::SystemTime::now() - Duration::from_secs(days * 24 * 3600);
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let file = std::fs::File::options()
+                .write(true)
+                .open(entry.unwrap().path())
+                .unwrap();
+            file.set_modified(then).unwrap();
+        }
+    }
+
+    // routeDetails_route1.json carries the same go_shape and back_shape as
+    // routeLive with withShape:true.
+    #[tokio::test]
+    async fn route_line_reads_each_directions_wkt() {
+        let site = fake_site().await;
+        answer_shape(&site, "routeDetails_route1.json", 1).await;
+        let dir = TempDir::new().unwrap();
+
+        let lines = run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+
+        assert_eq!(
+            line_lengths(&lines),
+            [(&json!("LHY30101"), 388), (&json!("LHY30102"), 381)]
+        );
+        assert_eq!(
+            lines[0]["points"][0],
+            json!({"lon": 121.221_975, "lat": 24.953_67})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_circular_route_line_is_split_at_its_split_index() {
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            ROUTE_LIVE,
+            ResponseTemplate::new(200).set_body_json(sample("routeLive_route102_withShape.json")),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+
+        let lines = run_route_line(&site, &dir, "LHY30301").await.unwrap();
+
+        assert_eq!(
+            line_lengths(&lines),
+            [(&json!("LHY30301"), 133), (&json!("LHY30301"), 159)]
+        );
+        let split = json!({"lon": 121.294_752_74, "lat": 24.959_515_06});
+        assert_eq!(
+            (&lines[0]["points"][132], &lines[1]["points"][0]),
+            (&split, &split)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_route_line_is_kept_on_the_device_for_7_days() {
+        let site = fake_site().await;
+        answer_shape(&site, "routeDetails_route1.json", 1).await;
+        let dir = TempDir::new().unwrap();
+
+        let first = run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+        age_files(&dir, 6);
+        let again = run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+
+        assert_eq!(first, again);
+    }
+
+    #[tokio::test]
+    async fn a_route_line_older_than_7_days_is_fetched_again() {
+        let site = fake_site().await;
+        answer_shape(&site, "routeDetails_route1.json", 2).await;
+        let dir = TempDir::new().unwrap();
+
+        run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+        age_files(&dir, 8);
+        run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_old_route_line_is_kept_when_the_fetch_fails() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(ROUTE_LIVE))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(sample("routeDetails_route1.json")),
+            )
+            .up_to_n_times(1)
+            .mount(&site)
+            .await;
+        answer_at(&site, ROUTE_LIVE, ResponseTemplate::new(503)).await;
+        let dir = TempDir::new().unwrap();
+
+        let first = run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+        age_files(&dir, 8);
+        let again = run_route_line(&site, &dir, ROUTE_1).await;
+
+        assert_eq!(again, Ok(first));
+    }
+
+    #[tokio::test]
+    async fn no_route_line_and_no_site_is_an_error() {
+        let site = fake_site().await;
+        answer_at(&site, ROUTE_LIVE, ResponseTemplate::new(503)).await;
+        let dir = TempDir::new().unwrap();
+
+        assert_eq!(
+            run_route_line(&site, &dir, ROUTE_1).await,
+            Err(json!("公車網站暫時沒有回應"))
         );
     }
 

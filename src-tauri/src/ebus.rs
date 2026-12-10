@@ -1,13 +1,20 @@
 //! The one client for `ebus.tycg.gov.tw`: the `csrftoken` session, one
 //! function per endpoint, and the site's JSON, which no other module sees.
 use crate::domain::{
+    Direction,
     Eta,
     Pole,
     PoleId,
+    Position,
+    Route,
+    RouteGroup,
     RouteId,
+    RouteLine,
+    RouteStop,
     Row,
     Station,
-    StopId, //
+    StopId,
+    Vehicle, //
 };
 use reqwest::{
     StatusCode, Url,
@@ -93,6 +100,51 @@ impl Client {
         };
         let raw: StopArrivals = self.post("stopArrivals", &body).await?;
         Ok(raw.into_station())
+    }
+
+    /// Fetches the **Stops**, ETAs and **Vehicle positions** of every
+    /// **Direction** of one **Route**.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than the route.
+    pub async fn route_live(&self, group: &RouteGroup) -> Result<Route, Error> {
+        let body = RouteLiveRequest {
+            route_ids: group,
+            with_shape: false,
+        };
+        let raw: RouteLive = self.post("routeLive", &body).await?;
+        raw.into_route().ok_or_else(|| {
+            tracing::warn!("routeLive: no Stops for {}", group.0);
+            Error::FormatChanged
+        })
+    }
+
+    /// Fetches the lines every **Direction** of one **Route** drives along.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or a line is not
+    /// WKT.
+    pub async fn route_line(&self, group: &RouteGroup) -> Result<Vec<RouteLine>, Error> {
+        let body = RouteLiveRequest {
+            route_ids: group,
+            with_shape: true,
+        };
+        let raw: Shapes = self.post("routeLive", &body).await?;
+        let lines: Option<Vec<Vec<RouteLine>>> = raw
+            .go_shape
+            .into_iter()
+            .chain(raw.back_shape)
+            .map(Shape::into_lines)
+            .collect();
+        lines
+            .map(|l| l.into_iter().flatten().collect())
+            .ok_or_else(|| {
+                tracing::warn!("routeLive: a shape of {} is not WKT", group.0);
+                Error::FormatChanged
+            })
     }
 
     /// POSTs `body` to `/ibusWeb/api/{endpoint}/`, reloading the session once
@@ -222,6 +274,7 @@ struct RawStop {
 #[serde(rename_all = "camelCase")]
 struct RawRoute {
     route_id: String,
+    route_ids: String,
     route_no: String,
     dest: String,
     /// `[zh, en]`, such as `["5分", "5 min"]`.
@@ -250,12 +303,200 @@ impl StopArrivals {
 
 impl RawRoute {
     fn into_row(self) -> Row {
-        let text = self.time.as_ref().and_then(|t| t.first());
         Row {
             route_id: RouteId(self.route_id),
+            route_group: RouteGroup(self.route_ids),
             route_no: self.route_no,
             destination: self.dest,
-            eta: text.map_or(Eta::NoData, |t| Eta::parse(t)),
+            eta: eta_from(self.time.as_ref()),
         }
     }
+}
+
+/// Reads the Chinese half of the site's `[zh, en]` time pair.
+fn eta_from(time: Option<&Vec<String>>) -> Eta {
+    time.and_then(|t| t.first())
+        .map_or(Eta::NoData, |t| Eta::parse(t))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RouteLiveRequest<'a> {
+    route_ids: &'a RouteGroup,
+    with_shape: bool,
+}
+
+/// `back` is missing for one-way and circular **Routes**.
+#[derive(Deserialize)]
+struct RouteLive {
+    go: Vec<RawRouteStop>,
+    #[serde(default)]
+    back: Vec<RawRouteStop>,
+    vehicles: RawVehicles,
+}
+
+#[derive(Deserialize)]
+struct RawVehicles {
+    #[serde(default)]
+    go: Vec<RawVehicle>,
+    #[serde(default)]
+    back: Vec<RawVehicle>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawRouteStop {
+    /// 1-based place in the **Direction**, matched by `afterIdx`.
+    idx: u32,
+    #[serde(rename = "stop_id")]
+    stop_id: String,
+    name: String,
+    lon: f64,
+    lat: f64,
+    route_id: String,
+    route_no: String,
+    display_name: String,
+    dest: String,
+    #[serde(default)]
+    time: Option<Vec<String>>,
+    /// `""` when no **Vehicle** is tied to the ETA.
+    #[serde(rename = "car_no", default)]
+    car_no: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawVehicle {
+    plate: String,
+    lon: f64,
+    lat: f64,
+    gps_time: String,
+    pos_age_s: u32,
+    /// The `idx` of the last **Stop** passed; null off the route line.
+    after_idx: Option<u32>,
+}
+
+impl RouteLive {
+    /// `None` when `go` is empty: the site always lists a **Route**'s
+    /// **Stops**.
+    fn into_route(self) -> Option<Route> {
+        let first = self.go.first()?;
+        let number = first.route_no.clone();
+        let name = first.display_name.clone();
+        let mut directions = vec![into_direction(self.go, self.vehicles.go)];
+        if !self.back.is_empty() {
+            directions.push(into_direction(self.back, self.vehicles.back));
+        }
+        Some(Route {
+            number,
+            name,
+            directions: directions.into_iter().flatten().collect(),
+        })
+    }
+}
+
+/// `None` when `stops` is empty.
+fn into_direction(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> Option<Direction> {
+    let first = stops.first()?;
+    let route_id = RouteId(first.route_id.clone());
+    let destination = first.dest.clone();
+    let idxs: Vec<u32> = stops.iter().map(|s| s.idx).collect();
+    let vehicles = vehicles
+        .into_iter()
+        .map(|v| v.into_vehicle(&idxs))
+        .collect();
+    Some(Direction {
+        route_id,
+        destination,
+        stops: stops.into_iter().map(RawRouteStop::into_stop).collect(),
+        vehicles,
+    })
+}
+
+impl RawRouteStop {
+    fn into_stop(self) -> RouteStop {
+        RouteStop {
+            stop_id: StopId(self.stop_id),
+            name: self.name,
+            position: Position {
+                lon: self.lon,
+                lat: self.lat,
+            },
+            eta: eta_from(self.time.as_ref()),
+            vehicle_plate: Some(self.car_no).filter(|plate| !plate.is_empty()),
+        }
+    }
+}
+
+impl RawVehicle {
+    /// `idxs` holds the `idx` of each **Stop** of the **Direction**, in order.
+    fn into_vehicle(self, idxs: &[u32]) -> Vehicle {
+        let after_stop = self
+            .after_idx
+            .and_then(|after| idxs.iter().position(|idx| *idx == after))
+            .and_then(|i| u32::try_from(i).ok());
+        Vehicle {
+            plate: self.plate,
+            position: Position {
+                lon: self.lon,
+                lat: self.lat,
+            },
+            gps_time: self.gps_time,
+            position_age_s: self.pos_age_s,
+            after_stop,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+struct Shapes {
+    #[serde(default)]
+    go_shape: Vec<Shape>,
+    #[serde(default)]
+    back_shape: Vec<Shape>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Shape {
+    /// WKT, lon first: `LINESTRING(121.2 24.9,121.3 25.0)`.
+    geometry: String,
+    route_id: String,
+    /// Where a circular **Route** turns back, as an index into the points.
+    split_index: Option<usize>,
+}
+
+impl Shape {
+    /// `None` when `geometry` is not a WKT line.
+    fn into_lines(self) -> Option<Vec<RouteLine>> {
+        let points = parse_wkt(&self.geometry)?;
+        let parts = match self.split_index {
+            Some(i) if 0 < i && i + 1 < points.len() => {
+                vec![points[..=i].to_vec(), points[i..].to_vec()]
+            }
+            _ => vec![points],
+        };
+        let lines = parts.into_iter().map(|points| RouteLine {
+            route_id: RouteId(self.route_id.clone()),
+            points,
+        });
+        Some(lines.collect())
+    }
+}
+
+/// Reads the points of a WKT `LINESTRING` or `MULTILINESTRING`.
+fn parse_wkt(wkt: &str) -> Option<Vec<Position>> {
+    let (_, coords) = wkt.split_once('(')?;
+    coords
+        .split(',')
+        .map(|pair| {
+            let pair = pair.trim_matches(|c: char| c == '(' || c == ')' || c.is_whitespace());
+            let (lon, lat) = pair.split_once(' ')?;
+            Some(Position {
+                lon: lon.parse().ok()?,
+                lat: lat.trim().parse().ok()?,
+            })
+        })
+        .collect()
 }
