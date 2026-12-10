@@ -25,7 +25,8 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 |---|---|
 | `ebus/session` | Loads `/ibusWeb/` once to get the `csrftoken` cookie, sends `X-CSRFToken` on every POST, reloads the page when the site answers 403. |
 | `ebus/api` | One function per endpoint used: `getRoutesByClass`, `routeLive`, `stopArrivals`, `ttChange`, `getSchChange`. Raw `serde` structs live here and nowhere else. |
-| `ebus/cache` | One entry per request key with a fixed age. Two screens asking for the same route share one request. |
+| `ebus` live cache | Keeps each live answer (`stopArrivals`, `favTimes`, `nearby`, `routeLive`) by endpoint and body for 20 s, so screens that ask the same within 20 s share one request. |
+| `ebus/schedule` | Sends at most 12 requests in any 60 s for the whole app, session loads included. Cross-checks (`check_route`, `evidence`) wait once 8 were sent, trip changes once 10 were, refreshes only at 12. |
 | `domain` | `Route`, `Stop`, `Eta`, `TripChange`. `Eta` is an enum: minutes, arriving, scheduled time, last bus departed, no service. |
 | `checks` | Compares each ETA with the **Vehicle positions** of the same `routeLive` answer: **Backing vehicle**, **ETA slip** (≥ 2 min), **Stalled vehicle** (≥ 3 min, < 50 m). Keeps each **Trip**'s ETA reads in memory while the app runs. |
 | `trip_changes` | Shows a cancelled next **Trip** and 今日停駛 on a **Station**'s rows, with the operator's reason. Asks `getSchChange` (12 **Directions** a request) once per 5 min and `ttChange` once per 30 min per **Direction**; a **Direction** whose changes the site did not give is marked unknown. |
@@ -43,7 +44,6 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 ## Open questions
 
 - Which screens and features the first version has.
-- Poll interval, cache age and the request cap per minute.
 - The shape of `bus_here`, `vehicles` and `late_time` while buses run.
   The 2026-12-10 samples were taken when route 101 had no bus on the road.
 - Whether `reqwest` with its TLS backend builds and runs on Android under

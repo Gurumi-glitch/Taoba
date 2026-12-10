@@ -13,9 +13,9 @@ exception.
 ## Project rules
 
 - All requests to `ebus.tycg.gov.tw` go through one Rust client module. It
-  holds the cookie store and the `csrftoken`, and it caps the request rate at
-  a few calls per minute per screen. No other module and no TypeScript code
-  calls the site.
+  holds the cookie store and the `csrftoken`, and it caps the whole app at
+  12 requests a minute. No other module and no TypeScript code calls the
+  site.
 - The site's API is undocumented and can change without notice. Parse each
   response into a named Rust type inside the client module, so an API change
   is a one-module fix. Live response samples are in `samples/`.
