@@ -1,6 +1,8 @@
 //! The Tauri commands the UI calls, and the types they return.
 use crate::{
     domain::{
+        Nearby,
+        Point,
         Station,
         StopId, //
     },
@@ -38,6 +40,33 @@ pub async fn station(
     ebus.stop_arrivals(&stop_id).await
 }
 
+/// The radius, in metres, searched first.
+const NEAR: u32 = 300;
+/// The radius, in metres, searched once when [`NEAR`] holds no **Station**.
+const WIDE: u32 = 1000;
+
+/// Lists the **Stations** within [`NEAR`] of `at`, or within [`WIDE`] when
+/// [`NEAR`] holds none.
+#[tauri::command]
+pub async fn nearby(
+    ebus: tauri::State<'_, ebus::Client>,
+    at: Point,
+) -> Result<Nearby, ebus::Error> {
+    let stations = ebus.nearby(at, NEAR).await?;
+    if !stations.is_empty() {
+        return Ok(Nearby {
+            radius: NEAR,
+            widened_from: None,
+            stations,
+        });
+    }
+    Ok(Nearby {
+        radius: WIDE,
+        widened_from: Some(NEAR),
+        stations: ebus.nearby(at, WIDE).await?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -49,6 +78,7 @@ mod tests {
     use wiremock::{
         Mock, MockServer, ResponseTemplate,
         matchers::{
+            body_partial_json,
             header,
             method,
             path, //
@@ -390,6 +420,111 @@ mod tests {
         let result = station(app.state(), StopId("1".to_owned())).await;
 
         assert_eq!(result.unwrap_err(), ebus::Error::Offline);
+    }
+
+    const NEARBY: &str = "/ibusWeb/api/nearby/";
+
+    /// Answers `nearby` with `response` when the request's range is `range`.
+    async fn answer_nearby(site: &MockServer, range: u32, response: ResponseTemplate) {
+        Mock::given(method("POST"))
+            .and(path(NEARBY))
+            .and(body_partial_json(json!({"range": range})))
+            .respond_with(response)
+            .mount(site)
+            .await;
+    }
+
+    /// Runs the `nearby` command around 桃園火車站 against `site`.
+    async fn run_nearby(site: &MockServer) -> Result<Value, Value> {
+        let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(ebus::Client::new(home).unwrap());
+        let at = Point {
+            lat: 24.989,
+            lon: 121.3133,
+        };
+        let result = nearby(app.state(), at).await;
+        result
+            .map(|n| serde_json::to_value(n).unwrap())
+            .map_err(|e| serde_json::to_value(e).unwrap())
+    }
+
+    #[tokio::test]
+    async fn nearby_lists_the_stations_within_300_m() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(NEARBY))
+            .and(body_partial_json(
+                json!({"lat": 24.989, "lon": 121.3133, "range": 300}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(sample("nearby_taoyuanStation_300m.json")),
+            )
+            .expect(1)
+            .mount(&site)
+            .await;
+
+        let found = run_nearby(&site).await.unwrap();
+
+        assert_eq!(found["radius"], 300);
+        assert_eq!(found["widenedFrom"], Value::Null);
+        let stations = found["stations"].as_array().unwrap();
+        assert_eq!(stations.len(), 16);
+        assert_eq!(
+            stations[2],
+            json!({
+                "name": "復興中正路口(桃園火車站)",
+                "stopId": "13209",
+                "at": {"lat": 24.990_577, "lon": 121.313_636},
+                "distance": 178,
+                "routeCount": 34,
+                "next": {"routeNo": "9023", "eta": {"kind": "arriving"}},
+            })
+        );
+        assert_eq!(
+            stations[0]["next"],
+            json!({"routeNo": "168", "eta": {"kind": "minutes", "value": 4}})
+        );
+        assert_eq!(stations[15]["name"], "桃園客運桃園總站");
+        assert_eq!(stations[15]["next"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn nearby_widens_once_to_1000_m_when_300_m_is_empty() {
+        let site = fake_site().await;
+        let empty = json!({"server_time": "2026-12-10T16:59:45", "spots": []});
+        answer_nearby(&site, 300, ResponseTemplate::new(200).set_body_json(&empty)).await;
+        answer_nearby(
+            &site,
+            1000,
+            ResponseTemplate::new(200).set_body_json(sample("nearby_taoyuanStation_300m.json")),
+        )
+        .await;
+
+        let found = run_nearby(&site).await.unwrap();
+
+        assert_eq!(
+            (found["radius"].clone(), found["widenedFrom"].clone()),
+            (json!(1000), json!(300))
+        );
+        assert_eq!(found["stations"].as_array().unwrap().len(), 16);
+    }
+
+    #[tokio::test]
+    async fn nearby_stops_after_1000_m_even_when_it_is_empty() {
+        let site = fake_site().await;
+        let empty = json!({"server_time": "2026-12-10T16:59:45", "spots": []});
+        Mock::given(method("POST"))
+            .and(path(NEARBY))
+            .respond_with(ResponseTemplate::new(200).set_body_json(&empty))
+            .expect(2)
+            .mount(&site)
+            .await;
+
+        let found = run_nearby(&site).await.unwrap();
+
+        assert_eq!(found["radius"], 1000);
+        assert_eq!(found["stations"], json!([]));
     }
 
     #[test]

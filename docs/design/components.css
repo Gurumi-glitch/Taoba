@@ -66,6 +66,7 @@
 .tb-stopdot.is-here { width: 22px; height: 22px; border-width: 5px; border-color: var(--brand); }
 .tb-polemark { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-round); border: 2px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); font-family: inherit; font-size: 13px; line-height: 16px; font-weight: 700; cursor: pointer; }
 .tb-polemark[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.tb-userdot { display: block; width: 18px; height: 18px; border-radius: var(--radius-round); background: var(--brand); border: 3px solid var(--surface); box-shadow: var(--shadow-float); }
 .tb-attrib { padding: 1px var(--space-1); background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 14px; }
 
 /* Bottom sheet (phone) and side panel (desktop) */

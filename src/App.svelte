@@ -1,15 +1,34 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import About from "./lib/About.svelte";
-  import StationView from "./lib/StationView.svelte";
+  import { nearby } from "./lib/api";
+  import type {
+    Nearby,
+    Point,
+    PoleId,
+    Station,
+    StopId,
+  } from "./lib/bindings/ipc";
+  import {
+    fallbackCentre,
+    locate,
+    metresBetween,
+    rememberCentre,
+    type Ask,
+    type Rider,
+  } from "./lib/location";
   import MapView, { type Layout } from "./lib/MapView.svelte";
+  import NearbyList from "./lib/NearbyList.svelte";
+  import { poll } from "./lib/poll";
   import Sheet from "./lib/Sheet.svelte";
-  import type { PoleId, Station } from "./lib/bindings/ipc";
-
-  // 復興中正路口(桃園火車站), until the map and search open Stations.
-  const STATION_STOP_ID = "13209";
+  import StationView from "./lib/StationView.svelte";
 
   /* The desktop board's panel and map flex bases: 400px + 560px. */
   const DESKTOP_MIN_WIDTH = 960;
+  /* How often the next buses of the 附近 list refresh. */
+  const NEARBY_REFRESH_MS = 60_000;
+  /* A pan farther than this, in metres, offers 搜尋這個區域. */
+  const SEARCH_AREA_M = 300;
 
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
@@ -18,17 +37,138 @@
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
+
+  const start = fallbackCentre();
+  let rider: Rider = $state({ kind: "none" });
+  /** Where the 附近 list was searched. */
+  let searched: Point = $state(start);
+  let focus: Point = $state(start);
+  let mapCentre: Point = $state(start);
+  let found: Nearby | null = $state(null);
+  let error: string | null = $state(null);
+  let updatedAt = $state(0);
+  let openStation: StopId | null = $state(null);
+
+  /** The location lookup the next refresh runs first, if any. */
+  let pendingLocate: Ask | null = "ifNew";
+  /** Bumped by each refresh, so an older answer is dropped. */
+  let generation = 0;
+
+  /** Runs any pending location lookup, then searches around `searched`. */
+  async function refresh(): Promise<void> {
+    const mine = ++generation;
+    if (pendingLocate) {
+      const ask = pendingLocate;
+      pendingLocate = null;
+      place(await locate(ask));
+    }
+    const at = untrack(() => searched);
+    try {
+      const result = await nearby(at);
+      if (mine !== generation) return;
+      found = result;
+      updatedAt = Date.now();
+      error = null;
+    } catch (err) {
+      if (mine === generation) error = String(err);
+    }
+  }
+
+  /** Shows `next` on the map and searches around it when it is usable. */
+  function place(next: Rider): void {
+    rider = next;
+    if (next.kind !== "found") return;
+    searched = next.at;
+    focus = next.at;
+  }
+
+  function locateAgain(): void {
+    pendingLocate = "now";
+    void refresh();
+  }
+
+  async function goToRider(): Promise<void> {
+    rider = await locate("ifNew");
+    if (rider.kind === "found") focus = rider.at;
+  }
+
+  function searchArea(): void {
+    searched = mapCentre;
+    void refresh();
+  }
+
+  /** Opens the Station view on `id`, dropping the last Station's Poles. */
+  function openStationAt(id: StopId): void {
+    openStation = id;
+    station = null;
+    pole = null;
+  }
+
+  function closeStation(): void {
+    openStation = null;
+    station = null;
+    pole = null;
+  }
+
+  function onmove(centre: Point): void {
+    mapCentre = centre;
+    rememberCentre(centre);
+  }
+
+  $effect(() => {
+    if (openStation !== null) return;
+    return poll(() => void refresh(), NEARBY_REFRESH_MS);
+  });
+
+  $effect(() => {
+    function onVisibilityChange(): void {
+      if (document.visibilityState === "hidden") pendingLocate = "ifNew";
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
+
+  const panned = $derived(
+    openStation === null &&
+      metresBetween({ from: searched, to: mapCentre }) > SEARCH_AREA_M,
+  );
 </script>
 
 <svelte:window bind:innerWidth />
 
 {#snippet content()}
-  <StationView
-    stopId={STATION_STOP_ID}
-    bind:shown={station}
-    bind:selected={pole}
-  />
-  <About />
+  {#if layout === "desktop" || openStation === null}
+    <div class="tb-tabs" role="tablist">
+      <button
+        class="tb-tab is-active"
+        type="button"
+        role="tab"
+        aria-selected="true"
+        onclick={closeStation}
+      >
+        附近
+      </button>
+    </div>
+  {/if}
+  {#if openStation === null}
+    <NearbyList
+      {found}
+      {error}
+      {updatedAt}
+      {rider}
+      onopen={openStationAt}
+      onlocate={locateAgain}
+    />
+    <About />
+  {:else}
+    <StationView
+      stopId={openStation}
+      onback={layout === "phone" ? closeStation : undefined}
+      bind:shown={station}
+      bind:selected={pole}
+    />
+  {/if}
 {/snippet}
 
 <main class="tb-app frame">
@@ -44,6 +184,13 @@
       poles={station?.poles ?? []}
       selected={pole}
       onpick={(id) => (pole = pole === id ? null : id)}
+      {focus}
+      stations={found?.stations ?? []}
+      {rider}
+      onopen={openStationAt}
+      {onmove}
+      onlocate={goToRider}
+      onsearch={panned ? searchArea : undefined}
     />
   </div>
   {#if layout === "phone"}

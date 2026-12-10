@@ -2,9 +2,11 @@
 //! function per endpoint, and the site's JSON, which no other module sees.
 use crate::domain::{
     Eta,
+    NearbyStation,
+    NextBus,
+    Point,
     Pole,
     PoleId,
-    Position,
     RouteId,
     Row,
     Station,
@@ -94,6 +96,22 @@ impl Client {
         };
         let raw: StopArrivals = self.post("stopArrivals", &body).await?;
         Ok(raw.into_station())
+    }
+
+    /// Lists the **Stations** within `radius` metres of `at`, nearest first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than a list of Stations.
+    pub async fn nearby(&self, at: Point, radius: u32) -> Result<Vec<NearbyStation>, Error> {
+        let body = NearbyRequest {
+            lat: at.lat,
+            lon: at.lon,
+            range: radius,
+        };
+        let raw: NearbyResponse = self.post("nearby", &body).await?;
+        Ok(raw.spots.into_iter().map(RawSpot::into_station).collect())
     }
 
     /// POSTs `body` to `/ibusWeb/api/{endpoint}/`, reloading the session once
@@ -241,7 +259,7 @@ impl StopArrivals {
                 .iter()
                 .position(|p| p.id.0 == stop.station_id)
                 .unwrap_or_else(|| {
-                    let position = Position {
+                    let position = Point {
                         lat: stop.lat,
                         lon: stop.lon,
                     };
@@ -259,13 +277,70 @@ impl StopArrivals {
 
 impl RawRoute {
     fn into_row(self, pole: PoleId) -> Row {
-        let text = self.time.as_ref().and_then(|t| t.first());
         Row {
+            eta: eta_of(self.time.as_deref()),
             route_id: RouteId(self.route_id),
             route_no: self.route_no,
             destination: self.dest,
             pole,
-            eta: text.map_or(Eta::NoData, |t| Eta::parse(t)),
         }
     }
+}
+
+#[derive(Serialize)]
+struct NearbyRequest {
+    lat: f64,
+    lon: f64,
+    /// Metres.
+    range: u32,
+}
+
+#[derive(Deserialize)]
+struct NearbyResponse {
+    spots: Vec<RawSpot>,
+}
+
+#[derive(Deserialize)]
+struct RawSpot {
+    name: String,
+    lat: f64,
+    lon: f64,
+    distance_m: u32,
+    rep_stop_id: String,
+    route_count: u32,
+    nearest: Option<RawNearest>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawNearest {
+    route_no: String,
+    /// `[zh, en]`, as in [`RawRoute`].
+    #[serde(default)]
+    time: Option<Vec<String>>,
+}
+
+impl RawSpot {
+    fn into_station(self) -> NearbyStation {
+        NearbyStation {
+            name: self.name,
+            stop_id: StopId(self.rep_stop_id),
+            at: Point {
+                lat: self.lat,
+                lon: self.lon,
+            },
+            distance: self.distance_m,
+            route_count: self.route_count,
+            next: self.nearest.map(|n| NextBus {
+                eta: eta_of(n.time.as_deref()),
+                route_no: n.route_no,
+            }),
+        }
+    }
+}
+
+/// Reads the Chinese half of a `[zh, en]` time pair.
+fn eta_of(time: Option<&[String]>) -> Eta {
+    time.and_then(<[String]>::first)
+        .map_or(Eta::NoData, |t| Eta::parse(t))
 }

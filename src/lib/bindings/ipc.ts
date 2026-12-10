@@ -15,23 +15,62 @@ version: string, };
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
 
 /**
+ * The **Stations** around a [`Point`].
+ */
+export type Nearby = { 
+/**
+ * Metres from the [`Point`] that `stations` covers.
+ */
+radius: number, 
+/**
+ * The smaller radius, in metres, that held no **Station**.
+ */
+widenedFrom: number | null, 
+/**
+ * Nearest first.
+ */
+stations: Array<NearbyStation>, };
+
+/**
+ * One row of the nearby list.
+ */
+export type NearbyStation = { name: string, 
+/**
+ * The **Stop** that opens this **Station**.
+ */
+stopId: StopId, at: Point, 
+/**
+ * Metres from the searched [`Point`].
+ */
+distance: number, routeCount: number, 
+/**
+ * `None` when the site names no next bus.
+ */
+next: NextBus | null, };
+
+/**
+ * The **Route** that reaches a **Station** first, and when.
+ */
+export type NextBus = { routeNo: string, eta: Eta, };
+
+/**
+ * A place on the map, in WGS 84 degrees.
+ */
+export type Point = { lat: number, lon: number, };
+
+/**
  * One **Pole** and the **Stops** on it.
  */
 export type Pole = { id: PoleId, 
 /**
  * Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
  */
-letter: string | null, position: Position, stopIds: Array<StopId>, };
+letter: string | null, position: Point, stopIds: Array<StopId>, };
 
 /**
  * The site's `station_id`, which names a **Pole**, not a **Station**.
  */
 export type PoleId = string;
-
-/**
- * A point on the map, in degrees.
- */
-export type Position = { lat: number, lon: number, };
 
 /**
  * The site's `routeId`: one **Direction** of a **Route**.

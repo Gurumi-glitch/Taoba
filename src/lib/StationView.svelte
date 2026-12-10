@@ -3,16 +3,19 @@
   import type { PoleId, Row, Station, StopId } from "./bindings/ipc";
   import { poll } from "./poll";
   import StopRow from "./StopRow.svelte";
+  import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
-  const SOURCE = "資料來源：桃園市政府公車動態系統";
 
   let {
     stopId,
+    onback,
     shown = $bindable(null),
     selected = $bindable(null),
   }: {
     stopId: StopId;
+    /** When given, adds the 回到附近 button. */
+    onback?: () => void;
     /** The Station on screen, for the map's Pole markers. */
     shown?: Station | null;
     /** The Pole picked on the map, whose rows go to the top. */
@@ -21,7 +24,6 @@
 
   let error = $state<string | null>(null);
   let updatedAt = $state(0);
-  let now = $state(Date.now());
 
   $effect(() => {
     const id = stopId;
@@ -46,11 +48,6 @@
     };
   });
 
-  $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
-    return () => clearInterval(tick);
-  });
-
   const letters = $derived(
     new Map(shown?.poles.map((p) => [p.id, p.letter]) ?? []),
   );
@@ -73,9 +70,6 @@
     }
     return `${new Set(shown.rows.map((r) => r.routeNo)).size} 條路線`;
   });
-  const age = $derived(
-    `${Math.max(0, Math.floor((now - updatedAt) / 1000))} 秒前更新`,
-  );
 </script>
 
 {#snippet stopRow(row: Row)}
@@ -87,13 +81,37 @@
 {/snippet}
 
 <section class="station" aria-label={shown ? `${shown.name} 到站` : "到站"}>
+  <header class="head" class:with-back={onback}>
+    {#if onback}
+      <button
+        class="tb-mapbtn back"
+        type="button"
+        aria-label="回到附近"
+        onclick={onback}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+      </button>
+    {/if}
+    {#if shown}
+      <div>
+        <h1 class="title">{shown.name}</h1>
+        <div class="caption muted">{caption}</div>
+      </div>
+    {/if}
+  </header>
   {#if shown}
-    <header class="head">
-      <h1 class="title">{shown.name}</h1>
-      <div class="caption muted">{caption}</div>
-    </header>
-    <div class="tb-status top-line">
-      <span>{age}</span><span>{SOURCE}</span>
+    <div class="top-line">
+      <UpdateStatus {updatedAt} />
     </div>
     {#if picked}
       <div class="tb-section picked">
@@ -125,7 +143,17 @@
 
 <style>
   .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2) var(--space-4);
+  }
+  .head.with-back {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+  .back {
+    flex: none;
+    box-shadow: none;
   }
   h1 {
     margin: 0;

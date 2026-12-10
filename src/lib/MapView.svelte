@@ -1,7 +1,8 @@
 <!--
-  The NLSC basemap in grayscale, with a lettered marker per Pole of the open
-  Station. Without WebGL2 it shows a message instead.
-  `inset` is the height in px of the sheet covering the map's bottom edge.
+  The NLSC basemap in grayscale, with the nearby Stations, the rider's blue
+  dot and a lettered marker per Pole of the open Station. Without WebGL2 it
+  shows a message instead. `inset` is the height in px of the sheet covering
+  the map's bottom edge.
 -->
 <script lang="ts" module>
   import { setWorkerUrl } from "maplibre-gl";
@@ -19,9 +20,20 @@
     LngLatBounds,
     Map,
     Marker,
+    type GeoJSONSource,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
-  import type { Pole, PoleId } from "./bindings/ipc";
+  /* maplibre-gl's own types depend on @types/geojson. */
+  import type { Feature, FeatureCollection } from "geojson";
+  import { untrack } from "svelte";
+  import type {
+    NearbyStation,
+    Point,
+    Pole,
+    PoleId,
+    StopId,
+  } from "./bindings/ipc";
+  import type { Rider } from "./location";
 
   let {
     layout,
@@ -29,6 +41,13 @@
     poles,
     selected,
     onpick,
+    focus,
+    stations,
+    rider,
+    onopen,
+    onmove,
+    onlocate,
+    onsearch,
   }: {
     layout: Layout;
     inset: number;
@@ -36,25 +55,40 @@
     poles: Pole[];
     selected: PoleId | null;
     onpick: (pole: PoleId) => void;
+    /** Where the map looks; a new value moves it there at zoom 16. */
+    focus: Point;
+    stations: NearbyStation[];
+    rider: Rider;
+    onopen: (stopId: StopId) => void;
+    /** Called with the map centre after each pan or zoom. */
+    onmove: (centre: Point) => void;
+    onlocate: () => void;
+    /** When given, the map shows 搜尋這個區域. */
+    onsearch?: () => void;
   } = $props();
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
-  /* 復興中正路口(桃園火車站), from samples/stopArrivals_spot_13209.json */
-  const TAOYUAN_STATION: [number, number] = [121.313636, 24.990577];
+  /* The nearby radius, 300 m, fits a phone screen. */
+  const ZOOM = 16;
+  /* Points on the accuracy circle's outline. */
+  const CIRCLE_STEPS = 64;
+  const METRES_PER_DEGREE = 111_320;
   /* Room around the Pole markers when the map fits them: 28px marker + gap. */
   const MARKER_ROOM = 48;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
+  let loaded = $state(false);
   let failed = $state(false);
 
   $effect(() => {
     try {
-      map = new Map({
+      const start = untrack(() => focus);
+      const created = new Map({
         container,
-        center: TAOYUAN_STATION,
-        zoom: 15,
+        center: [start.lon, start.lat],
+        zoom: ZOOM,
         attributionControl: false,
         style: {
           version: 8,
@@ -81,6 +115,12 @@
           ],
         },
       });
+      created.on("load", () => (loaded = true));
+      created.on("moveend", ({ target }) => {
+        const { lat, lng } = target.getCenter();
+        onmove({ lat, lon: lng });
+      });
+      map = created;
     } catch (e) {
       if (!(e instanceof GPUInitializationError)) throw e;
       failed = true;
@@ -91,6 +131,62 @@
   $effect(() => {
     map?.setPadding({ top: 0, right: 0, bottom: inset, left: 0 });
   });
+
+  $effect(() => {
+    map?.jumpTo({ center: [focus.lon, focus.lat], zoom: ZOOM });
+  });
+
+  $effect(() => {
+    if (!map || !loaded) return;
+    const fix = rider.kind === "found" ? rider : null;
+    const data: FeatureCollection = {
+      type: "FeatureCollection",
+      features: fix ? [circle(fix.at, fix.accuracy)] : [],
+    };
+    const source = map.getSource<GeoJSONSource>("accuracy");
+    if (source) {
+      source.setData(data);
+      return;
+    }
+    map.addSource("accuracy", { type: "geojson", data });
+    map.addLayer({
+      id: "accuracy",
+      type: "fill",
+      source: "accuracy",
+      paint: { "fill-color": token("--accuracy") },
+    });
+  });
+
+  /** A polygon `radius` metres around `at`. */
+  function circle(at: Point, radius: number): Feature {
+    const dLat = radius / METRES_PER_DEGREE;
+    const dLon = dLat / Math.cos((at.lat * Math.PI) / 180);
+    const ring = Array.from({ length: CIRCLE_STEPS + 1 }, (_, i) => {
+      const a = (2 * Math.PI * i) / CIRCLE_STEPS;
+      return [at.lon + dLon * Math.cos(a), at.lat + dLat * Math.sin(a)];
+    });
+    return {
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Polygon", coordinates: [ring] },
+    };
+  }
+
+  function token(name: string): string {
+    return getComputedStyle(container).getPropertyValue(name).trim();
+  }
+
+  /** Pins `node` to `at` on the map, centred on the point. */
+  function pin(node: HTMLElement, at: Point) {
+    if (!map) return;
+    const marker = new Marker({ element: node })
+      .setLngLat([at.lon, at.lat])
+      .addTo(map);
+    return {
+      update: (next: Point) => marker.setLngLat([next.lon, next.lat]),
+      destroy: () => marker.remove(),
+    };
+  }
 
   const lettered = $derived(poles.filter((p) => p.letter));
   /* Changes only when another Station opens, not on every refresh. */
@@ -130,7 +226,33 @@
   {#if failed}
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
+  {#if map}
+    {#each stations as station (station.stopId)}
+      <button
+        class="tb-stopdot station"
+        type="button"
+        aria-label={station.name}
+        use:pin={station.at}
+        onclick={() => onopen(station.stopId)}
+      >
+        <span class="caption name">{station.name}</span>
+      </button>
+    {/each}
+    {#if rider.kind === "found"}
+      <div
+        class="tb-userdot"
+        role="img"
+        aria-label="你的位置"
+        use:pin={rider.at}
+      ></div>
+    {/if}
+  {/if}
 </div>
+{#if onsearch}
+  <button class="tb-btn search-area" type="button" onclick={onsearch}>
+    搜尋這個區域
+  </button>
+{/if}
 {#if layout === "desktop"}
   <div class="zoom">
     <button
@@ -172,6 +294,31 @@
   </div>
   <span class="tb-attrib attrib at-corner">© 內政部國土測繪中心</span>
 {:else}
+  {#if rider.kind === "found"}
+    <button
+      class="tb-mapbtn locate"
+      type="button"
+      aria-label="回到我的位置"
+      style:bottom="calc({inset}px + var(--space-3))"
+      onclick={onlocate}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <line x1="2" x2="5" y1="12" y2="12"></line>
+        <line x1="19" x2="22" y1="12" y2="12"></line>
+        <line x1="12" x2="12" y1="2" y2="5"></line>
+        <line x1="12" x2="12" y1="19" y2="22"></line>
+        <circle cx="12" cy="12" r="7"></circle>
+      </svg>
+    </button>
+  {/if}
   <span class="tb-attrib attrib" style:bottom="{inset}px">
     © 內政部國土測繪中心
   </span>
@@ -199,6 +346,33 @@
     left: auto;
     right: 0;
     bottom: 0;
+  }
+  .station {
+    position: relative;
+    padding: 0;
+    cursor: pointer;
+  }
+  .name {
+    position: absolute;
+    top: 50%;
+    left: calc(100% + var(--space-1));
+    transform: translateY(-50%);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .search-area {
+    position: absolute;
+    top: var(--space-4);
+    left: 50%;
+    transform: translateX(-50%);
+    box-shadow: var(--shadow-float);
+  }
+  .locate {
+    position: absolute;
+    right: var(--space-4);
   }
   .fallback {
     margin: 0;

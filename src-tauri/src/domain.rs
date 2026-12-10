@@ -49,6 +49,52 @@ impl Station {
     }
 }
 
+/// A place on the map, in WGS 84 degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Point {
+    pub lat: f64,
+    pub lon: f64,
+}
+
+/// The **Stations** around a [`Point`].
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Nearby {
+    /// Metres from the [`Point`] that `stations` covers.
+    pub radius: u32,
+    /// The smaller radius, in metres, that held no **Station**.
+    pub widened_from: Option<u32>,
+    /// Nearest first.
+    pub stations: Vec<NearbyStation>,
+}
+
+/// One row of the nearby list.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct NearbyStation {
+    pub name: String,
+    /// The **Stop** that opens this **Station**.
+    pub stop_id: StopId,
+    pub at: Point,
+    /// Metres from the searched [`Point`].
+    pub distance: u32,
+    pub route_count: u32,
+    /// `None` when the site names no next bus.
+    pub next: Option<NextBus>,
+}
+
+/// The **Route** that reaches a **Station** first, and when.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct NextBus {
+    pub route_no: String,
+    pub eta: Eta,
+}
+
 /// One **Pole** and the **Stops** on it.
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -57,12 +103,12 @@ pub struct Pole {
     pub id: PoleId,
     /// Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
     letter: Option<char>,
-    pub position: Position,
+    pub position: Point,
     pub stop_ids: Vec<StopId>,
 }
 
 impl Pole {
-    pub fn new(id: PoleId, position: Position) -> Self {
+    pub fn new(id: PoleId, position: Point) -> Self {
         Pole {
             id,
             letter: None,
@@ -70,14 +116,6 @@ impl Pole {
             stop_ids: Vec::new(),
         }
     }
-}
-
-/// A point on the map, in degrees.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
-#[ts(export, export_to = "ipc.ts")]
-pub struct Position {
-    pub lat: f64,
-    pub lon: f64,
 }
 
 /// The next **Trip** of one **Direction** at a **Station**.
