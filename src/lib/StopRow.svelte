@@ -1,7 +1,17 @@
 <script lang="ts">
   import type { Eta, Row } from "./bindings/ipc";
 
-  let { row }: { row: Row } = $props();
+  let {
+    row,
+    letter = null,
+    selected = false,
+  }: {
+    row: Row;
+    /** The row's Pole letter; `null` at a Station with one Pole. */
+    letter?: string | null;
+    /** Whether the row's Pole is the one picked on the map. */
+    selected?: boolean;
+  } = $props();
 
   type EtaView = {
     state: "is-live" | "is-sched" | "is-idle";
@@ -52,8 +62,17 @@
   const destination = $derived(`往 ${row.destination}`);
 </script>
 
-<div class="tb-row">
+<div class="tb-row" class:with-pole={letter}>
   <span class="tb-pill">{row.routeNo}</span>
+  {#if letter}
+    <span
+      class="tb-pole"
+      class:is-selected={selected}
+      aria-label="站牌柱 {letter}"
+    >
+      {letter}
+    </span>
+  {/if}
   <div class="tb-row-main">
     <span class="tb-dest">{destination}</span>
   </div>
@@ -68,3 +87,10 @@
     {/if}
   </div>
 </div>
+
+<style>
+  .with-pole {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: var(--space-2);
+  }
+</style>
