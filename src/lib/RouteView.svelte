@@ -12,16 +12,17 @@
 </script>
 
 <script lang="ts">
-  import { route, routeLine } from "./api";
+  import { isCommandError, route, routeLine } from "./api";
   import type {
+    CommandError,
     Route,
     RouteLine,
     RouteStop,
     RouteId,
     Vehicle,
   } from "./bindings/ipc";
-  import EtaCell from "./EtaCell.svelte";
-  import { poll } from "./poll";
+  import EtaCell, { freshnessOf } from "./EtaCell.svelte";
+  import { poll, type Poller } from "./poll";
   import { FRESH_S, routeMap, type RouteMap } from "./routeMap";
   import UpdateStatus from "./UpdateStatus.svelte";
 
@@ -39,26 +40,33 @@
 
   let shown = $state<Route | null>(null);
   let lines = $state<RouteLine[]>([]);
-  let error = $state<string | null>(null);
+  let error = $state<CommandError | null>(null);
   let updatedAt = $state(0);
   let now = $state(Date.now());
   let chosen = $state<RouteId | null>(null);
+  let poller: Poller | undefined;
 
   $effect(() => {
     const group = target.routeGroup;
     let current = true;
-    const stop = poll(async () => {
+    poller = poll(async () => {
       try {
         const result = await route(group);
         if (current) {
           shown = result;
           updatedAt = Date.now();
+          now = updatedAt;
           error = null;
         }
+        return null;
       } catch (err) {
-        if (current) {
-          error = String(err);
+        if (!isCommandError(err)) {
+          throw err;
         }
+        if (current) {
+          error = err;
+        }
+        return err.kind;
       }
     }, REFRESH_MS);
     routeLine(group).then(
@@ -71,7 +79,7 @@
     );
     return () => {
       current = false;
-      stop();
+      poller?.stop();
     };
   });
 
@@ -86,6 +94,7 @@
       shown?.directions[0],
   );
   const elapsedS = $derived(Math.max(0, Math.floor((now - updatedAt) / 1000)));
+  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 
   $effect(() => {
     map = direction ? routeMap({ direction, lines, elapsedS }) : null;
@@ -189,13 +198,19 @@
         </button>
       {/each}
     </div>
-    <UpdateStatus {updatedAt} {now} />
+  {/if}
+  {#if shown || error}
+    <div class="top-line">
+      <UpdateStatus {updatedAt} {now} {error} onretry={() => poller?.now()} />
+    </div>
+  {/if}
+  {#if shown && direction}
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
         <div class="tb-row stop">
           <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
           <span class="body">{item.stop.name}</span>
-          <EtaCell eta={item.stop.eta} aging={item.aging} />
+          <EtaCell eta={item.stop.eta} {freshness} aging={item.aging} />
         </div>
       {:else}
         <div class="tb-busline">
@@ -205,9 +220,7 @@
         </div>
       {/if}
     {/each}
-  {:else if error}
-    <p class="body-sm muted message">{error}</p>
-  {:else}
+  {:else if !error}
     <p class="body-sm muted message">…</p>
   {/if}
 </div>
@@ -231,6 +244,9 @@
   }
   .muted {
     color: var(--ink-muted);
+  }
+  .top-line {
+    border-top: 1px solid var(--line);
   }
   .tabs {
     padding-left: var(--space-2);

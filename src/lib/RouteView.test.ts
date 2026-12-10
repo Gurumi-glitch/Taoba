@@ -165,13 +165,36 @@ test("the back button returns to the Station", async () => {
 });
 
 test("refreshes the route every 20 s", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.useFakeTimers();
   show();
-  await screen.findByText("中原");
+  await vi.advanceTimersByTimeAsync(0);
   expect(routeCalls).toBe(1);
 
-  vi.advanceTimersByTime(19_999);
+  await vi.advanceTimersByTimeAsync(19_999);
   expect(routeCalls).toBe(1);
-  vi.advanceTimersByTime(1);
+  await vi.advanceTimersByTimeAsync(1);
   expect(routeCalls).toBe(2);
+});
+
+test("says why updates fail after 60 s, and 立即更新 fetches at once", async () => {
+  vi.useFakeTimers();
+  let fail = false;
+  mockIPC((cmd) => {
+    if (cmd !== "route") return [];
+    routeCalls += 1;
+    const offline = { kind: "offline", message: "沒有網路連線" };
+    return fail ? Promise.reject(offline) : route;
+  });
+  const { container } = show();
+  await vi.advanceTimersByTimeAsync(0);
+  fail = true;
+
+  await vi.advanceTimersByTimeAsync(61_000);
+
+  const bar = container.querySelector(".tb-status.is-failed");
+  expect(bar?.textContent).toContain("沒有網路連線");
+  expect(bar?.textContent).toContain("顯示 1 分鐘前的資料");
+  const calls = routeCalls;
+  await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+  expect(routeCalls).toBe(calls + 1);
 });

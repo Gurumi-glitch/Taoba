@@ -19,6 +19,7 @@ function pole(id: string, letter: string | null): Pole {
 function row(routeNo: string, poleId: string, eta: Eta): Row {
   return {
     routeId: `R${routeNo}`,
+    routeGroup: `R${routeNo}`,
     routeNo,
     destination: "終點",
     pole: poleId,
@@ -53,7 +54,10 @@ function rowsShown(container: HTMLElement): string[] {
 
 test("rows keep time order, each with its Pole letter", async () => {
   serve(THREE_POLES);
-  const { container } = render(StationView, { stopId: "13209" });
+  const { container } = render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
+  });
 
   await screen.findByText("復興中正路口(桃園火車站)");
   expect(rowsShown(container)).toEqual(["9023 C", "T105 A", "5301 B", "101 A"]);
@@ -71,7 +75,10 @@ test("a single-Pole Station shows no letters", async () => {
     poles: [pole("3504", null)],
     rows: [row("1", "3504", { kind: "minutes", value: 6 })],
   });
-  const { container } = render(StationView, { stopId: "4856" });
+  const { container } = render(StationView, {
+    onroute: () => {},
+    stopId: "4856",
+  });
 
   await screen.findByText("東山里");
   expect(container.querySelector(".tb-pole")).toBeNull();
@@ -81,6 +88,7 @@ test("a single-Pole Station shows no letters", async () => {
 test("a selected Pole's rows move to the top, still in time order", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
+    onroute: () => {},
     stopId: "13209",
     selected: "1340",
   });
@@ -103,6 +111,7 @@ test("a selected Pole's rows move to the top, still in time order", async () => 
 test("顯示全部 restores time order", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
+    onroute: () => {},
     stopId: "13209",
     selected: "1340",
   });
@@ -117,7 +126,10 @@ test("顯示全部 restores time order", async () => {
 
 test("tapping a row does not select its Pole", async () => {
   serve(THREE_POLES);
-  const { container } = render(StationView, { stopId: "13209" });
+  const { container } = render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
+  });
 
   await screen.findByText("復興中正路口(桃園火車站)");
   await fireEvent.click(screen.getByText("5301"));
@@ -163,7 +175,10 @@ describe("when updates fail", () => {
 
   /** Opens the view on data fetched at t = 0 and fails every fetch after. */
   async function openThenFail(error: CommandError): Promise<HTMLElement> {
-    const { container } = render(StationView, { stopId: "4856" });
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
     await advance(0);
     fail = error;
     return container;
@@ -264,7 +279,10 @@ describe("when updates fail", () => {
 
   test("shows the cause and 立即更新 when nothing was ever fetched", async () => {
     fail = OFFLINE;
-    const { container } = render(StationView, { stopId: "4856" });
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
     await advance(0);
 
     expect(barTexts(container)).toEqual(["沒有網路連線", "立即更新"]);
