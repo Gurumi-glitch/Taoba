@@ -16,8 +16,8 @@ npx vite build
 	cargo test
 )
 
-# cargo test rewrites the ts-rs bindings; they must match the commit.
-git diff --exit-code -- src/lib/bindings
+# cargo test rewrites the ts-rs bindings; they must match HEAD, not the index.
+git diff --exit-code HEAD -- src/lib/bindings
 untracked=$(git ls-files --others --exclude-standard src/lib/bindings)
 if [ -n "$untracked" ]; then
 	echo "uncommitted ts-rs bindings: $untracked" >&2
