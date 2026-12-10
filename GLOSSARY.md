@@ -19,6 +19,18 @@ A place where a **Route** picks up riders, at one position in a
 **Direction**'s order.
 _Avoid_: station (a station groups several **Stops**)
 
+**Station** (站):
+A group of **Stops** that share a name and stand close together, such as the
+two **Stops** of 東山里 on opposite sides of the road. Nearby lists and
+distances count **Stations**, not **Stops**.
+_Avoid_: spot, stop group
+
+**Pole** (站牌柱):
+One physical sign post of a **Station**. Several **Stops** can share a
+**Pole**, and a **Station** can have several **Poles**, such as the three at
+復興中正路口(桃園火車站). Riders wait at a **Pole**.
+_Avoid_: stand, sign
+
 **Trip** (班次):
 One scheduled run of a **Route** in one **Direction**, identified by its
 departure time from the first **Stop**.
