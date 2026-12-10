@@ -61,6 +61,20 @@ The Rust lints below are set in `Cargo.toml` `[lints]` and `clippy.toml`:
   is stale. Use `#[allow(..., reason = "...")]` only where a lint fires in
   some `#[cfg]` or macro configurations and not others, and say so.
 
+## Headless only
+
+Work never opens a window on the owner's desktop: no app window, no headed
+browser, no emulator window.
+
+- Desktop app: `scripts/headless-shot.sh OUT.png` makes a debug build with
+  the UI embedded, runs it on a private Xvfb display, saves a 1280×800
+  screenshot, and stops the app. It needs `xvfb-run` and ImageMagick's
+  `import`. Do not screenshot `tauri dev`: its first page load can come
+  back without styles.
+- Browsers: headless mode only.
+- Android: the emulator runs with `-no-window`; take screenshots with
+  `adb exec-out screencap -p`. Checks on the real phone are the owner's.
+
 ## Line width
 
 Exception to `~/.claude/coding-style.md`: each language uses its formatter's
