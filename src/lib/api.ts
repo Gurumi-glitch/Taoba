@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   CommandError,
+  ListedRoute,
+  ListedStation,
   Nearby,
   Point,
   Route,
@@ -34,6 +36,16 @@ export function route(group: RouteGroup): Promise<Route> {
 /** Rejects with a {@link CommandError} when the site fails. */
 export function routeLine(group: RouteGroup): Promise<RouteLine[]> {
   return invoke<RouteLine[]>("route_line", { group });
+}
+
+/** Rejects with a {@link CommandError} when no copy is kept and the site fails. */
+export function stations(): Promise<ListedStation[]> {
+  return invoke<ListedStation[]>("stations");
+}
+
+/** Rejects with a {@link CommandError} when no copy is kept and the site fails. */
+export function routes(): Promise<ListedRoute[]> {
+  return invoke<ListedRoute[]>("routes");
 }
 
 /** Whether `err` is the error a command rejects with. */

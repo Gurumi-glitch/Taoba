@@ -5,9 +5,9 @@
 <script lang="ts" module>
   import type { Row } from "./bindings/ipc";
 
-  /** The route row a rider tapped, and the Station it was tapped at. */
+  /** The route a rider picked, and where 回到 returns, such as a Station. */
   export type RouteTarget = Pick<Row, "routeGroup" | "routeId" | "routeNo"> & {
-    stationName: string;
+    backTo: string;
   };
 </script>
 
@@ -160,7 +160,7 @@
     <button
       class="tb-mapbtn back"
       type="button"
-      aria-label="回到{target.stationName}"
+      aria-label="回到{target.backTo}"
       onclick={onback}
     >
       <svg

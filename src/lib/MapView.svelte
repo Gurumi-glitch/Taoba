@@ -27,7 +27,7 @@
   import type { Feature, FeatureCollection } from "geojson";
   import { untrack } from "svelte";
   import type {
-    NearbyStation,
+    ListedStation,
     Point,
     Pole,
     PoleId,
@@ -59,7 +59,7 @@
     onpick: (pole: PoleId) => void;
     /** Where the map looks; a new value moves it there at zoom 16. */
     focus: Point;
-    stations: NearbyStation[];
+    stations: ListedStation[];
     rider: Rider;
     onopen: (stopId: StopId) => void;
     /** Called with the map centre after each pan or zoom. */
@@ -269,7 +269,12 @@
   {/if}
 </div>
 {#if onsearch}
-  <button class="tb-btn search-area" type="button" onclick={onsearch}>
+  <button
+    class="tb-btn search-area"
+    class:below-search={layout === "phone"}
+    type="button"
+    onclick={onsearch}
+  >
     搜尋這個區域
   </button>
 {/if}
@@ -389,6 +394,10 @@
     left: 50%;
     transform: translateX(-50%);
     box-shadow: var(--shadow-float);
+  }
+  /* 48px: the height of .tb-search, which floats above the phone map. */
+  .search-area.below-search {
+    top: calc(var(--space-4) + 48px + var(--space-2));
   }
   .locate {
     position: absolute;

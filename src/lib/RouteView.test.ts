@@ -58,7 +58,7 @@ const target = {
   routeGroup: "LHY30101,LHY30102",
   routeId: "LHY30101",
   routeNo: "1",
-  stationName: "東山里",
+  backTo: "東山里",
 };
 
 function show(t = target, onback = () => {}) {
