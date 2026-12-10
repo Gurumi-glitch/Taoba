@@ -1,7 +1,121 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
+import type { Nearby, Point, Station } from "./lib/bindings/ipc";
+
+/* Four Stations from samples/nearby_taoyuanStation_300m.json. */
+const AROUND_STATION: Nearby = {
+  radius: 300,
+  widenedFrom: null,
+  stations: [
+    {
+      name: "大林延平路口",
+      stopId: "3674",
+      at: { lat: 24.98759, lon: 121.31372 },
+      distance: 162,
+      routeCount: 14,
+      next: { routeNo: "168", eta: { kind: "minutes", value: 4 } },
+    },
+    {
+      name: "復興中正路口(桃園火車站)",
+      stopId: "13209",
+      at: { lat: 24.990577, lon: 121.313636 },
+      distance: 178,
+      routeCount: 34,
+      next: { routeNo: "9023", eta: { kind: "arriving" } },
+    },
+    {
+      name: "復興中正路口",
+      stopId: "9572",
+      at: { lat: 24.9907, lon: 121.3138 },
+      distance: 190,
+      routeCount: 1,
+      next: {
+        routeNo: "129",
+        eta: { kind: "scheduled", hour: 17, minute: 46 },
+      },
+    },
+    {
+      name: "桃園客運桃園總站",
+      stopId: "7036",
+      at: { lat: 24.9893, lon: 121.3155 },
+      distance: 282,
+      routeCount: 2,
+      next: null,
+    },
+  ],
+};
+
+const STATION_13209: Station = {
+  name: "復興中正路口(桃園火車站)",
+  poles: [{ id: "1340", stopIds: ["13209"] }],
+  rows: [
+    {
+      routeId: "LHY10501",
+      routeNo: "T105",
+      destination: "桃園區公所",
+      eta: { kind: "arriving" },
+    },
+  ],
+};
+
+const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
+
+type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
+
+/** What the phone's location plugin answers; `null` is a desktop build. */
+type Phone = {
+  permission: Permission;
+  /** The answer to the system prompt. */
+  answer?: Permission;
+  accuracy?: number;
+} | null;
+
+/** The commands the app sent, in order, with their arguments. */
+let sent: { cmd: string; args: unknown }[] = [];
+
+/** Fakes the Rust side: `nearby` answers `found`, `station` 13209. */
+function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
+  sent = [];
+  let permission = phone?.permission;
+  mockIPC((cmd, args) => {
+    sent.push({ cmd, args });
+    switch (cmd) {
+      case "app_info":
+        return { version: "1.2.3" };
+      case "nearby":
+        return found;
+      case "station":
+        return STATION_13209;
+    }
+    if (!phone) throw new Error(`plugin geolocation not found`);
+    switch (cmd) {
+      case "plugin:geolocation|check_permissions":
+        return { location: permission, coarseLocation: permission };
+      case "plugin:geolocation|request_permissions":
+        permission = phone.answer ?? permission;
+        return { location: permission, coarseLocation: permission };
+      case "plugin:geolocation|get_current_position":
+        return {
+          timestamp: 0,
+          coords: {
+            latitude: 24.9885,
+            longitude: 121.3121,
+            accuracy: phone.accuracy ?? 20,
+          },
+        };
+    }
+  });
+}
+
+function nearbyAsks(): unknown[] {
+  return sent.filter((s) => s.cmd === "nearby").map((s) => s.args);
+}
+
+function asked(cmd: string): boolean {
+  return sent.some((s) => s.cmd === cmd);
+}
 
 /* jsdom has no ResizeObserver, which bind:offsetHeight needs. */
 class NoResizeObserver {
@@ -14,10 +128,13 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
   /* No WebGL2 context, as on an old Android WebView. */
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
-  mockIPC((cmd) => (cmd === "app_info" ? { version: "1.2.3" } : undefined));
+  localStorage.clear();
+  window.innerWidth = 390;
+  backend(null);
 });
 afterEach(() => {
   clearMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -60,4 +177,145 @@ test("on a desktop a side panel replaces the sheet", () => {
   expect(screen.queryByRole("button", { name: "展開面板" })).toBeNull();
   expect(screen.getByRole("button", { name: "放大" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "縮小" })).toBeTruthy();
+});
+
+test("opens on the Stations near 桃園火車站 when there is no location", async () => {
+  render(App);
+
+  const row = await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(row.textContent).toContain("162 公尺 · 14 條路線");
+  expect(within(row).getByText("168").className).toContain("tb-pill");
+  expect(within(row).getByText("4 分")).toBeTruthy();
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+test("lists every Station by distance, with or without a next bus", async () => {
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  const names = screen
+    .getAllByRole("link")
+    .map((row) => row.querySelector(".body")?.textContent);
+  expect(names).toEqual([
+    "大林延平路口",
+    "復興中正路口(桃園火車站)",
+    "復興中正路口",
+    "桃園客運桃園總站",
+  ]);
+  const last = screen.getByRole("link", { name: /桃園客運桃園總站/ });
+  expect(last.querySelector(".tb-pill")).toBeNull();
+});
+
+test("opens on the last map centre stored on the device", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify({ lat: 25, lon: 121.2 }));
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(nearbyAsks()).toEqual([{ at: { lat: 25, lon: 121.2 } }]);
+});
+
+test("tapping a row opens its Station, and back returns to 附近", async () => {
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+    stopId: "13209",
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("says when 300 m held no Station and 1000 m is listed", async () => {
+  backend(null, { ...AROUND_STATION, radius: 1000, widenedFrom: 300 });
+  render(App);
+
+  expect(
+    await screen.findByText("300 公尺內沒有站牌，改列 1000 公尺內的站牌"),
+  ).toBeTruthy();
+});
+
+test("refreshes the next buses every 60 s while 附近 shows", async () => {
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toHaveLength(1);
+
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(nearbyAsks()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(nearbyAsks()).toHaveLength(2);
+});
+
+test("with location, lists the Stations around the rider", async () => {
+  backend({ permission: "granted" });
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(nearbyAsks()).toEqual([{ at: { lat: 24.9885, lon: 121.3121 } }]);
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});
+
+test("shows the system prompt on first open, then never by itself", async () => {
+  backend({ permission: "prompt", answer: "denied" });
+  render(App);
+
+  expect(await screen.findByRole("button", { name: "開啟定位" })).toBeTruthy();
+  expect(asked("plugin:geolocation|request_permissions")).toBe(true);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+});
+
+test("after a denial the app waits for 開啟定位", async () => {
+  backend({ permission: "prompt-with-rationale", answer: "granted" });
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "開啟定位" }),
+  );
+
+  await vi.waitFor(() =>
+    expect(nearbyAsks()).toContainEqual({
+      at: { lat: 24.9885, lon: 121.3121 },
+    }),
+  );
+  expect(
+    sent.filter((s) => s.cmd.includes("request_permissions")),
+  ).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+test("a fix worse than 500 m counts as no location", async () => {
+  backend({ permission: "granted", accuracy: 800 });
+  render(App);
+
+  expect(
+    await screen.findByText("只有大約位置，附近站牌可能不準"),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "開啟精確位置" })).toBeTruthy();
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+});
+
+test("on a desktop the 附近 tab closes the Station", async () => {
+  window.innerWidth = 1280;
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  expect(screen.queryByRole("button", { name: "回到附近" })).toBeNull();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
 });

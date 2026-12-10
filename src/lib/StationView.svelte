@@ -7,7 +7,8 @@
 
   const REFRESH_MS = 20_000;
 
-  let { stopId }: { stopId: StopId } = $props();
+  /** `onback`, when given, adds the 回到附近 button. */
+  let { stopId, onback }: { stopId: StopId; onback?: () => void } = $props();
 
   let shown = $state<Station | null>(null);
   let error = $state<string | null>(null);
@@ -42,11 +43,35 @@
 </script>
 
 <section class="station" aria-label={shown ? `${shown.name} 到站` : "到站"}>
+  <header class="head" class:with-back={onback}>
+    {#if onback}
+      <button
+        class="tb-mapbtn back"
+        type="button"
+        aria-label="回到附近"
+        onclick={onback}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m15 18-6-6 6-6"></path>
+        </svg>
+      </button>
+    {/if}
+    {#if shown}
+      <div>
+        <h1 class="title">{shown.name}</h1>
+        <div class="caption muted">{routeCount}</div>
+      </div>
+    {/if}
+  </header>
   {#if shown}
-    <header class="head">
-      <h1 class="title">{shown.name}</h1>
-      <div class="caption muted">{routeCount}</div>
-    </header>
     <div class="top-line">
       <UpdateStatus {updatedAt} />
     </div>
@@ -62,7 +87,17 @@
 
 <style>
   .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
     padding: var(--space-2) var(--space-4);
+  }
+  .head.with-back {
+    padding: 0 var(--space-2) var(--space-2);
+  }
+  .back {
+    flex: none;
+    box-shadow: none;
   }
   h1 {
     margin: 0;
