@@ -7,6 +7,10 @@
 .tb-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink); font-size: 15px; line-height: 20px; font-weight: 700; white-space: nowrap; }
 .tb-pill.is-selected { background: var(--brand); color: var(--on-brand); }
 
+/* Pole chip after the route pill: the letter of the Pole a row stops at */
+.tb-pole { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--radius-round); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 700; }
+.tb-pole.is-selected { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+
 /* Stop row: pill | route + destination + notes | ETA */
 .tb-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
 .tb-row-main { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -60,6 +64,8 @@
 .tb-bus.is-old { background: var(--idle); }
 .tb-stopdot { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-round); background: var(--surface); border: 3px solid var(--ink); }
 .tb-stopdot.is-here { width: 22px; height: 22px; border-width: 5px; border-color: var(--brand); }
+.tb-polemark { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-round); border: 2px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); font-family: inherit; font-size: 13px; line-height: 16px; font-weight: 700; cursor: pointer; }
+.tb-polemark[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
 .tb-attrib { padding: 1px var(--space-1); background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 14px; }
 
 /* Bottom sheet (phone) and side panel (desktop) */
