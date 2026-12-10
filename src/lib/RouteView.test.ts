@@ -1,13 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { Direction, Route, RouteStop, Vehicle } from "./bindings/ipc";
+import type {
+  Check,
+  Direction,
+  Route,
+  RouteStop,
+  Vehicle,
+} from "./bindings/ipc";
 import RouteView from "./RouteView.svelte";
+
+const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
 
 function stop(
   name: string,
   eta: RouteStop["eta"],
   vehiclePlate: string | null = null,
+  check: Check = BACKED,
 ): RouteStop {
   return {
     stopId: name,
@@ -15,6 +24,7 @@ function stop(
     position: { lon: 121.2, lat: 24.9 },
     eta,
     vehiclePlate,
+    check,
   };
 }
 
@@ -25,6 +35,7 @@ function bus(plate: string, positionAgeS: number, afterStop: number): Vehicle {
     gpsTime: "2026-12-10T08:40:03Z",
     positionAgeS,
     afterStop,
+    speed: 18,
   };
 }
 
@@ -66,14 +77,16 @@ function show(t = target, onback = () => {}) {
 }
 
 let routeCalls = 0;
+let served: Route = route;
 
 beforeEach(() => {
   routeCalls = 0;
+  served = route;
   mockIPC((cmd, args) => {
     if (cmd === "route") {
       routeCalls += 1;
       expect(args).toEqual({ group: "LHY30101,LHY30102" });
-      return route;
+      return served;
     }
     return cmd === "route_line" ? [] : undefined;
   });
@@ -105,6 +118,36 @@ test("lists the Stops of the tapped Direction with buses between them", async ()
     "自立新村 5 分",
     "698-U7 · 位置 2 分鐘前",
     "日月光公司 2 分 位置 2 分鐘前",
+  ]);
+});
+
+test("rows say what comparing them with the buses found", async () => {
+  served = {
+    ...route,
+    directions: [
+      {
+        ...go,
+        stops: [
+          stop("中壢工業區", { kind: "minutes", value: 8 }, null, {
+            kind: "noVehicle",
+          }),
+          stop("內壢國中", { kind: "minutes", value: 12 }, "EAL-0565", {
+            kind: "backed",
+            slip: { times: 2, minutes: 5 },
+            stalledMinutes: 4,
+          }),
+        ],
+        vehicles: [bus("EAL-0565", 10, 0)],
+      },
+    ],
+  };
+  const { container } = show();
+  await screen.findByText("中壢工業區");
+
+  expect(listed(container)).toEqual([
+    "中壢工業區 沒有車在路上 8 分 網站預估",
+    "EAL-0565 · 位置 10 秒前",
+    "內壢國中 已延後 2 次，共 +5 分 車輛 4 分鐘沒有移動 12 分",
   ]);
 });
 

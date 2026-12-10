@@ -3,10 +3,12 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   CommandError,
+  Evidence,
   Nearby,
   Point,
   Route,
   RouteGroup,
+  RouteId,
   RouteLine,
   Station,
   StopId,
@@ -29,6 +31,18 @@ export function nearby(at: Point): Promise<Nearby> {
 /** Rejects with a {@link CommandError} when the site fails. */
 export function route(group: RouteGroup): Promise<Route> {
   return invoke<Route>("route", { group });
+}
+
+/**
+ * Checks the ETA at `stopId` in Direction `routeId` of the Route `group`.
+ * Rejects with a {@link CommandError} when the site fails.
+ */
+export function evidence(target: {
+  group: RouteGroup;
+  routeId: RouteId;
+  stopId: StopId;
+}): Promise<Evidence> {
+  return invoke<Evidence>("evidence", target);
 }
 
 /** Rejects with a {@link CommandError} when the site fails. */

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, test, vi } from "vitest";
-import type { Eta, Row } from "./bindings/ipc";
+import type { Check, Eta, Row } from "./bindings/ipc";
 import { freshnessOf, type Freshness } from "./EtaCell.svelte";
 import StopRow from "./StopRow.svelte";
 
@@ -17,21 +17,21 @@ const cases: Case[] = [
     eta: { kind: "minutes", value: 5 },
     big: "5 分",
     bigClass: "tb-eta-big",
-    sub: null,
+    sub: "未核對",
     state: "is-live",
   },
   {
     eta: { kind: "arriving" },
     big: "即將進站",
     bigClass: "tb-badge",
-    sub: null,
+    sub: "未核對",
     state: "is-live",
   },
   {
     eta: { kind: "atStop" },
     big: "進站中",
     bigClass: "tb-badge",
-    sub: null,
+    sub: "未核對",
     state: "is-live",
   },
   {
@@ -70,6 +70,7 @@ function rowWith(eta: Eta): Row {
     routeGroup: "LHY30101,LHY30102",
     routeNo: "1",
     destination: "桃園巨蛋",
+    stopId: "4909",
     pole: "1340",
     eta,
   };
@@ -108,21 +109,21 @@ const agedCases: AgedCase[] = [
     eta: { kind: "minutes", value: 6 },
     freshness: "aging",
     big: "6 分",
-    sub: null,
+    sub: "未核對",
     state: "is-aging",
   },
   {
     eta: { kind: "arriving" },
     freshness: "aging",
     big: "即將進站",
-    sub: null,
+    sub: "未核對",
     state: "is-aging",
   },
   {
     eta: { kind: "atStop" },
     freshness: "aging",
     big: "進站中",
-    sub: null,
+    sub: "未核對",
     state: "is-aging",
   },
   {
@@ -196,4 +197,125 @@ test("tapping the route number opens that route", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "1" }));
 
   expect(onroute).toHaveBeenCalledWith(row);
+});
+
+const backed: Check = { kind: "backed", slip: null, stalledMinutes: null };
+
+type CheckedCase = {
+  name: string;
+  eta: Eta;
+  check: Check;
+  big: string;
+  sub: string | null;
+  doubt: boolean;
+  notes: string[];
+};
+
+const checkedCases: CheckedCase[] = [
+  {
+    name: "a backed countdown",
+    eta: { kind: "minutes", value: 6 },
+    check: backed,
+    big: "6 分",
+    sub: null,
+    doubt: false,
+    notes: [],
+  },
+  {
+    name: "a countdown with no vehicle",
+    eta: { kind: "minutes", value: 8 },
+    check: { kind: "noVehicle" },
+    big: "8 分",
+    sub: "網站預估",
+    doubt: true,
+    notes: ["沒有車在路上"],
+  },
+  {
+    name: "即將進站 with no vehicle",
+    eta: { kind: "arriving" },
+    check: { kind: "noVehicle" },
+    big: "即將進站",
+    sub: "網站預估",
+    doubt: true,
+    notes: ["沒有車在路上"],
+  },
+  {
+    name: "a slipped trip",
+    eta: { kind: "minutes", value: 14 },
+    check: { ...backed, slip: { times: 3, minutes: 7 } },
+    big: "14 分",
+    sub: null,
+    doubt: false,
+    notes: ["已延後 3 次，共 +7 分"],
+  },
+  {
+    name: "a stalled vehicle",
+    eta: { kind: "minutes", value: 9 },
+    check: { ...backed, stalledMinutes: 6 },
+    big: "9 分",
+    sub: null,
+    doubt: false,
+    notes: ["車輛 6 分鐘沒有移動"],
+  },
+  {
+    name: "a slipped trip and a stalled vehicle",
+    eta: { kind: "minutes", value: 9 },
+    check: {
+      kind: "backed",
+      slip: { times: 1, minutes: 2 },
+      stalledMinutes: 3,
+    },
+    big: "9 分",
+    sub: null,
+    doubt: false,
+    notes: ["已延後 1 次，共 +2 分", "車輛 3 分鐘沒有移動"],
+  },
+  {
+    name: "a scheduled time with no vehicle",
+    eta: { kind: "scheduled", hour: 16, minute: 3 },
+    check: { kind: "noVehicle" },
+    big: "16:03",
+    sub: "班表．尚未發車",
+    doubt: false,
+    notes: [],
+  },
+];
+
+test.each(checkedCases)(
+  "$name shows $big and its facts",
+  ({ eta, check, big, sub, doubt, notes }) => {
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      check,
+      freshness: "fresh",
+      onroute: () => {},
+    });
+
+    const etaBox = container.querySelector(".tb-eta");
+    expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
+    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(etaBox?.classList.contains("is-doubt")).toBe(doubt);
+    const shown = [...container.querySelectorAll(".tb-note.is-doubt")];
+    expect(shown.map((n) => n.textContent?.trim())).toEqual(notes);
+  },
+);
+
+test("tapping the row toggles its Evidence panel", async () => {
+  const ontoggle = vi.fn();
+  render(StopRow, {
+    row: rowWith({ kind: "minutes", value: 5 }),
+    freshness: "fresh",
+    onroute: () => {},
+    ontoggle,
+    open: true,
+  });
+
+  const opener = screen.getByRole("button", { name: /往 桃園巨蛋/ });
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  await fireEvent.click(opener);
+
+  expect(ontoggle).toHaveBeenCalledOnce();
+  expect(screen.getByRole("button", { name: "1" }).classList).toContain(
+    "is-selected",
+  );
 });

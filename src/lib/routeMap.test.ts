@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
-import { routeMap } from "./routeMap";
+import { busMap, routeMap } from "./routeMap";
 
 function vehicle(plate: string, positionAgeS: number): Vehicle {
   return {
@@ -9,6 +9,7 @@ function vehicle(plate: string, positionAgeS: number): Vehicle {
     gpsTime: "2026-12-10T08:40:03Z",
     positionAgeS,
     afterStop: 0,
+    speed: 0,
   };
 }
 
@@ -22,6 +23,7 @@ const go: Direction = {
       position: { lon: 121.22, lat: 24.95 },
       eta: { kind: "minutes", value: 3 },
       vehiclePlate: null,
+      check: { kind: "noVehicle" },
     },
   ],
   vehicles: [
@@ -107,4 +109,21 @@ test("a bus ages while the fetched data gets older", () => {
     "bus:old:B",
     "bus:old:C",
   ]);
+});
+
+test.each([
+  { ageS: 60, icons: ["bus:fresh:EAL-0573"] },
+  { ageS: 61, icons: ["bus:old:EAL-0573"] },
+  { ageS: 300, icons: ["bus:old:EAL-0573"] },
+  { ageS: 301, icons: [] },
+])("a lone bus $ageS s old draws $icons", ({ ageS, icons }) => {
+  const map = busMap({
+    plate: "EAL-0573",
+    position: { lon: 121.24, lat: 24.96 },
+    ageS,
+  });
+
+  expect(map.buses.features.map((f) => f.properties.icon)).toEqual(icons);
+  expect(map.lines.features).toEqual([]);
+  expect(map.bounds).toBeNull();
 });

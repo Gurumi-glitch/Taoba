@@ -2,7 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { CommandError, Eta, Pole, Row, Station } from "./bindings/ipc";
+import type {
+  CommandError,
+  Eta,
+  Evidence,
+  Pole,
+  Row,
+  Station,
+} from "./bindings/ipc";
 import StationView from "./StationView.svelte";
 
 afterEach(clearMocks);
@@ -22,6 +29,7 @@ function row(routeNo: string, poleId: string, eta: Eta): Row {
     routeGroup: `R${routeNo}`,
     routeNo,
     destination: "終點",
+    stopId: `${poleId}-1`,
     pole: poleId,
     eta,
   };
@@ -232,7 +240,7 @@ describe("when updates fail", () => {
       "立即更新",
     ]);
     expect(etaOf(container, "1")?.classList.contains("is-aging")).toBe(true);
-    expect(etaTexts(container, "1")).toEqual(["6 分"]);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
     expect(etaOf(container, "101")?.classList.contains("is-sched")).toBe(true);
   });
 
@@ -240,7 +248,7 @@ describe("when updates fail", () => {
     const container = await openThenFail(OFFLINE);
 
     await advance(300);
-    expect(etaTexts(container, "1")).toEqual(["6 分"]);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
 
     await advance(1);
     expect(barTexts(container)).toEqual([
@@ -286,5 +294,179 @@ describe("when updates fail", () => {
     await advance(0);
 
     expect(barTexts(container)).toEqual(["沒有網路連線", "立即更新"]);
+  });
+});
+
+describe("the Evidence panel", () => {
+  const STATION: Station = {
+    name: "東山里",
+    poles: [pole("3504", null)],
+    rows: [
+      row("1", "3504", { kind: "minutes", value: 6 }),
+      row("5068", "3504", { kind: "minutes", value: 14 }),
+    ],
+  };
+  const BACKED: Evidence = {
+    check: {
+      kind: "backed",
+      slip: { times: 3, minutes: 7 },
+      stalledMinutes: null,
+    },
+    vehicle: {
+      plate: "EAL-0573",
+      position: { lat: 24.96, lon: 121.24 },
+      positionAgeS: 9,
+      speed: 18.2,
+      passed: { name: "桃園公車站", stopsAway: 5 },
+    },
+    history: [
+      { hour: 15, minute: 31, eta: { kind: "minutes", value: 7 } },
+      { hour: 15, minute: 34, eta: { kind: "minutes", value: 9 } },
+    ],
+  };
+  const UNBACKED: Evidence = {
+    check: { kind: "noVehicle" },
+    vehicle: null,
+    history: [{ hour: 15, minute: 31, eta: { kind: "minutes", value: 14 } }],
+  };
+
+  let evidence: Evidence = BACKED;
+  let checked: unknown[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    evidence = BACKED;
+    checked = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "station") return STATION;
+      checked.push(args);
+      return evidence;
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function advance(seconds: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(seconds * 1000);
+    await tick();
+  }
+
+  function rowOf(container: HTMLElement, routeNo: string): Element {
+    const rows = [...container.querySelectorAll(".tb-row")];
+    const found = rows.find(
+      (r) => r.querySelector(".tb-pill")?.textContent?.trim() === routeNo,
+    );
+    if (!found) throw new Error(`no row ${routeNo}`);
+    return found;
+  }
+
+  async function open(routeNo: string, onshow = vi.fn()): Promise<HTMLElement> {
+    const { container } = render(StationView, {
+      onroute: () => {},
+      onshow,
+      stopId: "4856",
+    });
+    await advance(0);
+    const opener = rowOf(container, routeNo).querySelector("[aria-expanded]");
+    if (!(opener instanceof HTMLElement)) throw new Error("no opener");
+    await fireEvent.click(opener);
+    await advance(0);
+    return container;
+  }
+
+  /** Each term and value of the open panel, in order. */
+  function panelTexts(container: HTMLElement): string[] {
+    const items = container.querySelectorAll(
+      ".tb-evidence dt, .tb-evidence dd",
+    );
+    return [...items].map((i) => i.textContent?.trim() ?? "");
+  }
+
+  function etaTexts(container: HTMLElement, routeNo: string): string[] {
+    const parts = rowOf(container, routeNo).querySelectorAll(
+      ".tb-eta-big, .tb-eta-sub",
+    );
+    return [...parts].map((p) => p.textContent ?? "");
+  }
+
+  test("rows not opened stay 未核對", async () => {
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
+    await advance(0);
+
+    expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
+    expect(container.querySelector(".tb-evidence")).toBeNull();
+    expect(checked).toEqual([]);
+  });
+
+  test("opening a row checks it and shows its evidence", async () => {
+    const container = await open("5068");
+
+    expect(checked).toEqual([
+      { group: "R5068", routeId: "R5068", stopId: "3504-1" },
+    ]);
+    expect(panelTexts(container)).toEqual([
+      "車牌",
+      "EAL-0573",
+      "位置",
+      "桃園公車站，還有 5 站",
+      "更新",
+      "9 秒前 · 時速 18 公里",
+      "預估紀錄",
+      "15:31 7 分15:34 9 分",
+    ]);
+    expect(etaTexts(container, "5068")).toEqual(["14 分"]);
+    expect(
+      rowOf(container, "5068").querySelector(".tb-note")?.textContent?.trim(),
+    ).toBe("已延後 3 次，共 +7 分");
+    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+  });
+
+  test("an open panel checks its route again every 60 s", async () => {
+    await open("5068");
+
+    await advance(59);
+    expect(checked.length).toBe(1);
+    await advance(1);
+    expect(checked.length).toBe(2);
+  });
+
+  test("tapping the row again closes the panel and stops checking", async () => {
+    const container = await open("5068");
+
+    const opener = rowOf(container, "5068").querySelector("[aria-expanded]");
+    if (!(opener instanceof HTMLElement)) throw new Error("no opener");
+    await fireEvent.click(opener);
+    await advance(120);
+
+    expect(container.querySelector(".tb-evidence")).toBeNull();
+    expect(checked.length).toBe(1);
+    expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
+  });
+
+  test("在地圖上看 centres the map on the bus", async () => {
+    const onshow = vi.fn();
+    await open("5068", onshow);
+
+    await fireEvent.click(screen.getByRole("button", { name: "在地圖上看" }));
+
+    expect(onshow).toHaveBeenCalledWith({ lat: 24.96, lon: 121.24 });
+  });
+
+  test("a row with no backing vehicle says so", async () => {
+    evidence = UNBACKED;
+    const container = await open("5068");
+
+    expect(panelTexts(container)).toEqual([
+      "車牌",
+      "—",
+      "位置",
+      "沒有車在路上",
+      "預估紀錄",
+      "15:31 14 分",
+    ]);
+    expect(etaTexts(container, "5068")).toEqual(["14 分", "網站預估"]);
+    expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
   });
 });

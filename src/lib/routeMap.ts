@@ -43,6 +43,35 @@ function boundsOf(points: Point[]): RouteMap["bounds"] {
   ];
 }
 
+function busFeature(
+  plate: string,
+  position: Point,
+  ageS: number,
+): RouteMap["buses"]["features"][number] | null {
+  const icon = busIcon(plate, ageS);
+  if (!icon) return null;
+  return {
+    type: "Feature",
+    geometry: { type: "Point", coordinates: point(position) },
+    properties: { plate, icon },
+  };
+}
+
+/** One bus alone, `ageS` seconds after it reported `position`. */
+export function busMap(bus: {
+  plate: string;
+  position: Point;
+  ageS: number;
+}): RouteMap {
+  const feature = busFeature(bus.plate, bus.position, bus.ageS);
+  return {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: { type: "FeatureCollection", features: feature ? [feature] : [] },
+    bounds: null,
+  };
+}
+
 /**
  * The map data of `direction`. `elapsedS` is how long ago the data was
  * fetched; it adds to each bus's position age.
@@ -56,17 +85,9 @@ export function routeMap({
   lines: RouteLine[];
   elapsedS: number;
 }): RouteMap {
-  const buses: RouteMap["buses"]["features"] = [];
-  for (const v of direction.vehicles) {
-    const icon = busIcon(v.plate, v.positionAgeS + elapsedS);
-    if (icon) {
-      buses.push({
-        type: "Feature",
-        geometry: { type: "Point", coordinates: point(v.position) },
-        properties: { plate: v.plate, icon },
-      });
-    }
-  }
+  const buses = direction.vehicles.flatMap(
+    (v) => busFeature(v.plate, v.position, v.positionAgeS + elapsedS) ?? [],
+  );
   const selected = lines.filter((l) => l.routeId === direction.routeId);
   return {
     lines: {

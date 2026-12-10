@@ -63,6 +63,7 @@ const STATION_13209: Station = {
       routeGroup: "LHY10501",
       routeNo: "T105",
       destination: "桃園區公所",
+      stopId: "13209",
       pole: "1340",
       eta: { kind: "arriving" },
     },

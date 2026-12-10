@@ -1,44 +1,66 @@
 <script lang="ts">
-  import { isCommandError, station } from "./api";
+  import { evidence as evidenceOf, isCommandError, station } from "./api";
   import type {
+    Check,
     CommandError,
+    Evidence,
+    Point,
     PoleId,
     Row,
     Station,
     StopId,
   } from "./bindings/ipc";
   import { poll, type Poller } from "./poll";
-  import { freshnessOf } from "./EtaCell.svelte";
+  import { ago, freshnessOf } from "./EtaCell.svelte";
+  import EvidencePanel from "./EvidencePanel.svelte";
+  import { busMap, FRESH_S, type RouteMap } from "./routeMap";
   import StopRow from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
+  /** How often the open row's route is checked again. */
+  const CHECK_MS = 60_000;
+  const UNCHECKED: Check = { kind: "unchecked" };
+
+  /** The row whose Evidence panel is open. */
+  type Opened = Pick<Row, "routeGroup" | "routeId" | "stopId">;
 
   let {
     stopId,
     onback,
     onroute,
+    onshow = () => {},
     shown = $bindable(null),
     selected = $bindable(null),
+    bus = $bindable(null),
   }: {
     stopId: StopId;
     /** When given, adds the 回到附近 button. */
     onback?: () => void;
     onroute: (row: Row, stationName: string) => void;
+    /** Centres the map on a bus. */
+    onshow?: (at: Point) => void;
     /** The Station on screen, for the map's Pole markers. */
     shown?: Station | null;
     /** The Pole picked on the map, whose rows go to the top. */
     selected?: PoleId | null;
+    /** The open row's Backing vehicle, for the map. */
+    bus?: RouteMap | null;
   } = $props();
 
   let error = $state<CommandError | null>(null);
   let updatedAt = $state(0);
   let now = $state(Date.now());
   let poller: Poller | undefined;
+  let opened = $state<Opened | null>(null);
+  let evidence = $state<Evidence | null>(null);
+  let evidenceError = $state<CommandError | null>(null);
+  let checkedAt = $state(0);
 
   $effect(() => {
     const id = stopId;
     let current = true;
+    opened = null;
     poller = poll(async () => {
       try {
         const result = await station(id);
@@ -70,6 +92,69 @@
     return () => clearInterval(tick);
   });
 
+  $effect(() => {
+    const target = opened;
+    evidence = null;
+    evidenceError = null;
+    if (!target) return;
+    let current = true;
+    const checker = poll(async () => {
+      try {
+        const result = await evidenceOf({
+          group: target.routeGroup,
+          routeId: target.routeId,
+          stopId: target.stopId,
+        });
+        if (current) {
+          evidence = result;
+          checkedAt = Date.now();
+          evidenceError = null;
+        }
+        return null;
+      } catch (err) {
+        if (!isCommandError(err)) {
+          throw err;
+        }
+        if (current) {
+          evidenceError = err;
+        }
+        return err.kind;
+      }
+    }, CHECK_MS);
+    return () => {
+      current = false;
+      checker.stop();
+    };
+  });
+
+  function toggle(row: Row): void {
+    opened =
+      opened?.routeId === row.routeId
+        ? null
+        : {
+            routeGroup: row.routeGroup,
+            routeId: row.routeId,
+            stopId: row.stopId,
+          };
+  }
+
+  const checkedS = $derived(Math.max(0, Math.floor((now - checkedAt) / 1000)));
+  const busAgeS = $derived(
+    evidence?.vehicle ? evidence.vehicle.positionAgeS + checkedS : null,
+  );
+
+  $effect(() => {
+    const vehicle = evidence?.vehicle;
+    bus =
+      vehicle && busAgeS !== null
+        ? busMap({
+            plate: vehicle.plate,
+            position: vehicle.position,
+            ageS: busAgeS,
+          })
+        : null;
+  });
+
   const letters = $derived(
     new Map(shown?.poles.map((p) => [p.id, p.letter]) ?? []),
   );
@@ -97,15 +182,30 @@
 </script>
 
 {#snippet stopRow(row: Row)}
+  {@const open = row.routeId === opened?.routeId}
   <StopRow
     {row}
     {freshness}
     onroute={(r) => {
       if (shown) onroute(r, shown.name);
     }}
+    check={open ? (evidence?.check ?? UNCHECKED) : UNCHECKED}
+    aging={open && busAgeS !== null && busAgeS > FRESH_S
+      ? `位置 ${ago(busAgeS)}`
+      : null}
+    {open}
+    ontoggle={() => toggle(row)}
     letter={letters.get(row.pole) ?? null}
     selected={row.pole === picked?.id}
   />
+  {#if open}
+    <EvidencePanel
+      {evidence}
+      error={evidenceError}
+      elapsedS={checkedS}
+      {onshow}
+    />
+  {/if}
 {/snippet}
 
 <section class="station" aria-label={shown ? `${shown.name} 到站` : "到站"}>

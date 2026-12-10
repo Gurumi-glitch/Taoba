@@ -21,7 +21,8 @@
     RouteId,
     Vehicle,
   } from "./bindings/ipc";
-  import EtaCell, { freshnessOf } from "./EtaCell.svelte";
+  import CheckNotes from "./CheckNotes.svelte";
+  import EtaCell, { ago, freshnessOf } from "./EtaCell.svelte";
   import { poll, type Poller } from "./poll";
   import { FRESH_S, routeMap, type RouteMap } from "./routeMap";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -100,11 +101,8 @@
     map = direction ? routeMap({ direction, lines, elapsedS }) : null;
   });
 
-  /** A position age as riders read it: seconds under 2 minutes. */
   function ageText(seconds: number): string {
-    return seconds < 120
-      ? `位置 ${seconds} 秒前`
-      : `位置 ${Math.floor(seconds / 60)} 分鐘前`;
+    return `位置 ${ago(seconds)}`;
   }
 
   type Item =
@@ -209,8 +207,16 @@
       {#if item.kind === "stop"}
         <div class="tb-row stop">
           <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
-          <span class="body">{item.stop.name}</span>
-          <EtaCell eta={item.stop.eta} {freshness} aging={item.aging} />
+          <span class="tb-row-main">
+            <span class="body">{item.stop.name}</span>
+            <CheckNotes eta={item.stop.eta} check={item.stop.check} />
+          </span>
+          <EtaCell
+            eta={item.stop.eta}
+            {freshness}
+            check={item.stop.check}
+            aging={item.aging}
+          />
         </div>
       {:else}
         <div class="tb-busline">

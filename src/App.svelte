@@ -39,6 +39,8 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeMap = $state<RouteMap | null>(null);
+  /** The Backing vehicle of the Station row whose Evidence panel is open. */
+  let stationBus = $state<RouteMap | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
@@ -113,12 +115,14 @@
     openStation = id;
     station = null;
     pole = null;
+    stationBus = null;
   }
 
   function closeStation(): void {
     openStation = null;
     station = null;
     pole = null;
+    stationBus = null;
   }
 
   function closeRoute(): void {
@@ -186,8 +190,10 @@
         onback={layout === "phone" ? closeStation : undefined}
         onroute={({ routeGroup, routeId, routeNo }, stationName) =>
           (route = { routeGroup, routeId, routeNo, stationName })}
+        onshow={(at) => (focus = at)}
         bind:shown={station}
         bind:selected={pole}
+        bind:bus={stationBus}
       />
     {/if}
   {/if}
@@ -213,7 +219,7 @@
       {onmove}
       onlocate={goToRider}
       onsearch={panned ? searchArea : undefined}
-      route={routeMap}
+      route={route ? routeMap : stationBus}
     />
   </div>
   {#if layout === "phone"}
