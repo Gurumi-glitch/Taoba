@@ -1,5 +1,7 @@
 <!--
-  The ETA of a row: big text or badge, colour and small word per state.
+  The ETA of a row: big text or badge, colour and small word per state. A
+  cancelled Trip is struck through in red with 取消; 今日停駛 carries its
+  reason.
   A live ETA says 未核對 until checked and turns orange with 網站預估 when no
   vehicle backs it. Countdowns grey on `aging` data and turn into 資料過舊 on
   `stale` data.
@@ -7,7 +9,7 @@
   60 s; the ETA then turns grey with that age under it.
 -->
 <script lang="ts" module>
-  import type { Check, Eta } from "./bindings/ipc";
+  import type { Check, Clock, Eta } from "./bindings/ipc";
 
   /** How old the list's data is, against the 60 s and 5 min limits. */
   export type Freshness = "fresh" | "aging" | "stale";
@@ -33,7 +35,13 @@
   }
 
   type EtaView = {
-    state: "is-live" | "is-doubt" | "is-aging" | "is-sched" | "is-idle";
+    state:
+      | "is-live"
+      | "is-doubt"
+      | "is-aging"
+      | "is-sched"
+      | "is-cancel"
+      | "is-idle";
     big: string;
     badge: boolean;
     sub: string | null;
@@ -41,6 +49,11 @@
 
   function twoDigits(n: number): string {
     return String(n).padStart(2, "0");
+  }
+
+  /** A time of day as `HH:MM`. */
+  export function clockText(clock: Clock): string {
+    return `${twoDigits(clock.hour)}:${twoDigits(clock.minute)}`;
   }
 
   /** The big text, small word and colour of each ETA state. */
@@ -60,14 +73,26 @@
       case "scheduled":
         return {
           state: "is-sched",
-          big: `${twoDigits(eta.hour)}:${twoDigits(eta.minute)}`,
+          big: clockText(eta),
           badge: false,
           sub: "班表．尚未發車",
+        };
+      case "cancelled":
+        return {
+          state: "is-cancel",
+          big: clockText(eta.at),
+          badge: false,
+          sub: "取消",
         };
       case "lastBusGone":
         return { state: "is-idle", big: "末班已過", badge: false, sub: null };
       case "suspended":
-        return { state: "is-idle", big: "今日停駛", badge: false, sub: null };
+        return {
+          state: "is-idle",
+          big: "今日停駛",
+          badge: false,
+          sub: eta.reason,
+        };
       case "noData":
         return { state: "is-idle", big: "無資料", badge: false, sub: null };
       default: {

@@ -2,6 +2,7 @@
 //! function per endpoint, and the site's JSON, which no other module sees.
 use crate::domain::{
     Check,
+    DayChanges,
     Direction,
     Eta,
     FavoriteDirection,
@@ -12,6 +13,7 @@ use crate::domain::{
     Point,
     Pole,
     PoleId,
+    Reason,
     Route,
     RouteGroup,
     RouteId,
@@ -37,7 +39,10 @@ use serde::{
     de::DeserializeOwned, //
 };
 use std::{
-    collections::HashSet,
+    collections::{
+        HashMap,
+        HashSet, //
+    },
     sync::Arc,
     time::Duration, //
 };
@@ -102,9 +107,47 @@ impl Client {
         };
         let raw: StopArrivals = self.post("api/stopArrivals", &body).await?;
         raw.into_station().ok_or_else(|| {
-            tracing::warn!("stopArrivals: no stop_ids in the spot of {}", stop_id.0);
+            tracing::warn!(
+                "stopArrivals: no server_time or no stop_ids for {}",
+                stop_id.0
+            );
             Error::FormatChanged
         })
+    }
+
+    /// Fetches today's **Trip changes** of each **Direction** in `routes`;
+    /// a **Direction** the site leaves out has none.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached, refuses, or
+    /// answers something other than trip changes.
+    pub async fn sch_change(
+        &self,
+        routes: &[RouteId],
+    ) -> Result<HashMap<RouteId, DayChanges>, Error> {
+        let body = RoutesRequest::new(routes);
+        let raw: SchChange = self.post("ibus_gis/getSchChange", &body).await?;
+        raw.into_changes().ok_or_else(|| {
+            tracing::warn!("getSchChange: a cancelled Trip has no departure time");
+            Error::FormatChanged
+        })
+    }
+
+    /// Fetches the operator's reasons for the cancelled **Trips** of each
+    /// **Direction** in `routes`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than timetable changes.
+    pub async fn tt_change(
+        &self,
+        routes: &[RouteId],
+    ) -> Result<HashMap<RouteId, Vec<Reason>>, Error> {
+        let body = RoutesRequest::new(routes);
+        let raw: TtChange = self.post("api/ttChange", &body).await?;
+        Ok(raw.into_reasons())
     }
 
     /// The ETA of each of `directions` at its **Stop**, in order; `None`
@@ -367,6 +410,8 @@ struct StopArrivalsRequest<'a> {
 
 #[derive(Deserialize)]
 struct StopArrivals {
+    /// Taipei time, such as `2026-12-10T18:14:31`.
+    server_time: String,
     spot: Spot,
     stops: Vec<RawStop>,
 }
@@ -402,8 +447,10 @@ struct RawRoute {
 }
 
 impl StopArrivals {
-    /// `None` when the spot lists no **Stop**.
+    /// `None` when `server_time` is not a time or the spot lists no
+    /// **Stop**.
     fn into_station(self) -> Option<Station> {
+        let at = SiteTime::parse(&self.server_time)?;
         let mut poles: Vec<Pole> = Vec::new();
         let mut rows = Vec::new();
         for stop in self.stops {
@@ -429,12 +476,12 @@ impl StopArrivals {
         let place = StationPlace {
             stop_id: StopId(self.spot.stop_ids.into_iter().next()?),
             name: self.spot.name,
-            at: Point {
+            position: Point {
                 lat: self.spot.lat,
                 lon: self.spot.lon,
             },
         };
-        Some(Station::new(place, poles, rows))
+        Some(Station::new(place, poles, rows, at))
     }
 }
 
@@ -454,6 +501,7 @@ impl RawRoute {
             destination: self.dest,
             stop_id: place.stop_id.clone(),
             pole: place.pole.clone(),
+            trip_changes_known: true,
         }
     }
 }
@@ -851,5 +899,122 @@ impl RawListedRoute {
             route_no: self.route_no,
             name: self.display_name,
         }
+    }
+}
+
+/// The body of `getSchChange` and `ttChange`.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RoutesRequest {
+    /// Single **Direction** ids joined with commas.
+    route_ids: String,
+}
+
+impl RoutesRequest {
+    fn new(routes: &[RouteId]) -> Self {
+        let ids: Vec<&str> = routes.iter().map(|r| r.0.as_str()).collect();
+        RoutesRequest {
+            route_ids: ids.join(","),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct SchChange {
+    routes: HashMap<String, RawDayChanges>,
+}
+
+#[derive(Deserialize)]
+struct RawDayChanges {
+    whole_day: bool,
+    items: Vec<RawSchItem>,
+}
+
+/// `CANCEL` and `ADD` carry `dep`; `EDIT` carries `dep_from` and `dep_to`.
+#[derive(Deserialize)]
+struct RawSchItem {
+    act: String,
+    /// Taipei time to the minute, such as `2026-12-10T06:30`.
+    dep: Option<String>,
+}
+
+impl SchChange {
+    /// `None` when a `CANCEL` has no departure time.
+    fn into_changes(self) -> Option<HashMap<RouteId, DayChanges>> {
+        self.routes
+            .into_iter()
+            .map(|(id, day)| Some((RouteId(id), day.into_changes()?)))
+            .collect()
+    }
+}
+
+impl RawDayChanges {
+    fn into_changes(self) -> Option<DayChanges> {
+        let cancelled = self
+            .items
+            .into_iter()
+            .filter(|item| item.act == "CANCEL")
+            .map(|item| SiteTime::parse(&format!("{}:00", item.dep?)))
+            .collect::<Option<_>>()?;
+        Some(DayChanges {
+            whole_day: self.whole_day,
+            cancelled,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct TtChange {
+    enabled: bool,
+    /// Keyed by date, such as `2026-12-10`.
+    #[serde(default)]
+    days: HashMap<String, RawTtDay>,
+}
+
+#[derive(Deserialize)]
+struct RawTtDay {
+    /// Whether the day's changes are complete; the site shows none until then.
+    built: bool,
+    #[serde(default)]
+    routes: HashMap<String, Vec<RawTtItem>>,
+}
+
+#[derive(Deserialize)]
+struct RawTtItem {
+    /// Departure from the first **Stop**, such as `06:30`.
+    t: String,
+    /// `DEL` for a cancelled **Trip**, `ADD` for an added one.
+    k: String,
+    /// The reason in Chinese.
+    r: Option<String>,
+}
+
+impl TtChange {
+    /// Keeps the cancelled **Trips** that carry a reason, on days the site
+    /// has built.
+    fn into_reasons(self) -> HashMap<RouteId, Vec<Reason>> {
+        let mut reasons: HashMap<RouteId, Vec<Reason>> = HashMap::new();
+        if !self.enabled {
+            return reasons;
+        }
+        for (date, day) in self.days.into_iter().filter(|(_, day)| day.built) {
+            for (id, items) in day.routes {
+                let found = items.into_iter().filter_map(|item| item.into_reason(&date));
+                reasons.entry(RouteId(id)).or_default().extend(found);
+            }
+        }
+        reasons
+    }
+}
+
+impl RawTtItem {
+    fn into_reason(self, date: &str) -> Option<Reason> {
+        if self.k != "DEL" {
+            return None;
+        }
+        Some(Reason {
+            departure: SiteTime::parse(&format!("{date}T{}:00", self.t))?,
+            text: self.r.filter(|r| !r.is_empty())?,
+        })
     }
 }

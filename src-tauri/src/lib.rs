@@ -1,6 +1,6 @@
-//! Tauri app: registers the commands the UI calls, the ebus client, device
-//! cache and Favorites they share and, on phones, the location plugin, and
-//! starts the window.
+//! Tauri app: registers the commands the UI calls, the ebus client, the
+//! checks, the trip changes, the device cache and the Favorites they share
+//! and, on phones, the location plugin, and starts the window.
 
 mod checks;
 mod commands;
@@ -8,6 +8,7 @@ mod device_cache;
 mod domain;
 mod ebus;
 mod favorites;
+mod trip_changes;
 
 use tauri::Manager;
 
@@ -22,6 +23,7 @@ pub fn run() -> tauri::Result<()> {
             let home = reqwest::Url::parse(ebus::HOME)?;
             app.manage(ebus::Client::new(home)?);
             app.manage(checks::Checks::default());
+            app.manage(trip_changes::TripChanges::default());
             let cache_dir = app.path().app_cache_dir()?;
             app.manage(device_cache::DeviceCache::new(cache_dir));
             app.manage(favorites::Favorites::new(&app.path().app_data_dir()?));

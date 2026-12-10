@@ -32,13 +32,14 @@ function row(routeNo: string, poleId: string, eta: Eta): Row {
     stopId: `${poleId}-1`,
     pole: poleId,
     eta,
+    tripChangesKnown: true,
   };
 }
 
 const THREE_POLES: Station = {
   stopId: "13209",
   name: "復興中正路口(桃園火車站)",
-  at: { lat: 24.99, lon: 121.31 },
+  position: { lat: 24.99, lon: 121.31 },
   poles: [pole("1340", "A"), pole("1341", "B"), pole("139642", "C")],
   rows: [
     row("9023", "139642", { kind: "arriving" }),
@@ -107,7 +108,7 @@ test("a single-Pole Station shows no letters", async () => {
   serve({
     stopId: "4856",
     name: "東山里",
-    at: { lat: 24.97, lon: 121.26 },
+    position: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [row("1", "3504", { kind: "minutes", value: 6 })],
   });
@@ -178,7 +179,7 @@ describe("when updates fail", () => {
   const STATION: Station = {
     stopId: "4856",
     name: "東山里",
-    at: { lat: 24.97, lon: 121.26 },
+    position: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [
       row("1", "3504", { kind: "minutes", value: 6 }),
@@ -331,11 +332,15 @@ describe("the Evidence panel", () => {
   const STATION: Station = {
     stopId: "4856",
     name: "東山里",
-    at: { lat: 24.97, lon: 121.26 },
+    position: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [
       row("1", "3504", { kind: "minutes", value: 6 }),
       row("5068", "3504", { kind: "minutes", value: 14 }),
+      {
+        ...row("301", "3504", { kind: "scheduled", hour: 17, minute: 38 }),
+        tripChangesKnown: false,
+      },
     ],
   };
   const BACKED: Evidence = {
@@ -500,5 +505,17 @@ describe("the Evidence panel", () => {
     ]);
     expect(etaTexts(container, "5068")).toEqual(["14 分", "網站預估"]);
     expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
+  });
+
+  test("a row whose trip changes the site refused says so", async () => {
+    await open("301");
+
+    expect(screen.getByText("這條路線查不到班次異動")).toBeTruthy();
+  });
+
+  test("a row whose trip changes are known says nothing of them", async () => {
+    await open("5068");
+
+    expect(screen.queryByText("這條路線查不到班次異動")).toBeNull();
   });
 });

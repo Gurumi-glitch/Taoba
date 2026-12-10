@@ -9,7 +9,7 @@ type Case = {
   big: string;
   bigClass: "tb-eta-big" | "tb-badge";
   sub: string | null;
-  state: "is-live" | "is-sched" | "is-idle";
+  state: "is-live" | "is-sched" | "is-cancel" | "is-idle";
 };
 
 const cases: Case[] = [
@@ -49,7 +49,26 @@ const cases: Case[] = [
     state: "is-idle",
   },
   {
-    eta: { kind: "suspended" },
+    eta: {
+      kind: "cancelled",
+      at: { hour: 18, minute: 15 },
+      next: { hour: 18, minute: 45 },
+      reason: "駕駛臨時急事",
+    },
+    big: "18:15",
+    bigClass: "tb-eta-big",
+    sub: "取消",
+    state: "is-cancel",
+  },
+  {
+    eta: { kind: "suspended", reason: "道路施工" },
+    big: "今日停駛",
+    bigClass: "tb-eta-big",
+    sub: "道路施工",
+    state: "is-idle",
+  },
+  {
+    eta: { kind: "suspended", reason: null },
     big: "今日停駛",
     bigClass: "tb-eta-big",
     sub: null,
@@ -73,8 +92,30 @@ function rowWith(eta: Eta): Row {
     stopId: "4909",
     pole: "1340",
     eta,
+    tripChangesKnown: true,
   };
 }
+
+test.each([
+  { reason: "駕駛臨時急事", note: "原因：駕駛臨時急事．下一班 18:45（班表）" },
+  { reason: null, note: "下一班 18:45（班表）" },
+])("a cancelled Trip notes $note", ({ reason, note }) => {
+  const eta: Eta = {
+    kind: "cancelled",
+    at: { hour: 18, minute: 15 },
+    next: { hour: 18, minute: 45 },
+    reason,
+  };
+  const { container } = render(StopRow, {
+    row: rowWith(eta),
+    freshness: "fresh",
+    onroute: () => {},
+  });
+
+  const notes = container.querySelectorAll(".tb-note");
+  expect([...notes].map((n) => n.textContent?.trim())).toEqual([note]);
+  expect(notes[0]?.classList.contains("is-cancel")).toBe(true);
+});
 
 test.each(cases)(
   "$eta.kind shows $big",

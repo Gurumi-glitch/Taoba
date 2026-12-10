@@ -1,7 +1,8 @@
 <!--
   The facts behind one row's ETA: its Backing vehicle's plate, the last
   Stop it passed, its position age and speed, the ETAs read while the app
-  runs, and 在地圖上看.
+  runs, and 在地圖上看. Says so when the site refused the route's trip
+  changes, so no cancellation shown is not read as none.
 -->
 <script lang="ts">
   import type { CommandError, Evidence, Point } from "./bindings/ipc";
@@ -12,6 +13,7 @@
     error,
     elapsedS,
     onshow,
+    tripChangesKnown,
   }: {
     /** `null` until the first check returns. */
     evidence: Evidence | null;
@@ -20,6 +22,7 @@
     /** Seconds since `evidence` arrived. */
     elapsedS: number;
     onshow: (at: Point) => void;
+    tripChangesKnown: boolean;
   } = $props();
 
   function twoDigits(n: number): string {
@@ -93,6 +96,9 @@
   {:else}
     <p class="message">{error?.message ?? "…"}</p>
   {/if}
+  {#if !tripChangesKnown}
+    <p class="changes">這條路線查不到班次異動</p>
+  {/if}
 </div>
 
 <style>
@@ -104,5 +110,8 @@
   }
   .message {
     margin: 0;
+  }
+  .changes {
+    margin: var(--space-2) 0 0;
   }
 </style>
