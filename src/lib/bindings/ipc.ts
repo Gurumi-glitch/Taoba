@@ -77,10 +77,69 @@ vehicle: BackingVehicle | null,
 history: Array<EtaRead>, };
 
 /**
- * Why a request to the site failed. The text is what the UI shows; the UI
- * reads the kind to decide whether to retry.
+ * Why a command failed: the site's [`ebus::Error`] or the file's
+ * [`favorites::Error`]. The UI reads it to decide whether to retry.
  */
-export type FailureKind = "offline" | "unavailable" | "formatChanged";
+export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation";
+
+/**
+ * A **Favorite**: a **Route** the rider saved at one **Station**, as kept
+ * in `favorites.json`.
+ */
+export type Favorite = { 
+/**
+ * The **Station**'s representative **Stop**.
+ */
+station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, 
+/**
+ * The number riders read, such as `1` or `5057A`.
+ */
+routeNo: string, 
+/**
+ * Each **Direction** of `route_group` that stopped at the **Station**
+ * when it was saved.
+ */
+directions: Array<FavoriteDirection>, };
+
+/**
+ * One **Direction** of a [`Favorite`] and the **Stop** it stops at.
+ */
+export type FavoriteDirection = { routeId: RouteId, stopId: StopId, 
+/**
+ * The letter of the **Pole** of `stop_id` when saved; `None` at a
+ * **Station** with one **Pole**.
+ */
+letter: string | null, destination: string, };
+
+/**
+ * The next **Trip** of one **Direction** of a [`Favorite`].
+ */
+export type FavoriteRow = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, 
+/**
+ * The **Stop** this row's time is for.
+ */
+stopId: StopId, 
+/**
+ * The letter of the **Pole** of `stop_id`, as saved.
+ */
+letter: string | null, eta: Eta, };
+
+/**
+ * One **Station** of the 最愛 tab.
+ */
+export type FavoriteStation = { 
+/**
+ * The **Station**'s representative **Stop**.
+ */
+stopId: StopId, name: string, at: Point, 
+/**
+ * Sorted by [`Eta::order`].
+ */
+rows: Array<FavoriteRow>, 
+/**
+ * The **Favorites** with a **Direction** the site no longer finds here.
+ */
+missing: Array<MissingRoute>, };
 
 /**
  * A **Route** in the site's route list.
@@ -108,6 +167,12 @@ export type ListedStation = { name: string,
  * The **Stop** that opens this **Station**.
  */
 stopId: StopId, at: Point, };
+
+/**
+ * A [`Favorite`] whose **Route** the site no longer finds at its
+ * **Station**.
+ */
+export type MissingRoute = { routeGroup: RouteGroup, routeNo: string, };
 
 /**
  * The **Stations** around a [`Point`].
@@ -254,7 +319,11 @@ minutes: number, };
  * A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
  * there.
  */
-export type Station = { name: string, poles: Array<Pole>, 
+export type Station = { 
+/**
+ * The site's representative **Stop**, which opens the **Station**.
+ */
+stopId: StopId, name: string, at: Point, poles: Array<Pole>, 
 /**
  * Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
  */

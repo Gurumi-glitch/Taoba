@@ -36,7 +36,9 @@ function row(routeNo: string, poleId: string, eta: Eta): Row {
 }
 
 const THREE_POLES: Station = {
+  stopId: "13209",
   name: "復興中正路口(桃園火車站)",
+  at: { lat: 24.99, lon: 121.31 },
   poles: [pole("1340", "A"), pole("1341", "B"), pole("139642", "C")],
   rows: [
     row("9023", "139642", { kind: "arriving" }),
@@ -79,7 +81,9 @@ test("rows keep time order, each with its Pole letter", async () => {
 
 test("a single-Pole Station shows no letters", async () => {
   serve({
+    stopId: "4856",
     name: "東山里",
+    at: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [row("1", "3504", { kind: "minutes", value: 6 })],
   });
@@ -148,7 +152,9 @@ test("tapping a row does not select its Pole", async () => {
 
 describe("when updates fail", () => {
   const STATION: Station = {
+    stopId: "4856",
     name: "東山里",
+    at: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [
       row("1", "3504", { kind: "minutes", value: 6 }),
@@ -299,7 +305,9 @@ describe("when updates fail", () => {
 
 describe("the Evidence panel", () => {
   const STATION: Station = {
+    stopId: "4856",
     name: "東山里",
+    at: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [
       row("1", "3504", { kind: "minutes", value: 6 }),

@@ -4,6 +4,9 @@ use crate::{
     device_cache::DeviceCache,
     domain::{
         Evidence,
+        Favorite,
+        FavoriteDirection,
+        FavoriteStation,
         ListedRoute,
         ListedStation,
         Nearby,
@@ -13,9 +16,14 @@ use crate::{
         RouteId,
         RouteLine,
         Station,
-        StopId, //
+        StopId,
+        favorite_stations, //
     },
-    ebus, //
+    ebus,
+    favorites::{
+        self,
+        Favorites, //
+    }, //
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -44,17 +52,99 @@ pub fn app_info(app: tauri::AppHandle) -> AppInfo {
 #[derive(Debug, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct CommandError {
-    kind: ebus::Error,
+    kind: Failure,
     message: String,
 }
 
+/// Why a command failed: the site's [`ebus::Error`] or the file's
+/// [`favorites::Error`]. The UI reads it to decide whether to retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts", rename = "FailureKind")]
+pub enum Failure {
+    Offline,
+    Unavailable,
+    FormatChanged,
+    Unreadable,
+    NotSaved,
+    NotAtStation,
+}
+
 impl From<ebus::Error> for CommandError {
-    fn from(kind: ebus::Error) -> Self {
+    fn from(err: ebus::Error) -> Self {
+        let kind = match err {
+            ebus::Error::Offline => Failure::Offline,
+            ebus::Error::Unavailable => Failure::Unavailable,
+            ebus::Error::FormatChanged => Failure::FormatChanged,
+        };
         CommandError {
             kind,
-            message: kind.to_string(),
+            message: err.to_string(),
         }
     }
+}
+
+impl From<favorites::Error> for CommandError {
+    fn from(err: favorites::Error) -> Self {
+        let kind = match err {
+            favorites::Error::Unreadable => Failure::Unreadable,
+            favorites::Error::NotSaved => Failure::NotSaved,
+            favorites::Error::NotAtStation => Failure::NotAtStation,
+        };
+        CommandError {
+            kind,
+            message: err.to_string(),
+        }
+    }
+}
+
+/// Every **Favorite**, in the order added.
+#[tauri::command]
+pub async fn favorites(
+    favorites: tauri::State<'_, Favorites>,
+) -> Result<Vec<Favorite>, CommandError> {
+    Ok(favorites.list().await?)
+}
+
+/// Saves the **Route** `group` at the **Station** that holds `stop_id`,
+/// with each **Direction** that stops there, and returns every
+/// **Favorite**.
+#[tauri::command]
+pub async fn add_favorite(
+    ebus: tauri::State<'_, ebus::Client>,
+    favorites: tauri::State<'_, Favorites>,
+    stop_id: StopId,
+    group: RouteGroup,
+) -> Result<Vec<Favorite>, CommandError> {
+    let station = ebus.stop_arrivals(&stop_id).await?;
+    let favorite = station
+        .favorite(&group)
+        .ok_or(favorites::Error::NotAtStation)?;
+    Ok(favorites.add(favorite).await?)
+}
+
+/// Removes the **Favorite** of the **Route** `group` at the **Station**
+/// `station`, and returns the rest.
+#[tauri::command]
+pub async fn remove_favorite(
+    favorites: tauri::State<'_, Favorites>,
+    station: StopId,
+    group: RouteGroup,
+) -> Result<Vec<Favorite>, CommandError> {
+    Ok(favorites.remove(station, group).await?)
+}
+
+/// The next **Trip** of every **Favorite**, grouped by **Station** in the
+/// order added.
+#[tauri::command]
+pub async fn favorite_times(
+    ebus: tauri::State<'_, ebus::Client>,
+    favorites: tauri::State<'_, Favorites>,
+) -> Result<Vec<FavoriteStation>, CommandError> {
+    let list = favorites.list().await?;
+    let directions: Vec<&FavoriteDirection> = list.iter().flat_map(|f| &f.directions).collect();
+    let times = ebus.fav_times(&directions).await?;
+    Ok(favorite_stations(&list, times))
 }
 
 /// Lists the routes at the **Station** that holds `stop_id`.
@@ -772,7 +862,7 @@ mod tests {
             })
             .collect();
         json!({
-            "spot": {"name": "東山里"},
+            "spot": {"name": "東山里", "lat": 25.0, "lon": 121.3, "stop_ids": ["1"]},
             "stops": [{"stop_id": "1", "station_id": "P", "lat": 25.0, "lon": 121.3, "routes": routes}],
         })
     }
@@ -1429,6 +1519,402 @@ mod tests {
         assert_eq!(class_requests, 6);
     }
 
+    /// An app whose ebus client talks to `site` and whose Favorites live in
+    /// `dir`.
+    fn favorites_app(site: &MockServer, dir: &TempDir) -> tauri::App<tauri::test::MockRuntime> {
+        let app = app_for(site);
+        app.manage(Favorites::new(dir.path()));
+        app
+    }
+
+    /// 5065 at 復興中正路口(桃園火車站): towards 桃客總站 from Stop 10 on
+    /// Pole B, towards 體育大學行政教學大樓 from Stop 9 on Pole A.
+    const ROUTE_5065: &str = "LHY50651,LHY50652";
+
+    /// A fake site whose every `stopArrivals` is the 13209 sample.
+    async fn site_at_13209() -> MockServer {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(sample("stopArrivals_spot_13209.json")),
+        )
+        .await;
+        site
+    }
+
+    async fn run_add(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        stop_id: &str,
+        group: &str,
+    ) -> Result<Value, Value> {
+        let result = add_favorite(
+            app.state(),
+            app.state(),
+            StopId(stop_id.to_owned()),
+            RouteGroup(group.to_owned()),
+        )
+        .await;
+        to_ui(result)
+    }
+
+    async fn run_favorites(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
+        to_ui(favorites(app.state()).await)
+    }
+
+    /// 5065 at 13209 as `favorites` lists it.
+    fn favorite_5065() -> Value {
+        json!({
+            "station": "13209",
+            "stationName": "復興中正路口(桃園火車站)",
+            "at": {"lat": 24.990_577, "lon": 121.313_636},
+            "routeGroup": ROUTE_5065,
+            "routeNo": "5065",
+            "directions": [
+                {"routeId": "LHY50652", "stopId": "10", "letter": "B", "destination": "桃客總站"},
+                {"routeId": "LHY50651", "stopId": "9", "letter": "A", "destination": "體育大學行政教學大樓"},
+            ],
+        })
+    }
+
+    #[tokio::test]
+    async fn a_favorite_keeps_every_direction_of_its_route_at_the_station() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+
+        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+
+        assert_eq!(run_favorites(&app).await.unwrap(), json!([favorite_5065()]));
+    }
+
+    async fn run_remove(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        station: &str,
+        group: &str,
+    ) -> Result<Value, Value> {
+        let result = remove_favorite(
+            app.state(),
+            StopId(station.to_owned()),
+            RouteGroup(group.to_owned()),
+        )
+        .await;
+        to_ui(result)
+    }
+
+    #[tokio::test]
+    async fn removing_a_favorite_keeps_the_others() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+        run_add(&app, "13209", "LHY53011,LHY53012").await.unwrap();
+
+        let left = run_remove(&app, "13209", "LHY53011,LHY53012")
+            .await
+            .unwrap();
+
+        assert_eq!(left, json!([favorite_5065()]));
+        assert_eq!(run_favorites(&app).await.unwrap(), left);
+    }
+
+    #[tokio::test]
+    async fn no_favorites_before_the_first_add() {
+        let site = fake_site().await;
+        let dir = TempDir::new().unwrap();
+
+        let saved = run_favorites(&favorites_app(&site, &dir)).await.unwrap();
+
+        assert_eq!(saved, json!([]));
+    }
+
+    #[tokio::test]
+    async fn favorites_are_kept_in_favorites_json_across_restarts() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        run_add(&favorites_app(&site, &dir), "13209", ROUTE_5065)
+            .await
+            .unwrap();
+
+        let restarted = favorites_app(&site, &dir);
+
+        assert_eq!(
+            run_favorites(&restarted).await.unwrap(),
+            json!([favorite_5065()])
+        );
+        let files: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(files, ["favorites.json"]);
+    }
+
+    #[tokio::test]
+    async fn adding_a_favorite_twice_keeps_one() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+
+        // Stop 10 stands at the same Station as 13209.
+        let saved = run_add(&app, "10", ROUTE_5065).await.unwrap();
+
+        assert_eq!(saved, json!([favorite_5065()]));
+    }
+
+    #[tokio::test]
+    async fn a_route_that_does_not_stop_at_the_station_is_not_saved() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+
+        let refused = run_add(&app, "13209", "LHY99901,LHY99902").await;
+
+        assert_eq!(refused, Err(failure("notAtStation", "這個站沒有這條路線")));
+        assert_eq!(run_favorites(&app).await.unwrap(), json!([]));
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_favorites_file_is_never_overwritten() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let file = dir.path().join("favorites.json");
+        std::fs::write(&file, "[{").unwrap();
+        let app = favorites_app(&site, &dir);
+
+        let refused = run_add(&app, "13209", ROUTE_5065).await;
+
+        assert_eq!(refused, Err(failure("unreadable", "讀不到最愛的檔案")));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "[{");
+    }
+
+    const FAV_TIMES: &str = "/ibusWeb/api/favTimes/";
+
+    /// Route 1 at 東山里: towards 中壢分局 from Stop 4856 on Pole A, towards
+    /// 桃園 from Stop 4857 on Pole B.
+    fn favorite_1_at_dongshanli() -> Value {
+        json!({
+            "station": "4856",
+            "stationName": "東山里",
+            "at": {"lat": 24.97, "lon": 121.26},
+            "routeGroup": ROUTE_1,
+            "routeNo": "1",
+            "directions": [
+                {"routeId": "LHY30101", "stopId": "4856", "letter": "A", "destination": "中壢分局"},
+                {"routeId": "LHY30102", "stopId": "4857", "letter": "B", "destination": "桃園"},
+            ],
+        })
+    }
+
+    /// An app whose `favorites.json` in `dir` holds `saved`.
+    fn app_with_saved(
+        site: &MockServer,
+        dir: &TempDir,
+        saved: &Value,
+    ) -> tauri::App<tauri::test::MockRuntime> {
+        let text = serde_json::to_string(saved).unwrap();
+        std::fs::write(dir.path().join("favorites.json"), text).unwrap();
+        favorites_app(site, dir)
+    }
+
+    /// A `favTimes` answer with one item per entry of `times`: a `[zh, en]`
+    /// time, or `null` for a route the site does not find at that Stop.
+    /// No live sample exists: the item keys follow the site's own
+    /// `v2_pages_fav.js`, as written down in the research notes, and only
+    /// `ok`, `reason` and `time` are read.
+    fn fav_times_answer(times: &[Value]) -> Value {
+        let items: Vec<Value> = times
+            .iter()
+            .map(|time| match time {
+                Value::Null => json!({"ok": false, "reason": "not_found"}),
+                time => json!({
+                    "ok": true, "routeId": "", "stopId": "", "routeNo": "", "stopName": "",
+                    "time": time, "late_time": null, "hold_mark": false, "hold_min": null,
+                }),
+            })
+            .collect();
+        json!({"server_time": "2026-12-10T16:40:14", "items": items})
+    }
+
+    async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
+        to_ui(favorite_times(app.state(), app.state()).await)
+    }
+
+    #[tokio::test]
+    async fn favorite_times_lists_each_station_in_the_order_added_with_rows_in_time_order() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(FAV_TIMES))
+            .and(body_json(json!({
+                "items": [
+                    {"routeId": "LHY30101", "stopId": "4856"},
+                    {"routeId": "LHY30102", "stopId": "4857"},
+                    {"routeId": "LHY50652", "stopId": "10"},
+                    {"routeId": "LHY50651", "stopId": "9"},
+                ],
+                "withNext": false,
+            })))
+            .respond_with(ResponseTemplate::new(200).set_body_json(fav_times_answer(&[
+                json!(["12分", "12 min"]),
+                json!(["6分", "6 min"]),
+                json!(["末班已過", "Last bus departed"]),
+                json!(["即將進站", "Arriving soon"]),
+            ])))
+            .mount(&site)
+            .await;
+        let dir = TempDir::new().unwrap();
+        let saved = json!([favorite_1_at_dongshanli(), favorite_5065()]);
+        let app = app_with_saved(&site, &dir, &saved);
+
+        let stations = run_times(&app).await.unwrap();
+
+        assert_eq!(
+            stations,
+            json!([
+                {
+                    "stopId": "4856",
+                    "name": "東山里",
+                    "at": {"lat": 24.97, "lon": 121.26},
+                    "rows": [
+                        {"routeId": "LHY30102", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "桃園", "stopId": "4857", "letter": "B", "eta": {"kind": "minutes", "value": 6}},
+                        {"routeId": "LHY30101", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "中壢分局", "stopId": "4856", "letter": "A", "eta": {"kind": "minutes", "value": 12}},
+                    ],
+                    "missing": [],
+                },
+                {
+                    "stopId": "13209",
+                    "name": "復興中正路口(桃園火車站)",
+                    "at": {"lat": 24.990_577, "lon": 121.313_636},
+                    "rows": [
+                        {"routeId": "LHY50651", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "體育大學行政教學大樓", "stopId": "9", "letter": "A", "eta": {"kind": "arriving"}},
+                        {"routeId": "LHY50652", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "桃客總站", "stopId": "10", "letter": "B", "eta": {"kind": "lastBusGone"}},
+                    ],
+                    "missing": [],
+                },
+            ])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_favorite_the_site_no_longer_finds_is_listed_as_missing_and_kept() {
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            FAV_TIMES,
+            ResponseTemplate::new(200)
+                .set_body_json(fav_times_answer(&[json!(["6分", ""]), Value::Null])),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+        let saved = json!([favorite_1_at_dongshanli()]);
+        let app = app_with_saved(&site, &dir, &saved);
+
+        let stations = run_times(&app).await.unwrap();
+
+        let rows: Vec<&Value> = stations[0]["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["routeId"])
+            .collect();
+        assert_eq!(rows, [&json!("LHY30101")]);
+        assert_eq!(
+            stations[0]["missing"],
+            json!([{"routeGroup": ROUTE_1, "routeNo": "1"}])
+        );
+        assert_eq!(run_favorites(&app).await.unwrap(), saved);
+    }
+
+    #[tokio::test]
+    async fn no_favorites_need_no_request() {
+        let site = fake_site().await;
+        let dir = TempDir::new().unwrap();
+
+        let stations = run_times(&favorites_app(&site, &dir)).await.unwrap();
+
+        assert_eq!(stations, json!([]));
+        assert!(site.received_requests().await.unwrap().is_empty());
+    }
+
+    /// `count` Favorites of route `R{i % routes}` at Station `S{i}`, one
+    /// **Direction** each.
+    fn many_favorites(count: usize, routes: usize) -> Value {
+        let list: Vec<Value> = (0..count)
+            .map(|i| {
+                let route = format!("R{}", i % routes);
+                json!({
+                    "station": format!("S{i}"), "stationName": format!("站 {i}"),
+                    "at": {"lat": 25.0, "lon": 121.3}, "routeGroup": route, "routeNo": route,
+                    "directions": [{"routeId": route, "stopId": format!("S{i}"), "letter": null, "destination": "終點"}],
+                })
+            })
+            .collect();
+        Value::Array(list)
+    }
+
+    /// The number of items in each `favTimes` request the site received
+    /// for `count` Favorites over `routes` routes.
+    async fn fav_times_batches(count: usize, routes: usize) -> Vec<usize> {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(FAV_TIMES))
+            .respond_with(|request: &wiremock::Request| {
+                let body: Value = request.body_json().unwrap();
+                let n = body["items"].as_array().unwrap().len();
+                let times = vec![json!(["5分", ""]); n];
+                ResponseTemplate::new(200).set_body_json(fav_times_answer(&times))
+            })
+            .mount(&site)
+            .await;
+        let dir = TempDir::new().unwrap();
+        let app = app_with_saved(&site, &dir, &many_favorites(count, routes));
+        let stations = run_times(&app).await.unwrap();
+        assert_eq!(stations.as_array().unwrap().len(), count);
+        let requests = site.received_requests().await.unwrap();
+        requests
+            .iter()
+            .filter(|r| r.url.path() == FAV_TIMES)
+            .map(|r| {
+                r.body_json::<Value>().unwrap()["items"]
+                    .as_array()
+                    .unwrap()
+                    .len()
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn favorite_times_asks_for_at_most_50_items_at_a_time() {
+        assert_eq!(fav_times_batches(51, 1).await, [50, 1]);
+    }
+
+    #[tokio::test]
+    async fn favorite_times_asks_for_at_most_20_routes_at_a_time() {
+        assert_eq!(fav_times_batches(22, 21).await, [20, 2]);
+    }
+
+    #[tokio::test]
+    async fn a_favorite_times_answer_with_too_few_items_is_a_format_change() {
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            FAV_TIMES,
+            ResponseTemplate::new(200).set_body_json(fav_times_answer(&[json!(["6分", ""])])),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+        let app = app_with_saved(&site, &dir, &json!([favorite_1_at_dongshanli()]));
+
+        let failed = run_times(&app).await;
+
+        assert_eq!(
+            failed,
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
+        );
+    }
+
     #[test]
     fn every_ipc_enum_variant_serializes() {
         use strum::IntoEnumIterator;
@@ -1439,6 +1925,11 @@ mod tests {
             assert!(serde_json::to_value(&check).unwrap()["kind"].is_string());
         }
         for kind in ebus::Error::iter() {
+            let error = serde_json::to_value(CommandError::from(kind)).unwrap();
+            assert_eq!(error["message"], kind.to_string());
+            assert!(error["kind"].is_string());
+        }
+        for kind in favorites::Error::iter() {
             let error = serde_json::to_value(CommandError::from(kind)).unwrap();
             assert_eq!(error["message"], kind.to_string());
             assert!(error["kind"].is_string());

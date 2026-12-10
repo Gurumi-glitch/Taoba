@@ -4,6 +4,7 @@ use crate::domain::{
     Check,
     Direction,
     Eta,
+    FavoriteDirection,
     ListedRoute,
     ListedStation,
     NearbyStation,
@@ -19,6 +20,7 @@ use crate::domain::{
     Row,
     SiteTime,
     Station,
+    StationPlace,
     StopId,
     Vehicle, //
 };
@@ -35,10 +37,10 @@ use serde::{
     de::DeserializeOwned, //
 };
 use std::{
+    collections::HashSet,
     sync::Arc,
     time::Duration, //
 };
-use ts_rs::TS;
 
 /// The website's home page, which sets `csrftoken`.
 pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
@@ -46,12 +48,9 @@ pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
 /// How long a request may take; the website's own pages wait as long.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Why a request to the site failed. The text is what the UI shows; the UI
-/// reads the kind to decide whether to retry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, TS)]
+/// Why a request to the site failed. The text is what the UI shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(test, derive(strum::EnumIter))]
-#[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "ipc.ts", rename = "FailureKind")]
 pub enum Error {
     #[error("沒有網路連線")]
     Offline,
@@ -102,7 +101,44 @@ impl Client {
             spot: true,
         };
         let raw: StopArrivals = self.post("api/stopArrivals", &body).await?;
-        Ok(raw.into_station())
+        raw.into_station().ok_or_else(|| {
+            tracing::warn!("stopArrivals: no stop_ids in the spot of {}", stop_id.0);
+            Error::FormatChanged
+        })
+    }
+
+    /// The ETA of each of `directions` at its **Stop**, in order; `None`
+    /// where the site does not find the **Direction** at that **Stop**.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than one time per **Direction**.
+    pub async fn fav_times(
+        &self,
+        directions: &[&FavoriteDirection],
+    ) -> Result<Vec<Option<Eta>>, Error> {
+        let mut times = Vec::with_capacity(directions.len());
+        for batch in fav_batches(directions) {
+            let items = batch
+                .iter()
+                .map(|d| FavTimesItem {
+                    route_id: &d.route_id,
+                    stop_id: &d.stop_id,
+                })
+                .collect();
+            let body = FavTimesRequest {
+                items,
+                with_next: false,
+            };
+            let raw: FavTimes = self.post("api/favTimes", &body).await?;
+            if raw.items.len() != batch.len() {
+                tracing::warn!("favTimes: {} items for {}", raw.items.len(), batch.len());
+                return Err(Error::FormatChanged);
+            }
+            times.extend(raw.items.into_iter().map(RawFavTime::into_eta));
+        }
+        Ok(times)
     }
 
     /// Lists the **Stations** within `radius` metres of `at`, nearest first.
@@ -338,6 +374,10 @@ struct StopArrivals {
 #[derive(Deserialize)]
 struct Spot {
     name: String,
+    lat: f64,
+    lon: f64,
+    /// The **Station**'s **Stops**, its representative one first.
+    stop_ids: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -362,7 +402,8 @@ struct RawRoute {
 }
 
 impl StopArrivals {
-    fn into_station(self) -> Station {
+    /// `None` when the spot lists no **Stop**.
+    fn into_station(self) -> Option<Station> {
         let mut poles: Vec<Pole> = Vec::new();
         let mut rows = Vec::new();
         for stop in self.stops {
@@ -385,7 +426,15 @@ impl StopArrivals {
             };
             rows.extend(stop.routes.into_iter().map(|r| r.into_row(&place)));
         }
-        Station::new(self.spot.name, poles, rows)
+        let place = StationPlace {
+            stop_id: StopId(self.spot.stop_ids.into_iter().next()?),
+            name: self.spot.name,
+            at: Point {
+                lat: self.spot.lat,
+                lon: self.spot.lon,
+            },
+        };
+        Some(Station::new(place, poles, rows))
     }
 }
 
@@ -406,6 +455,72 @@ impl RawRoute {
             stop_id: place.stop_id.clone(),
             pole: place.pole.clone(),
         }
+    }
+}
+
+/// The most items one `favTimes` request may carry.
+const FAV_ITEMS: usize = 50;
+/// The most distinct `routeId`s one `favTimes` request may carry.
+const FAV_ROUTES: usize = 20;
+
+/// Splits `directions` into `favTimes` requests of at most [`FAV_ITEMS`]
+/// items and [`FAV_ROUTES`] routes, in order, as the site's own page does.
+fn fav_batches<'a>(directions: &'a [&'a FavoriteDirection]) -> Vec<&'a [&'a FavoriteDirection]> {
+    let mut batches = Vec::new();
+    let mut start = 0;
+    let mut routes: HashSet<&RouteId> = HashSet::new();
+    for (i, direction) in directions.iter().enumerate() {
+        let new_route = !routes.contains(&direction.route_id);
+        if i - start == FAV_ITEMS || (new_route && routes.len() == FAV_ROUTES) {
+            batches.push(&directions[start..i]);
+            start = i;
+            routes.clear();
+        }
+        routes.insert(&direction.route_id);
+    }
+    if start < directions.len() {
+        batches.push(&directions[start..]);
+    }
+    batches
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FavTimesRequest<'a> {
+    items: Vec<FavTimesItem<'a>>,
+    with_next: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FavTimesItem<'a> {
+    route_id: &'a RouteId,
+    stop_id: &'a StopId,
+}
+
+/// One item per request item, in request order.
+#[derive(Deserialize)]
+struct FavTimes {
+    items: Vec<RawFavTime>,
+}
+
+#[derive(Deserialize)]
+struct RawFavTime {
+    ok: bool,
+    /// `not_found` when the route does not stop at the **Stop**.
+    #[serde(default)]
+    reason: Option<String>,
+    /// `[zh, en]`, as in [`RawRoute`].
+    #[serde(default)]
+    time: Option<Vec<String>>,
+}
+
+impl RawFavTime {
+    fn into_eta(self) -> Option<Eta> {
+        if !self.ok && self.reason.as_deref() == Some("not_found") {
+            return None;
+        }
+        Some(eta_of(self.time.as_deref()))
     }
 }
 

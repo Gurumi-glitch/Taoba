@@ -238,16 +238,26 @@ pub struct Vehicle {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Station {
+    /// The site's representative **Stop**, which opens the **Station**.
+    stop_id: StopId,
     name: String,
+    at: Point,
     poles: Vec<Pole>,
     /// Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
     rows: Vec<Row>,
 }
 
+/// Where a [`Station`] is: its representative **Stop**, name and position.
+pub struct StationPlace {
+    pub stop_id: StopId,
+    pub name: String,
+    pub at: Point,
+}
+
 impl Station {
     /// Sorts `rows`, keeps the first row of each [`RouteId`], and letters
     /// the `poles` A, B, C… in their order when there is more than one.
-    pub fn new(name: String, mut poles: Vec<Pole>, mut rows: Vec<Row>) -> Self {
+    pub fn new(place: StationPlace, mut poles: Vec<Pole>, mut rows: Vec<Row>) -> Self {
         rows.sort_by_key(|row| row.eta.order());
         let mut seen = BTreeSet::new();
         rows.retain(|row| seen.insert(row.route_id.0.clone()));
@@ -256,7 +266,177 @@ impl Station {
                 pole.letter = Some(letter);
             }
         }
-        Station { name, poles, rows }
+        Station {
+            stop_id: place.stop_id,
+            name: place.name,
+            at: place.at,
+            poles,
+            rows,
+        }
+    }
+
+    /// The **Route** `group` saved at this **Station**, with each of its
+    /// **Directions** that stops here; `None` when none does.
+    pub fn favorite(&self, group: &RouteGroup) -> Option<Favorite> {
+        let rows: Vec<&Row> = self
+            .rows
+            .iter()
+            .filter(|r| &r.route_group == group)
+            .collect();
+        let route_no = rows.first()?.route_no.clone();
+        let directions = rows
+            .into_iter()
+            .map(|r| FavoriteDirection {
+                route_id: r.route_id.clone(),
+                stop_id: r.stop_id.clone(),
+                letter: self
+                    .poles
+                    .iter()
+                    .find(|p| p.id == r.pole)
+                    .and_then(|p| p.letter),
+                destination: r.destination.clone(),
+            })
+            .collect();
+        Some(Favorite {
+            station: self.stop_id.clone(),
+            station_name: self.name.clone(),
+            at: self.at,
+            route_group: group.clone(),
+            route_no,
+            directions,
+        })
+    }
+}
+
+/// A **Favorite**: a **Route** the rider saved at one **Station**, as kept
+/// in `favorites.json`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Favorite {
+    /// The **Station**'s representative **Stop**.
+    pub station: StopId,
+    pub station_name: String,
+    pub at: Point,
+    pub route_group: RouteGroup,
+    /// The number riders read, such as `1` or `5057A`.
+    pub route_no: String,
+    /// Each **Direction** of `route_group` that stopped at the **Station**
+    /// when it was saved.
+    pub directions: Vec<FavoriteDirection>,
+}
+
+/// One **Direction** of a [`Favorite`] and the **Stop** it stops at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct FavoriteDirection {
+    pub route_id: RouteId,
+    pub stop_id: StopId,
+    /// The letter of the **Pole** of `stop_id` when saved; `None` at a
+    /// **Station** with one **Pole**.
+    pub letter: Option<char>,
+    pub destination: String,
+}
+
+/// One **Station** of the 最愛 tab.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct FavoriteStation {
+    /// The **Station**'s representative **Stop**.
+    pub stop_id: StopId,
+    pub name: String,
+    pub at: Point,
+    /// Sorted by [`Eta::order`].
+    pub rows: Vec<FavoriteRow>,
+    /// The **Favorites** with a **Direction** the site no longer finds here.
+    pub missing: Vec<MissingRoute>,
+}
+
+/// The next **Trip** of one **Direction** of a [`Favorite`].
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct FavoriteRow {
+    pub route_id: RouteId,
+    pub route_group: RouteGroup,
+    pub route_no: String,
+    pub destination: String,
+    /// The **Stop** this row's time is for.
+    pub stop_id: StopId,
+    /// The letter of the **Pole** of `stop_id`, as saved.
+    pub letter: Option<char>,
+    pub eta: Eta,
+}
+
+/// A [`Favorite`] whose **Route** the site no longer finds at its
+/// **Station**.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct MissingRoute {
+    pub route_group: RouteGroup,
+    pub route_no: String,
+}
+
+/// Groups `favorites` by **Station** in the order added. `times` holds one
+/// entry per [`FavoriteDirection`] of `favorites` in order: its ETA, or
+/// `None` when the site does not find it.
+pub fn favorite_stations(
+    favorites: &[Favorite],
+    times: impl IntoIterator<Item = Option<Eta>>,
+) -> Vec<FavoriteStation> {
+    let mut times = times.into_iter();
+    let mut stations: Vec<FavoriteStation> = Vec::new();
+    for favorite in favorites {
+        let i = stations
+            .iter()
+            .position(|s| s.stop_id == favorite.station)
+            .unwrap_or_else(|| {
+                stations.push(FavoriteStation {
+                    stop_id: favorite.station.clone(),
+                    name: favorite.station_name.clone(),
+                    at: favorite.at,
+                    rows: Vec::new(),
+                    missing: Vec::new(),
+                });
+                stations.len() - 1
+            });
+        let station = &mut stations[i];
+        let mut lost = false;
+        for direction in &favorite.directions {
+            match times.next().flatten() {
+                Some(eta) => station
+                    .rows
+                    .push(FavoriteRow::new(favorite, direction, eta)),
+                None => lost = true,
+            }
+        }
+        if lost {
+            station.missing.push(MissingRoute {
+                route_group: favorite.route_group.clone(),
+                route_no: favorite.route_no.clone(),
+            });
+        }
+    }
+    for station in &mut stations {
+        station.rows.sort_by_key(|row| row.eta.order());
+    }
+    stations
+}
+
+impl FavoriteRow {
+    fn new(favorite: &Favorite, direction: &FavoriteDirection, eta: Eta) -> Self {
+        FavoriteRow {
+            route_id: direction.route_id.clone(),
+            route_group: favorite.route_group.clone(),
+            route_no: favorite.route_no.clone(),
+            destination: direction.destination.clone(),
+            stop_id: direction.stop_id.clone(),
+            letter: direction.letter,
+            eta,
+        }
     }
 }
 

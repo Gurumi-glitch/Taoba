@@ -61,7 +61,9 @@ const AROUND_STATION: Nearby = {
 };
 
 const STATION_13209: Station = {
+  stopId: "13209",
   name: "復興中正路口(桃園火車站)",
+  at: { lat: 24.990577, lon: 121.313636 },
   poles: [
     {
       id: "1340",

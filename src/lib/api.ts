@@ -4,6 +4,9 @@ import type {
   AppInfo,
   CommandError,
   Evidence,
+  FailureKind,
+  Favorite,
+  FavoriteStation,
   ListedRoute,
   ListedStation,
   Nearby,
@@ -62,6 +65,40 @@ export function routes(): Promise<ListedRoute[]> {
   return invoke<ListedRoute[]>("routes");
 }
 
+/** Rejects with a {@link CommandError} when the file cannot be read. */
+export function favorites(): Promise<Favorite[]> {
+  return invoke<Favorite[]>("favorites");
+}
+
+/**
+ * Saves the Route `group` at the Station holding `stopId` and resolves to
+ * every Favorite. Rejects with a {@link CommandError}.
+ */
+export function addFavorite(target: {
+  stopId: StopId;
+  group: RouteGroup;
+}): Promise<Favorite[]> {
+  return invoke<Favorite[]>("add_favorite", target);
+}
+
+/**
+ * Removes the Favorite of `group` at the Station `station` and resolves to
+ * the rest. Rejects with a {@link CommandError}.
+ */
+export function removeFavorite(
+  favorite: Pick<Favorite, "station" | "routeGroup">,
+): Promise<Favorite[]> {
+  return invoke<Favorite[]>("remove_favorite", {
+    station: favorite.station,
+    group: favorite.routeGroup,
+  });
+}
+
+/** Rejects with a {@link CommandError} when the site or the file fails. */
+export function favoriteTimes(): Promise<FavoriteStation[]> {
+  return invoke<FavoriteStation[]>("favorite_times");
+}
+
 /** Whether `err` is the error a command rejects with. */
 export function isCommandError(err: unknown): err is CommandError {
   if (typeof err !== "object" || err === null) {
@@ -70,6 +107,13 @@ export function isCommandError(err: unknown): err is CommandError {
   if (!("kind" in err) || !("message" in err)) {
     return false;
   }
-  const kinds: unknown[] = ["offline", "unavailable", "formatChanged"];
+  const kinds: unknown[] = [
+    "offline",
+    "unavailable",
+    "formatChanged",
+    "unreadable",
+    "notSaved",
+    "notAtStation",
+  ] satisfies FailureKind[];
   return kinds.includes(err.kind) && typeof err.message === "string";
 }
