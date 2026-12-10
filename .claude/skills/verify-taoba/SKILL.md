@@ -80,6 +80,7 @@ labels and visible text. Avoid class names and positions.
 $H wait  $RUN '<xpath>' [seconds]   # default 20 s
 $H text  $RUN '<xpath>'             # prints each match's visible text
 $H click $RUN '<xpath>'             # clicks the first match
+$H type  $RUN '<xpath>' '<text>'    # types into the first match
 ```
 
 - Wait for the state before you read it. Data from a Rust command arrives

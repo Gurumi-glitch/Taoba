@@ -8,6 +8,7 @@ Usage: taoba-verify COMMAND RUN_DIR [ARGS]
   wait RUN_DIR XPATH [SECS]  wait (default 20 s) until XPATH matches
   text RUN_DIR XPATH         print the text of every element XPATH matches
   click RUN_DIR XPATH        click the first element XPATH matches
+  type RUN_DIR XPATH TEXT    type TEXT into the first element XPATH matches
   snapshot RUN_DIR OUT.txt   save the window title and the visible text
   shot RUN_DIR OUT.png       save a screenshot of the app's web view
   stop RUN_DIR               end the session and stop what launch started
@@ -263,6 +264,15 @@ def click(run, xpath):
     webdriver(state, session(state, f"/element/{ids[0]}/click"), "POST", {})
 
 
+def type_text(run, xpath, typed):
+    state = load_state(run)
+    ids = find(state, xpath)
+    if not ids:
+        raise Failure(f"no match for {xpath}")
+    webdriver(state, session(state, f"/element/{ids[0]}/value"), "POST",
+              {"text": typed})
+
+
 def snapshot(run, out):
     state = load_state(run)
     body = find(state, "//body")[0]
@@ -300,7 +310,7 @@ def stop(run):
 
 
 COMMANDS = {"launch": launch, "doctor": doctor, "wait": wait, "text": text,
-            "click": click, "snapshot": snapshot, "shot": shot, "stop": stop}
+            "click": click, "type": type_text, "snapshot": snapshot, "shot": shot, "stop": stop}
 
 
 def accepts(command, count):
