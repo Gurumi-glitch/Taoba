@@ -494,6 +494,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_group_with_a_path_in_it_is_not_kept_outside_the_cache() {
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            ROUTE_LIVE,
+            ResponseTemplate::new(200).set_body_json(sample("routeDetails_route1.json")),
+        )
+        .await;
+        let outer = TempDir::new().unwrap();
+        let app = app_for(&site);
+        app.manage(DeviceCache::new(outer.path().join("cache")));
+
+        let group = RouteGroup("/../../escaped".to_owned());
+        let lines = route_line(app.state(), app.state(), group).await;
+
+        assert!(lines.is_ok());
+        assert!(!outer.path().join("escaped.json").exists());
+    }
+
+    #[tokio::test]
     async fn no_route_line_and_no_site_is_an_error() {
         let site = fake_site().await;
         answer_at(&site, ROUTE_LIVE, ResponseTemplate::new(503)).await;

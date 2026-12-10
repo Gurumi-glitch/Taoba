@@ -31,7 +31,8 @@ impl DeviceCache {
 
     /// Returns the copy kept as `name` while it is younger than [`MAX_AGE`];
     /// otherwise runs `fetch` and keeps its value. When `fetch` fails, an
-    /// older copy is returned instead of the error.
+    /// older copy is returned instead of the error. A `name` that is not a
+    /// plain file name is never read or kept.
     ///
     /// # Errors
     ///
@@ -44,6 +45,10 @@ impl DeviceCache {
     where
         T: Serialize + DeserializeOwned + Send + 'static,
     {
+        if Path::new(name).file_name().is_none_or(|file| file != name) {
+            tracing::warn!("not keeping {name:?}: not a plain file name");
+            return fetch.await;
+        }
         let path = self.dir.join(name);
         let reading = path.clone();
         let kept = tauri::async_runtime::spawn_blocking(move || read::<T>(&reading))
