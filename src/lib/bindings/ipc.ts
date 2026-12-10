@@ -10,6 +10,36 @@ export type AppInfo = {
 version: string, };
 
 /**
+ * The **Backing vehicle** of an ETA and its last **Vehicle position**.
+ */
+export type BackingVehicle = { plate: string, position: Point, 
+/**
+ * The **Data age** of `position` in seconds when the site answered.
+ */
+positionAgeS: number, 
+/**
+ * Kilometres per hour.
+ */
+speed: number, 
+/**
+ * `None` off the route line or past the ETA's **Stop**.
+ */
+passed: PassedStop | null, };
+
+/**
+ * What comparing an ETA with the **Vehicle positions** found: facts only.
+ */
+export type Check = { "kind": "unchecked" } | { "kind": "noVehicle" } | { "kind": "backed", 
+/**
+ * Set once the **Trip** slipped 2 min or more in total.
+ */
+slip: Slip | null, 
+/**
+ * Set once the **Backing vehicle** stood still for 3 min or more.
+ */
+stalledMinutes: number | null, };
+
+/**
  * A failed command: why it failed, and the text the UI shows for it.
  */
 export type CommandError = { kind: FailureKind, message: string, };
@@ -27,6 +57,24 @@ stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
  * What the site says about the next **Trip** at a **Stop**.
  */
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
+
+/**
+ * An ETA and the site's clock time when it was read.
+ */
+export type EtaRead = { hour: number, minute: number, eta: Eta, };
+
+/**
+ * The facts behind one ETA, for its **Evidence panel**.
+ */
+export type Evidence = { check: Check, 
+/**
+ * `None` when no **Vehicle position** backs the ETA.
+ */
+vehicle: BackingVehicle | null, 
+/**
+ * The ETAs of this **Trip** read while the app ran, oldest first.
+ */
+history: Array<EtaRead>, };
 
 /**
  * Why a request to the site failed. The text is what the UI shows; the UI
@@ -72,6 +120,15 @@ next: NextBus | null, };
  * The **Route** that reaches a **Station** first, and when.
  */
 export type NextBus = { routeNo: string, eta: Eta, };
+
+/**
+ * The last **Stop** a **Backing vehicle** passed.
+ */
+export type PassedStop = { name: string, 
+/**
+ * How many **Stops** on from `name` the ETA's **Stop** is.
+ */
+stopsAway: number, };
 
 /**
  * A place on the map, in WGS 84 degrees.
@@ -130,7 +187,7 @@ export type RouteStop = { stopId: StopId, name: string, position: Point, eta: Et
 /**
  * The plate of the **Vehicle** the site ties `eta` to.
  */
-vehiclePlate: string | null, };
+vehiclePlate: string | null, check: Check, };
 
 /**
  * The next **Trip** of one **Direction** at a **Station**.
@@ -145,9 +202,26 @@ routeNo: string,
  */
 destination: string, 
 /**
- * The **Pole** whose **Stop** this row's time is for.
+ * The **Stop** this row's time is for.
+ */
+stopId: StopId, 
+/**
+ * The **Pole** of `stop_id`.
  */
 pole: PoleId, eta: Eta, };
+
+/**
+ * How a **Trip**'s predicted clock time moved later while the app ran.
+ */
+export type Slip = { 
+/**
+ * How many reads moved it later than every read before.
+ */
+times: number, 
+/**
+ * From the first read to the last, in whole minutes.
+ */
+minutes: number, };
 
 /**
  * A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
@@ -181,4 +255,8 @@ positionAgeS: number,
  * The index in [`Direction::stops`] of the last **Stop** passed;
  * `None` when the bus is off the route line.
  */
-afterStop: number | null, };
+afterStop: number | null, 
+/**
+ * Kilometres per hour.
+ */
+speed: number, };

@@ -1,11 +1,14 @@
 //! The Tauri commands the UI calls, and the types they return.
 use crate::{
+    checks::Checks,
     device_cache::DeviceCache,
     domain::{
+        Evidence,
         Nearby,
         Point,
         Route,
         RouteGroup,
+        RouteId,
         RouteLine,
         Station,
         StopId, //
@@ -89,13 +92,34 @@ pub async fn nearby(
 }
 
 /// Lists the **Stops**, ETAs and **Vehicles** of every **Direction** of the
-/// **Route** `group`.
+/// **Route** `group`, each ETA checked against the **Vehicles**.
 #[tauri::command]
 pub async fn route(
     ebus: tauri::State<'_, ebus::Client>,
+    checks: tauri::State<'_, Checks>,
     group: RouteGroup,
 ) -> Result<Route, CommandError> {
-    Ok(ebus.route_live(&group).await?)
+    let mut route = ebus.route_live(&group).await?;
+    checks.check(&mut route);
+    Ok(route)
+}
+
+/// The [`Evidence`] behind the ETA at `stop_id` in **Direction**
+/// `route_id` of the **Route** `group`.
+#[tauri::command]
+pub async fn evidence(
+    ebus: tauri::State<'_, ebus::Client>,
+    checks: tauri::State<'_, Checks>,
+    group: RouteGroup,
+    route_id: RouteId,
+    stop_id: StopId,
+) -> Result<Evidence, CommandError> {
+    let mut route = ebus.route_live(&group).await?;
+    checks.check(&mut route);
+    checks.evidence(&route, &route_id, &stop_id).ok_or_else(|| {
+        tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
+        ebus::Error::FormatChanged.into()
+    })
 }
 
 /// The lines of the **Route** `group`, kept on the device for a week.
@@ -140,14 +164,18 @@ mod tests {
     /// A fake site whose home page sets `csrftoken=tok`.
     async fn fake_site() -> MockServer {
         let site = MockServer::start().await;
+        mount_home(&site).await;
+        site
+    }
+
+    async fn mount_home(site: &MockServer) {
         Mock::given(method("GET"))
             .and(path("/ibusWeb/"))
             .respond_with(
                 ResponseTemplate::new(200).insert_header("set-cookie", "csrftoken=tok; Path=/"),
             )
-            .mount(&site)
+            .mount(site)
             .await;
-        site
     }
 
     async fn answer(site: &MockServer, response: ResponseTemplate) {
@@ -167,6 +195,7 @@ mod tests {
         let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
         let app = tauri::test::mock_app();
         app.manage(ebus::Client::new(home).unwrap());
+        app.manage(Checks::default());
         app
     }
 
@@ -188,7 +217,310 @@ mod tests {
 
     async fn run_route(site: &MockServer, group: &str) -> Result<Value, Value> {
         let app = app_for(site);
-        to_ui(route(app.state(), RouteGroup(group.to_owned())).await)
+        to_route(&app, group).await
+    }
+
+    /// Runs the `route` command in `app`, whose checks remember earlier runs.
+    async fn to_route(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        group: &str,
+    ) -> Result<Value, Value> {
+        to_ui(route(app.state(), app.state(), RouteGroup(group.to_owned())).await)
+    }
+
+    /// `routeLive_route1_running.json` as the site answers it at
+    /// `server_time`, changed by `edit`.
+    fn route_1_at(server_time: &str, edit: impl FnOnce(&mut Value)) -> Value {
+        let mut live = sample("routeLive_route1_running.json");
+        live["server_time"] = json!(server_time);
+        edit(&mut live);
+        live
+    }
+
+    /// Makes `site` answer every `routeLive` with `live` from now on.
+    async fn answer_route(site: &MockServer, live: &Value) {
+        site.reset().await;
+        mount_home(site).await;
+        answer_at(
+            site,
+            ROUTE_LIVE,
+            ResponseTemplate::new(200).set_body_json(live),
+        )
+        .await;
+    }
+
+    /// The check of the `index`th Stop of route 1 towards 桃園巨蛋.
+    fn go_check(route: &Value, index: usize) -> &Value {
+        &route["directions"][0]["stops"][index]["check"]
+    }
+
+    /// The check of a backed ETA with nothing more to report.
+    fn backed() -> Value {
+        json!({"kind": "backed", "slip": null, "stalledMinutes": null})
+    }
+
+    // Stop 16 of route 1 (index 15) shows 7分 for EAL-0575.
+    #[tokio::test]
+    async fn an_eta_tied_to_a_vehicle_on_the_road_is_backed() {
+        let site = fake_site().await;
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+
+        let route = run_route(&site, ROUTE_1).await.unwrap();
+
+        assert_eq!(go_check(&route, 15), &backed());
+    }
+
+    /// Route 1 at `server_time` with `minutes` at Stop 16, for EAL-0575.
+    fn stop_16_shows(server_time: &str, minutes: u32) -> Value {
+        route_1_at(server_time, |live| {
+            live["go"][15]["time"] = json!([format!("{minutes}分"), ""]);
+        })
+    }
+
+    /// Runs `route` in one app for each `(server_time, minutes)` read of
+    /// Stop 16 and returns the last check of Stop 16.
+    async fn check_after_reads(reads: &[(&str, u32)]) -> Value {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        let mut route = Value::Null;
+        for (server_time, minutes) in reads {
+            answer_route(&site, &stop_16_shows(server_time, *minutes)).await;
+            route = to_route(&app, ROUTE_1).await.unwrap();
+        }
+        go_check(&route, 15).clone()
+    }
+
+    #[tokio::test]
+    async fn a_trip_whose_predicted_time_moved_2_minutes_later_has_slipped() {
+        let check =
+            check_after_reads(&[("2026-12-10T16:40:14", 7), ("2026-12-10T16:41:14", 8)]).await;
+
+        assert_eq!(
+            check,
+            json!({"kind": "backed", "slip": {"times": 1, "minutes": 2}, "stalledMinutes": null})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_trip_whose_predicted_time_moved_1_minute_later_has_not_slipped() {
+        let check =
+            check_after_reads(&[("2026-12-10T16:40:14", 7), ("2026-12-10T16:41:14", 7)]).await;
+
+        assert_eq!(check, backed());
+    }
+
+    #[tokio::test]
+    async fn a_slip_counts_each_read_later_than_all_before_it() {
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", 7),
+            ("2026-12-10T16:41:14", 8),
+            ("2026-12-10T16:42:14", 6),
+            ("2026-12-10T16:43:14", 7),
+            ("2026-12-10T16:44:14", 7),
+        ])
+        .await;
+
+        // Predicted 16:47, 16:49, 16:48, 16:50, 16:51.
+        assert_eq!(check["slip"], json!({"times": 3, "minutes": 4}));
+    }
+
+    #[tokio::test]
+    async fn a_trip_that_slipped_and_came_back_has_not_slipped() {
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", 7),
+            ("2026-12-10T16:41:14", 9),
+            ("2026-12-10T16:42:14", 6),
+        ])
+        .await;
+
+        assert_eq!(check["slip"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn another_vehicle_tied_to_a_stop_starts_a_new_trip() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", 7)).await;
+        to_route(&app, ROUTE_1).await.unwrap();
+        let other_bus = route_1_at("2026-12-10T16:41:14", |live| {
+            live["go"][15]["time"] = json!(["12分", ""]);
+            live["go"][15]["car_no"] = json!("EAL-2512");
+        });
+        answer_route(&site, &other_bus).await;
+
+        let route = to_route(&app, ROUTE_1).await.unwrap();
+
+        assert_eq!(go_check(&route, 15), &backed());
+    }
+
+    /// The `routeLive` entry of EAL-0575, which backs Stop 16 and last
+    /// passed Stop 11.
+    fn eal_0575(live: &mut Value) -> &mut Value {
+        let vehicles = live["vehicles"]["go"].as_array_mut().unwrap();
+        vehicles
+            .iter_mut()
+            .find(|v| v["plate"] == "EAL-0575")
+            .unwrap()
+    }
+
+    /// Metres per degree of latitude.
+    const METRES_PER_LAT: f64 = 111_194.93;
+
+    /// Reads route 1 at 16:40:14, when EAL-0575 reported 2 s earlier, then
+    /// at `server_time`, when it reported just then after `moved_m` metres
+    /// north with `after_idx`, and returns the check of Stop 16. Stop 16
+    /// shows 7分 both times, so the **Trip** has slipped too.
+    async fn check_after_moving(server_time: &str, moved_m: f64, after_idx: u32) -> Value {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        let first = route_1_at("2026-12-10T16:40:14", |_| {});
+        let lat = eal_0575(&mut first.clone())["lat"].as_f64().unwrap();
+        answer_route(&site, &first).await;
+        to_route(&app, ROUTE_1).await.unwrap();
+        let later = route_1_at(server_time, |live| {
+            let bus = eal_0575(live);
+            bus["lat"] = json!(lat + moved_m / METRES_PER_LAT);
+            bus["posAgeS"] = json!(0);
+            bus["afterIdx"] = json!(after_idx);
+        });
+        answer_route(&site, &later).await;
+        let route = to_route(&app, ROUTE_1).await.unwrap();
+        go_check(&route, 15).clone()
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_stood_still_for_3_minutes_is_stalled() {
+        let check = check_after_moving("2026-12-10T16:43:12", 0.0, 11).await;
+
+        assert_eq!(check["stalledMinutes"], 3);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_stood_still_for_179_seconds_is_not_stalled() {
+        let check = check_after_moving("2026-12-10T16:43:11", 0.0, 11).await;
+
+        assert_eq!(check["stalledMinutes"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_moved_under_50_m_is_stalled() {
+        let check = check_after_moving("2026-12-10T16:44:12", 49.5, 11).await;
+
+        assert_eq!(check["stalledMinutes"], 4);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_moved_50_m_is_not_stalled() {
+        let check = check_after_moving("2026-12-10T16:44:12", 50.5, 11).await;
+
+        assert_eq!(check["stalledMinutes"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_that_passed_a_stop_is_not_stalled() {
+        let check = check_after_moving("2026-12-10T16:44:12", 0.0, 12).await;
+
+        assert_eq!(check["stalledMinutes"], Value::Null);
+    }
+
+    /// Runs `evidence` in `app` for Stop `stop_id` of route 1 towards
+    /// 桃園巨蛋.
+    async fn to_evidence(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        stop_id: &str,
+    ) -> Result<Value, Value> {
+        let result = evidence(
+            app.state(),
+            app.state(),
+            RouteGroup(ROUTE_1.to_owned()),
+            RouteId("LHY30101".to_owned()),
+            StopId(stop_id.to_owned()),
+        )
+        .await;
+        to_ui(result)
+    }
+
+    /// 日月光公司, Stop 16 of route 1 towards 桃園巨蛋.
+    const STOP_16: &str = "4909";
+
+    #[tokio::test]
+    async fn evidence_shows_the_backing_vehicle_and_the_etas_read() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", 7)).await;
+        to_evidence(&app, STOP_16).await.unwrap();
+        answer_route(&site, &stop_16_shows("2026-12-10T16:41:14", 8)).await;
+
+        let found = to_evidence(&app, STOP_16).await.unwrap();
+
+        assert_eq!(
+            found,
+            json!({
+                "check": {"kind": "backed", "slip": {"times": 1, "minutes": 2}, "stalledMinutes": null},
+                "vehicle": {
+                    "plate": "EAL-0575",
+                    "position": {"lat": 24.964_701_666_666_667, "lon": 121.2378},
+                    "positionAgeS": 2,
+                    "speed": 16.0,
+                    "passed": {"name": "台灣拉鍊", "stopsAway": 5},
+                },
+                "history": [
+                    {"hour": 16, "minute": 40, "eta": {"kind": "minutes", "value": 7}},
+                    {"hour": 16, "minute": 41, "eta": {"kind": "minutes", "value": 8}},
+                ],
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn evidence_without_a_backing_vehicle_has_no_vehicle() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        let live = route_1_at("2026-12-10T16:40:14", |live| {
+            live["go"][15]["car_no"] = json!("");
+        });
+        answer_route(&site, &live).await;
+
+        let found = to_evidence(&app, STOP_16).await.unwrap();
+
+        assert_eq!(
+            (&found["check"], &found["vehicle"]),
+            (&json!({"kind": "noVehicle"}), &Value::Null)
+        );
+        assert_eq!(found["history"].as_array().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn evidence_for_a_stop_the_route_lacks_is_a_format_change() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+
+        assert_eq!(
+            to_evidence(&app, "13209").await,
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_eta_tied_to_no_vehicle_on_the_road_has_no_backing_vehicle() {
+        let site = fake_site().await;
+        let live = route_1_at("2026-12-10T16:40:14", |live| {
+            live["go"][15]["car_no"] = json!("");
+            live["go"][16]["car_no"] = json!("NOT-0000");
+        });
+        answer_route(&site, &live).await;
+
+        let route = run_route(&site, ROUTE_1).await.unwrap();
+
+        let no_vehicle = json!({"kind": "noVehicle"});
+        assert_eq!(
+            (go_check(&route, 15), go_check(&route, 16)),
+            (&no_vehicle, &no_vehicle)
+        );
     }
 
     #[tokio::test]
@@ -234,6 +566,7 @@ mod tests {
                 "position": {"lon": 121.222_835_4, "lat": 24.959_314_4},
                 "eta": {"kind": "atStop"},
                 "vehiclePlate": "EAL-0565",
+                "check": backed(),
             })
         );
         assert_eq!(go["stops"][0]["vehiclePlate"], Value::Null);
@@ -254,6 +587,7 @@ mod tests {
                 "gpsTime": "2026-12-10T08:40:03Z",
                 "positionAgeS": 12,
                 "afterStop": 3,
+                "speed": 0.0,
             })
         );
         assert_eq!(vehicle("EAL-5951")["afterStop"], Value::Null);
@@ -392,6 +726,7 @@ mod tests {
                 "routeGroup": "LHY10501",
                 "routeNo": "T105",
                 "destination": "桃園區公所",
+                "stopId": "9",
                 "pole": "1340",
                 "eta": {"kind": "arriving"},
             })
@@ -873,6 +1208,9 @@ mod tests {
         use strum::IntoEnumIterator;
         for eta in crate::domain::Eta::iter() {
             serde_json::to_value(&eta).unwrap();
+        }
+        for check in crate::domain::Check::iter() {
+            assert!(serde_json::to_value(&check).unwrap()["kind"].is_string());
         }
         for kind in ebus::Error::iter() {
             let error = serde_json::to_value(CommandError::from(kind)).unwrap();

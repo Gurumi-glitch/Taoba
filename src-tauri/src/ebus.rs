@@ -1,6 +1,7 @@
 //! The one client for `ebus.tycg.gov.tw`: the `csrftoken` session, one
 //! function per endpoint, and the site's JSON, which no other module sees.
 use crate::domain::{
+    Check,
     Direction,
     Eta,
     NearbyStation,
@@ -14,6 +15,7 @@ use crate::domain::{
     RouteLine,
     RouteStop,
     Row,
+    SiteTime,
     Station,
     StopId,
     Vehicle, //
@@ -131,7 +133,7 @@ impl Client {
         };
         let raw: RouteLive = self.post("routeLive", &body).await?;
         raw.into_route().ok_or_else(|| {
-            tracing::warn!("routeLive: no Stops for {}", group.0);
+            tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
             Error::FormatChanged
         })
     }
@@ -316,23 +318,33 @@ impl StopArrivals {
                     poles.len() - 1
                 });
             let pole = &mut poles[i];
-            pole.stop_ids.push(StopId(stop.stop_id));
-            let id = &pole.id;
-            rows.extend(stop.routes.into_iter().map(|r| r.into_row(id.clone())));
+            pole.stop_ids.push(StopId(stop.stop_id.clone()));
+            let place = StopPlace {
+                stop_id: StopId(stop.stop_id),
+                pole: pole.id.clone(),
+            };
+            rows.extend(stop.routes.into_iter().map(|r| r.into_row(&place)));
         }
         Station::new(self.spot.name, poles, rows)
     }
 }
 
+/// The **Stop** and **Pole** a [`RawRoute`] stops at.
+struct StopPlace {
+    stop_id: StopId,
+    pole: PoleId,
+}
+
 impl RawRoute {
-    fn into_row(self, pole: PoleId) -> Row {
+    fn into_row(self, place: &StopPlace) -> Row {
         Row {
             eta: eta_of(self.time.as_deref()),
             route_id: RouteId(self.route_id),
             route_group: RouteGroup(self.route_ids),
             route_no: self.route_no,
             destination: self.dest,
-            pole,
+            stop_id: place.stop_id.clone(),
+            pole: place.pole.clone(),
         }
     }
 }
@@ -405,6 +417,8 @@ struct RouteLiveRequest<'a> {
 /// `back` is missing for one-way and circular **Routes**.
 #[derive(Deserialize)]
 struct RouteLive {
+    /// Taipei time, such as `2026-12-10T16:40:14`.
+    server_time: String,
     go: Vec<RawRouteStop>,
     #[serde(default)]
     back: Vec<RawRouteStop>,
@@ -450,12 +464,15 @@ struct RawVehicle {
     pos_age_s: u32,
     /// The `idx` of the last **Stop** passed; null off the route line.
     after_idx: Option<u32>,
+    /// km/h.
+    speed: f64,
 }
 
 impl RouteLive {
-    /// `None` when `go` is empty: the site always lists a **Route**'s
-    /// **Stops**.
+    /// `None` when `go` is empty, as the site always lists a **Route**'s
+    /// **Stops**, or when `server_time` is not a time.
     fn into_route(self) -> Option<Route> {
+        let at = SiteTime::parse(&self.server_time)?;
         let first = self.go.first()?;
         let number = first.route_no.clone();
         let name = first.display_name.clone();
@@ -467,6 +484,7 @@ impl RouteLive {
             number,
             name,
             directions: directions.into_iter().flatten().collect(),
+            at,
         })
     }
 }
@@ -500,6 +518,7 @@ impl RawRouteStop {
             },
             eta: eta_of(self.time.as_deref()),
             vehicle_plate: Some(self.car_no).filter(|plate| !plate.is_empty()),
+            check: Check::Unchecked,
         }
     }
 }
@@ -520,6 +539,7 @@ impl RawVehicle {
             gps_time: self.gps_time,
             position_age_s: self.pos_age_s,
             after_stop,
+            speed: self.speed,
         }
     }
 }

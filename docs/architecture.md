@@ -27,6 +27,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 | `ebus/api` | One function per endpoint used: `getRoutesByClass`, `routeLive`, `stopArrivals`, `ttChange`, `getSchChange`. Raw `serde` structs live here and nowhere else. |
 | `ebus/cache` | One entry per request key with a fixed age. Two screens asking for the same route share one request. |
 | `domain` | `Route`, `Stop`, `Eta`, `TripChange`. `Eta` is an enum: minutes, arriving, scheduled time, last bus departed, no service. |
+| `checks` | Compares each ETA with the **Vehicle positions** of the same `routeLive` answer: **Backing vehicle**, **ETA slip** (≥ 2 min), **Stalled vehicle** (≥ 3 min, < 50 m). Keeps each **Trip**'s ETA reads in memory while the app runs. |
 | `commands` | The Tauri commands the UI calls. Each returns `Result<T, CommandError>`. |
 | `favorites` | Stores the user's saved routes and stops on the device. Open: storage format. |
 

@@ -2,6 +2,7 @@
 //! device cache they share and, on phones, the location plugin, and starts
 //! the window.
 
+mod checks;
 mod commands;
 mod device_cache;
 mod domain;
@@ -19,6 +20,7 @@ pub fn run() -> tauri::Result<()> {
         .setup(|app| {
             let home = reqwest::Url::parse(ebus::HOME)?;
             app.manage(ebus::Client::new(home)?);
+            app.manage(checks::Checks::default());
             let cache_dir = app.path().app_cache_dir()?;
             app.manage(device_cache::DeviceCache::new(cache_dir));
             Ok(())
@@ -28,6 +30,7 @@ pub fn run() -> tauri::Result<()> {
             commands::nearby,
             commands::station,
             commands::route,
+            commands::evidence,
             commands::route_line
         ])
         .run(tauri::generate_context!())

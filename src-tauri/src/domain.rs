@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use ts_rs::TS;
 
 /// The site's `stop_id` of one **Stop**.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct StopId(pub String);
 
@@ -17,7 +17,7 @@ pub struct StopId(pub String);
 pub struct PoleId(pub String);
 
 /// The site's `routeId`: one **Direction** of a **Route**.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
 
@@ -48,6 +48,10 @@ pub struct Route {
     /// The site's name for the whole **Route**, such as `中壢 - 桃園`.
     pub name: String,
     pub directions: Vec<Direction>,
+    /// When the site answered, on its clock.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub at: SiteTime,
 }
 
 /// One **Direction** of a [`Route`].
@@ -73,6 +77,140 @@ pub struct RouteStop {
     pub eta: Eta,
     /// The plate of the **Vehicle** the site ties `eta` to.
     pub vehicle_plate: Option<String>,
+    pub check: Check,
+}
+
+/// What comparing an ETA with the **Vehicle positions** found: facts only.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[cfg_attr(test, derive(strum::EnumIter))]
+#[serde(tag = "kind", rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub enum Check {
+    /// An **Unchecked ETA**: not yet compared.
+    Unchecked,
+    /// No **Vehicle position** on the road backs the ETA.
+    NoVehicle,
+    /// A **Backing vehicle** reports its position.
+    Backed {
+        /// Set once the **Trip** slipped 2 min or more in total.
+        slip: Option<Slip>,
+        /// Set once the **Backing vehicle** stood still for 3 min or more.
+        #[serde(rename = "stalledMinutes")]
+        stalled_minutes: Option<u32>,
+    },
+}
+
+/// How a **Trip**'s predicted clock time moved later while the app ran.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Slip {
+    /// How many reads moved it later than every read before.
+    pub times: u32,
+    /// From the first read to the last, in whole minutes.
+    pub minutes: u32,
+}
+
+/// The facts behind one ETA, for its **Evidence panel**.
+#[derive(Debug, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Evidence {
+    pub check: Check,
+    /// `None` when no **Vehicle position** backs the ETA.
+    pub vehicle: Option<BackingVehicle>,
+    /// The ETAs of this **Trip** read while the app ran, oldest first.
+    pub history: Vec<EtaRead>,
+}
+
+/// The **Backing vehicle** of an ETA and its last **Vehicle position**.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct BackingVehicle {
+    pub plate: String,
+    pub position: Point,
+    /// The **Data age** of `position` in seconds when the site answered.
+    pub position_age_s: u32,
+    /// Kilometres per hour.
+    pub speed: f64,
+    /// `None` off the route line or past the ETA's **Stop**.
+    pub passed: Option<PassedStop>,
+}
+
+/// The last **Stop** a **Backing vehicle** passed.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct PassedStop {
+    pub name: String,
+    /// How many **Stops** on from `name` the ETA's **Stop** is.
+    pub stops_away: u32,
+}
+
+/// An ETA and the site's clock time when it was read.
+#[derive(Debug, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct EtaRead {
+    pub hour: u32,
+    pub minute: u32,
+    pub eta: Eta,
+}
+
+impl EtaRead {
+    pub fn new(at: SiteTime, eta: Eta) -> Self {
+        let minute_of_day = at.minutes().rem_euclid(24 * 60);
+        EtaRead {
+            hour: u32::try_from(minute_of_day / 60).unwrap_or_default(),
+            minute: u32::try_from(minute_of_day % 60).unwrap_or_default(),
+            eta,
+        }
+    }
+}
+
+/// A time on the site's clock (Taipei), in seconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct SiteTime(i64);
+
+impl SiteTime {
+    /// Parses the site's `server_time`, such as `2026-12-10T16:59:45`.
+    pub fn parse(text: &str) -> Option<Self> {
+        let (date, time) = text.split_once('T')?;
+        let [year, month, day] = numbers(date, '-')?;
+        let [hour, minute, second] = numbers(time, ':')?;
+        let days = days_from_civil(year, month, day);
+        Some(SiteTime(days * 86_400 + hour * 3600 + minute * 60 + second))
+    }
+
+    /// Whole minutes since the clock's start.
+    pub fn minutes(self) -> i64 {
+        self.0.div_euclid(60)
+    }
+
+    /// Seconds from `earlier` to `self`.
+    pub fn since(self, earlier: SiteTime) -> i64 {
+        self.0 - earlier.0
+    }
+
+    /// `seconds` earlier.
+    pub fn minus(self, seconds: u32) -> SiteTime {
+        SiteTime(self.0 - i64::from(seconds))
+    }
+}
+
+/// Reads three numbers joined by `sep`, such as `2026-12-10`.
+fn numbers(text: &str, sep: char) -> Option<[i64; 3]> {
+    let mut parts = text.split(sep).map(|n| n.parse().ok());
+    let found = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(found)
+}
+
+/// Days from 1970-01-01 to a date of the Gregorian calendar.
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
 }
 
 /// A **Vehicle position** reported for a [`Direction`].
@@ -90,6 +228,8 @@ pub struct Vehicle {
     /// The index in [`Direction::stops`] of the last **Stop** passed;
     /// `None` when the bus is off the route line.
     pub after_stop: Option<u32>,
+    /// Kilometres per hour.
+    pub speed: f64,
 }
 
 /// A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
@@ -200,7 +340,9 @@ pub struct Row {
     pub route_no: String,
     /// Where this **Direction** ends.
     pub destination: String,
-    /// The **Pole** whose **Stop** this row's time is for.
+    /// The **Stop** this row's time is for.
+    pub stop_id: StopId,
+    /// The **Pole** of `stop_id`.
     pub pole: PoleId,
     pub eta: Eta,
 }
@@ -228,6 +370,11 @@ pub enum Eta {
 }
 
 impl Eta {
+    /// Whether a **Vehicle** is on its way: a countdown, 即將進站 or 進站中.
+    pub fn is_live(&self) -> bool {
+        matches!(self, Eta::Minutes { .. } | Eta::Arriving | Eta::AtStop)
+    }
+
     /// Parses the site's Chinese time text, such as `5分`, `即將進站` or `16:03`.
     pub fn parse(text: &str) -> Self {
         let text = text.trim();
