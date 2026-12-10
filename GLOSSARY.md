@@ -31,6 +31,12 @@ One physical sign post of a **Station**. Several **Stops** can share a
 復興中正路口(桃園火車站). Riders wait at a **Pole**.
 _Avoid_: stand, sign
 
+**Favorite** (最愛):
+A **Route** the rider saved at one **Station**. It covers every **Direction**
+of that **Route** that stops at the **Station**, such as both directions of
+1 at 東山里.
+_Avoid_: bookmark, saved stop
+
 **Trip** (班次):
 One scheduled run of a **Route** in one **Direction**, identified by its
 departure time from the first **Stop**.
