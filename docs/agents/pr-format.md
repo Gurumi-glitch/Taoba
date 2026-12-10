@@ -1,6 +1,6 @@
 # Pull Request Format & Writing Guide
 
-Every pull request opened by a human or agent MUST follow this format and tone. Reviewers check it by reading; no CI job enforces it yet.
+Every pull request opened by a human or agent follows this format and tone. Reviewers check it by reading; no CI job enforces it yet.
 
 ## Required Template
 
@@ -23,7 +23,7 @@ Closes #8
 - [ ] Refactor
 
 ## How to test
-- Run `npm run tauri dev` and open 東山里 from the 附近 tab.
+- Launch the app with the `verify-taoba` skill and open 東山里 from the 附近 tab.
 - Tap the 5068 row; check that the Evidence panel lists plate, position, data age and ETA history.
 - Wait for two refreshes and check that the ETA history grows by one line each time.
 - Run `cargo test --all-targets` and `npm test`.
@@ -50,11 +50,11 @@ Write for a teammate who wants to understand what changed and try it out—not f
 4. **`## How to test`** — Required, non-empty, actionable steps or commands.
 5. **`## Screenshot (UI/UX, visual changes)`** — Uploaded screenshots when anything on screen changes; for a change that differs between dark and light, show dark first. When nothing on screen changes, write `None` and no screenshots.
 
-## Screenshot Hosting Rule (CRITICAL — Upload or Screenshot Branch, Never Feature Branches or Releases)
+## Screenshot hosting: upload or the screenshot branch
 
 Temporary worktrees and feature branches get deleted after merge, and release assets download instead of opening when clicked. Screenshots therefore live in one of two places, and nowhere else.
 
-- **ALLOWED**:
+- **Allowed**:
   - **GitHub Web UI upload**: Drag and drop PNGs into the PR editor (`https://github.com/user-attachments/assets/...` or `https://user-images.githubusercontent.com/...`).
   - **Agent / CLI: the `pr-screenshot-files` branch**: an orphan branch (no shared history with `main`) that only holds screenshots, one folder per PR. It is never deleted, rebased or force-pushed; commits are only appended. Embed each image by a link pinned to that branch's commit, so clicking it opens the image in the browser:
     ```sh
@@ -70,7 +70,7 @@ Temporary worktrees and feature branches get deleted after merge, and release as
     ```
     This never checks the branch out, so it is safe from any worktree. The branch does not exist yet: the first PR that needs it creates it as an orphan (`git commit-tree` with no `-p`, then push).
     **Push the screenshot commit first**, before creating or editing the PR body that references `$SHA`, so every `raw/$SHA/...` link resolves when a reviewer opens the PR.
-- **FORBIDDEN**:
+- **Not allowed**:
   - Local filesystem or worktree paths (`/tmp/...`, `/home/...`, `file://...`).
   - Relative repo/worktree links (`./...`, `../...`, `screenshots/...`).
   - Release assets (`github.com/.../releases/download/...`): a click downloads the file instead of showing it.

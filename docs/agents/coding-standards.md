@@ -34,8 +34,7 @@ exception.
 ## Gates
 
 A change is finished when every gate passes with zero warnings and zero
-errors. The gate commands go into one script when the project is scaffolded.
-Until then, run them directly.
+errors. `scripts/gate.sh` runs all of them.
 
 Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
 `cargo test`.
@@ -115,7 +114,7 @@ use crate::{
 
 ### Types and naming
 
-- Follow `GLOSSARY.md` for domain terms once it exists.
+- Follow `GLOSSARY.md` for domain terms.
 - `snake_case` for functions, modules and variables. `UpperCamelCase` for
   types, traits and variants. `SCREAMING_SNAKE_CASE` for constants.
 - Do not repeat the module name in an item name: `eta::Status::Arriving`, not
