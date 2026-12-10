@@ -15,6 +15,50 @@ version: string, };
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
 
 /**
+ * The **Stations** around a [`Point`].
+ */
+export type Nearby = { 
+/**
+ * Metres from the [`Point`] that `stations` covers.
+ */
+radius: number, 
+/**
+ * The smaller radius, in metres, that held no **Station**.
+ */
+widenedFrom: number | null, 
+/**
+ * Nearest first.
+ */
+stations: Array<NearbyStation>, };
+
+/**
+ * One row of the nearby list.
+ */
+export type NearbyStation = { name: string, 
+/**
+ * The **Stop** that opens this **Station**.
+ */
+stopId: StopId, at: Point, 
+/**
+ * Metres from the searched [`Point`].
+ */
+distance: number, routeCount: number, 
+/**
+ * `None` when the site names no next bus.
+ */
+next: NextBus | null, };
+
+/**
+ * The **Route** that reaches a **Station** first, and when.
+ */
+export type NextBus = { routeNo: string, eta: Eta, };
+
+/**
+ * A place on the map, in WGS 84 degrees.
+ */
+export type Point = { lat: number, lon: number, };
+
+/**
  * One **Pole** and the **Stops** on it.
  */
 export type Pole = { id: PoleId, stopIds: Array<StopId>, };

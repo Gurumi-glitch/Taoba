@@ -1,5 +1,5 @@
-//! Tauri app: registers the commands the UI calls and the ebus client they
-//! share, and starts the window.
+//! Tauri app: registers the commands the UI calls, the ebus client they
+//! share and, on phones, the location plugin, and starts the window.
 
 mod commands;
 mod domain;
@@ -13,7 +13,7 @@ use tauri::Manager;
 ///
 /// Returns the Tauri error when the window or the runtime cannot start.
 pub fn run() -> tauri::Result<()> {
-    tauri::Builder::default()
+    with_location(tauri::Builder::default())
         .setup(|app| {
             let home = reqwest::Url::parse(ebus::HOME)?;
             app.manage(ebus::Client::new(home)?);
@@ -21,9 +21,22 @@ pub fn run() -> tauri::Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::nearby,
             commands::station
         ])
         .run(tauri::generate_context!())
+}
+
+/// Adds the location plugin. Its desktop build answers a made-up position,
+/// so desktop goes without it and the UI finds no location source.
+#[cfg(mobile)]
+fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.plugin(tauri_plugin_geolocation::init())
+}
+
+#[cfg(desktop)]
+fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
 }
 
 #[cfg(mobile)]
