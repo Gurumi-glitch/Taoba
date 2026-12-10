@@ -15,3 +15,7 @@ Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
 ## Coding standards
 
 Before writing, reviewing or briefing code, read `docs/agents/coding-standards.md` and follow its rules. Point subagent briefs at it.
+
+## Commits and pull requests
+
+Every commit message follows `docs/agents/commit-format.md` (Conventional Commits, `Refs: #<issue>` footer). Every pull request body follows `docs/agents/pr-format.md` (five headings, screenshots uploaded or on the `pr-screenshot-files` branch). Point subagent briefs at both.

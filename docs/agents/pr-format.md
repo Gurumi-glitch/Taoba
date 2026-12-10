@@ -1,6 +1,6 @@
 # Pull Request Format & Writing Guide
 
-Every pull request opened by a human or agent MUST follow this format and tone. It is enforced automatically by `.github/workflows/pr-format.yml`.
+Every pull request opened by a human or agent MUST follow this format and tone. Reviewers check it by reading; no CI job enforces it yet.
 
 ## Required Template
 
@@ -8,12 +8,12 @@ Use these exact five level-2 (`##`) headings in order:
 
 ```markdown
 ## Summary
-You can now point ProjectNeon at an actual local Markdown folder (or Obsidian vault) and manage your daily quests straight from the Base!
+You can now see how much a bus has slipped before you walk to the stop.
 
-Click the glowing Quest Board in the loft and a centered panel pops up with `Today`, `Quests`, and `Inbox` tabs, four-state checkboxes (`[ ]` / `[/]` / `[x]` / `[-]`), and an amber untriaged counter. When you check something off or add a new quest, we only touch that exact line—if you already changed it in Obsidian, ProjectNeon backs off and refreshes rather than overwriting your edit.
+Tap a row in the Sheet and its Evidence panel opens under it: the plate, how many stops away the bus is, how old its position is, and every ETA the app has seen since you opened it. A row whose ETA keeps moving shows 已延後 3 次，共 +7 分 in orange, so you can judge it yourself instead of trusting one number.
 
 ## Linked Issues
-Closes #14
+Closes #8
 
 ## Type of Change
 - [ ] Bug fix
@@ -23,32 +23,32 @@ Closes #14
 - [ ] Refactor
 
 ## How to test
-- Drop a `today.md` and `inbox.md` into a test folder and run `cargo run -- --workspace <folder>`.
-- Click the Quest Board hologram on the Base canvas; try filtering by status, toggling a checkbox, and adding a new quest, then hit `Esc` to close.
-- Edit a line in your text editor while the panel is open and make sure ProjectNeon picks up the change without losing your prose.
-- Run `cargo test --all-targets` and `/verify` (`base,quest_board`).
+- Run `npm run tauri dev` and open 東山里 from the 附近 tab.
+- Tap the 5068 row; check that the Evidence panel lists plate, position, data age and ETA history.
+- Wait for two refreshes and check that the ETA history grows by one line each time.
+- Run `cargo test --all-targets` and `npm test`.
 
 ## Screenshot (UI/UX, visual changes)
-![Quest Board open over Base](https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000000)
+![Evidence panel open under a stop row](https://github.com/user-attachments/assets/00000000-0000-0000-0000-000000000000)
 ```
 
 ## Writing Style — Talk Like a Product-Minded Teammate
 
 Write for a teammate who wants to understand what changed and try it out—not for a changelog parser.
 
-- **Lead with the experience**: Start `## Summary` with what a user can now do, see, or stop worrying about when they open the app.
-- **Keep it human and conversational**: Short paragraphs, plain active verbs ("Click the Quest Board…", "If Obsidian edited it first, we back off…").
+- **Lead with the experience**: Start `## Summary` with what a rider can now do, see, or stop worrying about when they open the app.
+- **Keep it human and conversational**: Short paragraphs, plain active verbs ("Tap the row…", "If the fetch fails, the bar turns orange…").
 - **Skip robotic AI filler**: Never open with *"This PR comprehensively implements..."*, *"Leverages robust architecture..."*, or a raw bullet-point dump of every modified filename and struct name (the Git diff already shows files).
-- **Use canonical vocabulary**: Stick to `GLOSSARY.md` terms (`Base`, `Operator`, `Harness`, `Jack-in`, `Workspace`, `Mission`, `Quest`, `Station`, `Snapshot`, `Battle Report`, `Session`, `Steer`).
-- **Make `## How to test` actually runnable**: Give concrete click paths and exact commands a reviewer can copy-paste.
+- **Use canonical vocabulary**: Stick to `GLOSSARY.md` terms (`Route`, `Direction`, `Stop`, `Trip`, `Trip change`, `Vehicle`, `Vehicle position`, `Data age`, `ETA`, `Scheduled time`, `Source label`, `Backing vehicle`, `ETA slip`, `Stalled vehicle`, `Evidence panel`).
+- **Make `## How to test` actually runnable**: Give concrete tap or click paths and exact commands a reviewer can copy-paste. Say whether it was tried on Android, Linux desktop or both.
 
-## Section Rules (Enforced by CI)
+## Section Rules
 
 1. **`## Summary`** — Required, non-empty, no leftover template placeholders (e.g., `[text]`).
 2. **`## Linked Issues`** — At least one GitHub auto-link line using `Fixes #N`, `Closes #N`, or `Resolves #N` (case-insensitive; list one per line for multiple issues). Only write `None` for housekeeping PRs with no tracking issue.
 3. **`## Type of Change`** — Keep the five canonical checkboxes (`Bug fix`, `New feature`, `Breaking change`, `Documentation update`, `Refactor`) and check (`[x]`) at least one.
 4. **`## How to test`** — Required, non-empty, actionable steps or commands.
-5. **`## Screenshot (UI/UX, visual changes)`** — Uploaded screenshots when anything on screen changes. When nothing on screen changes, write `None` and no screenshots, even if the PR touches `src/ui/` or `assets/` (a refactor whose `/verify` run matches the baseline). The `/verify` result still goes in the PR body.
+5. **`## Screenshot (UI/UX, visual changes)`** — Uploaded screenshots when anything on screen changes; for a change that differs between dark and light, show dark first. When nothing on screen changes, write `None` and no screenshots.
 
 ## Screenshot Hosting Rule (CRITICAL — Upload or Screenshot Branch, Never Feature Branches or Releases)
 
@@ -66,13 +66,13 @@ Temporary worktrees and feature branches get deleted after merge, and release as
     SHA=$(git commit-tree "$ROOT" -p "$BASE" -m "screenshots: $DIR")
     git push origin "$SHA:refs/heads/pr-screenshot-files"
     # Embed as:
-    # ![Base overview](https://github.com/Gurumi-glitch/ProjectNeon/raw/$SHA/$DIR/base.png)
+    # ![Stop sheet](https://github.com/Gurumi-glitch/TaoyuanBusApp/raw/$SHA/$DIR/stop-sheet.png)
     ```
-    This never checks the branch out, so it is safe from any worktree. CI accepts a `raw/<sha>/` link only when `<sha>` is on `pr-screenshot-files`.
-    **Push the screenshot commit first**, before creating or editing the PR body that references `$SHA`. `pr-format.yml` fires immediately on `opened` / `edited` and checks `compareCommitsWithBasehead` against `pr-screenshot-files` on GitHub; if the PR is created or edited before the push lands, every `raw/$SHA/...` link fails until the screenshot branch is pushed and the check is re-run.
-- **FORBIDDEN (rejected by CI)**:
-  - Local filesystem or worktree paths (`/tmp/...`, `/home/...`, `/Users/...`, `file://...`, `C:\...`).
+    This never checks the branch out, so it is safe from any worktree. The branch does not exist yet: the first PR that needs it creates it as an orphan (`git commit-tree` with no `-p`, then push).
+    **Push the screenshot commit first**, before creating or editing the PR body that references `$SHA`, so every `raw/$SHA/...` link resolves when a reviewer opens the PR.
+- **FORBIDDEN**:
+  - Local filesystem or worktree paths (`/tmp/...`, `/home/...`, `file://...`).
   - Relative repo/worktree links (`./...`, `../...`, `screenshots/...`).
   - Release assets (`github.com/.../releases/download/...`): a click downloads the file instead of showing it.
   - Links to any other branch, to a branch name instead of a commit, or to `blob/` and `raw.githubusercontent.com/` URLs.
-  - Committing temporary screenshot `.png` files into the PR git tree (outside approved production `assets/base/`, `assets/operators/`, and the packaged app icon `packaging/project-neon.png`).
+  - Committing temporary screenshot `.png` files into the PR git tree (outside the app's real icons and packaging assets).
