@@ -1,0 +1,47 @@
+[package]
+name = "taoyuan-bus"
+version = "0.1.0"
+description = "Taoyuan bus arrival times from the city bus website"
+edition = "2024"
+publish = false
+
+[lib]
+# The _lib suffix keeps the lib name apart from the bin name.
+name = "taoyuan_bus_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+ts-rs = "12"
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tracing = "0.1"
+
+[lints.rust]
+unsafe_code = "forbid"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+dbg_macro = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

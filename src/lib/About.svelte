@@ -1,0 +1,58 @@
+<script lang="ts">
+  import { appInfo } from "./api";
+
+  const NLSC_ATTRIBUTION = [
+    "內政部國土測繪中心 2025 臺灣通用電子地圖(不含等高線，比例尺小於一萬八千分之一)",
+    "此開放資料依政府資料開放授權條款 (Open Government Data License) 進行公眾釋出，使用者於遵守本條款各項規定之前提下，得利用之。",
+    "政府資料開放授權條款：https://data.gov.tw/license",
+  ];
+</script>
+
+<section class="about">
+  <h1 class="title">關於</h1>
+  <dl class="body">
+    <dt>版本</dt>
+    <dd>
+      {#await appInfo()}
+        …
+      {:then info}
+        {info.version}
+      {:catch}
+        無法讀取版本
+      {/await}
+    </dd>
+  </dl>
+  <p class="body-sm">資料來源：桃園市政府公車動態系統</p>
+  <h2 class="heading">地圖</h2>
+  {#each NLSC_ATTRIBUTION as line (line)}
+    <p class="body-sm muted">{line}</p>
+  {/each}
+</section>
+
+<style>
+  .about {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+  h1,
+  h2,
+  p,
+  dd {
+    margin: 0;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+  }
+  dt,
+  .muted {
+    color: var(--ink-muted);
+  }
+  .muted {
+    overflow-wrap: anywhere;
+  }
+</style>
