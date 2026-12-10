@@ -68,7 +68,7 @@ const WIDE: u32 = 1000;
 pub async fn nearby(
     ebus: tauri::State<'_, ebus::Client>,
     at: Point,
-) -> Result<Nearby, ebus::Error> {
+) -> Result<Nearby, CommandError> {
     let stations = ebus.nearby(at, NEAR).await?;
     if !stations.is_empty() {
         return Ok(Nearby {

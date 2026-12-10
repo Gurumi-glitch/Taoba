@@ -160,6 +160,7 @@ test.each(agedCases)(
       routeId: "LHY30101",
       routeNo: "1",
       destination: "桃園巨蛋",
+      pole: "1340",
       eta,
     };
     const { container } = render(StopRow, { row, freshness });

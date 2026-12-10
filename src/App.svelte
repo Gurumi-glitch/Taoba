@@ -1,8 +1,9 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import About from "./lib/About.svelte";
-  import { nearby } from "./lib/api";
+  import { isCommandError, nearby } from "./lib/api";
   import type {
+    FailureKind,
     Nearby,
     Point,
     PoleId,
@@ -54,8 +55,11 @@
   /** Bumped by each refresh, so an older answer is dropped. */
   let generation = 0;
 
-  /** Runs any pending location lookup, then searches around `searched`. */
-  async function refresh(): Promise<void> {
+  /**
+   * Runs any pending location lookup, then searches around `searched`.
+   * Resolves to the failure kind, or `null` on success.
+   */
+  async function refresh(): Promise<FailureKind | null> {
     const mine = ++generation;
     if (pendingLocate) {
       const ask = pendingLocate;
@@ -65,12 +69,15 @@
     const at = untrack(() => searched);
     try {
       const result = await nearby(at);
-      if (mine !== generation) return;
+      if (mine !== generation) return null;
       found = result;
       updatedAt = Date.now();
       error = null;
+      return null;
     } catch (err) {
-      if (mine === generation) error = String(err);
+      if (!isCommandError(err)) throw err;
+      if (mine === generation) error = err.message;
+      return err.kind;
     }
   }
 
@@ -117,7 +124,7 @@
 
   $effect(() => {
     if (openStation !== null) return;
-    return poll(() => void refresh(), NEARBY_REFRESH_MS);
+    return poll(refresh, NEARBY_REFRESH_MS).stop;
   });
 
   $effect(() => {
