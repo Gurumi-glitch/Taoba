@@ -2,9 +2,18 @@
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import About from "./lib/About.svelte";
-  import { isCommandError, nearby, stations } from "./lib/api";
+  import FavoriteList from "./lib/FavoriteList.svelte";
+  import {
+    addFavorite,
+    favorites,
+    isCommandError,
+    nearby,
+    removeFavorite,
+    stations,
+  } from "./lib/api";
   import type {
     FailureKind,
+    Favorite,
     ListedStation,
     Nearby,
     Point,
@@ -27,6 +36,7 @@
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import Sheet from "./lib/Sheet.svelte";
+  import type { StarTarget } from "./lib/Star.svelte";
   import StationView from "./lib/StationView.svelte";
 
   /* The desktop board's panel and map flex bases: 400px + 560px. */
@@ -72,7 +82,17 @@
   /** What the rider typed in the search box. */
   let query = $state("");
   const searching = $derived(query.trim() !== "");
-  const backTo = $derived(searching ? "搜尋結果" : "附近");
+  const backTo = $derived.by(() => {
+    if (searching) return "搜尋結果";
+    return tab === "favorites" ? "最愛" : "附近";
+  });
+
+  type Tab = "nearby" | "favorites";
+  /** The sheet's tab; `null` until the Favorites are read. */
+  let tab = $state<Tab | null>(null);
+  let saved = $state<Favorite[]>([]);
+  /** Why reading or changing the Favorites last failed. */
+  let favoritesError = $state<string | null>(null);
 
   /** The location lookup the next refresh runs first, if any. */
   let pendingLocate: Ask | null = "ifNew";
@@ -89,6 +109,7 @@
       const ask = pendingLocate;
       pendingLocate = null;
       place(await locate(ask));
+      if (mine !== generation) return null;
     }
     const at = untrack(() => searched);
     try {
@@ -155,14 +176,82 @@
     closeStation();
   }
 
+  /** The Favorite of `target`'s route that stops at its Stop, if saved. */
+  function savedAt(target: StarTarget): Favorite | undefined {
+    return saved.find(
+      (f) =>
+        f.routeGroup === target.routeGroup &&
+        f.directions.some(
+          (d) => d.routeId === target.routeId && d.stopId === target.stopId,
+        ),
+    );
+  }
+
+  /** Runs a change of the Favorites and keeps the list it resolves to. */
+  async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
+    try {
+      saved = await change;
+      favoritesError = null;
+    } catch (err) {
+      if (!isCommandError(err)) throw err;
+      favoritesError = err.message;
+    }
+  }
+
+  function toggleStar(target: StarTarget): void {
+    const found = savedAt(target);
+    void changeFavorites(
+      found
+        ? removeFavorite(found)
+        : addFavorite({ stopId: target.stopId, group: target.routeGroup }),
+    );
+  }
+
+  function showTab(next: Tab): void {
+    tab = next;
+    closeStation();
+  }
+
   function onmove(centre: Point): void {
     mapCentre = centre;
     rememberCentre(centre);
   }
 
   $effect(() => {
-    if (openStation !== null || searching) return;
-    return poll(refresh, NEARBY_REFRESH_MS).stop;
+    if (tab !== "nearby" || openStation !== null || searching) return;
+    const poller = poll(refresh, NEARBY_REFRESH_MS);
+    return () => {
+      generation += 1;
+      poller.stop();
+    };
+  });
+
+  /* Opens on 最愛 when any Favorite is saved, else on 附近. */
+  $effect(() => {
+    let current = true;
+    favorites().then(
+      async (list) => {
+        if (!current) return;
+        saved = list;
+        if (list.length === 0) {
+          tab = "nearby";
+          return;
+        }
+        tab = "favorites";
+        pendingLocate = null;
+        const found = await locate("ifNew");
+        if (current) place(found);
+      },
+      (err: unknown) => {
+        if (!isCommandError(err)) throw err;
+        if (!current) return;
+        favoritesError = err.message;
+        tab = "nearby";
+      },
+    );
+    return () => {
+      current = false;
+    };
   });
 
   $effect(() => {
@@ -182,6 +271,13 @@
       },
     );
   });
+
+  /** Each Station with Favorites once, for the map on the 最愛 tab. */
+  const favoriteStations: ListedStation[] = $derived(
+    saved
+      .filter((f, i) => saved.findIndex((g) => g.station === f.station) === i)
+      .map((f) => ({ name: f.stationName, stopId: f.station, at: f.at })),
+  );
 
   const keptNearby = $derived(
     kept.filter((s) => metresBetween({ from: searched, to: s.at }) <= NEARBY_M),
@@ -222,7 +318,13 @@
 
 {#snippet content()}
   {#if route}
-    <RouteView target={route} onback={closeRoute} bind:map={routeMap} />
+    <RouteView
+      target={route}
+      onback={closeRoute}
+      bind:map={routeMap}
+      isStarred={(stop) => savedAt(stop) !== undefined}
+      onstar={toggleStar}
+    />
   {:else if searching && openStation === null}
     <SearchResults
       {query}
@@ -233,18 +335,34 @@
   {:else}
     {#if !searching && (layout === "desktop" || openStation === null)}
       <div class="tb-tabs" role="tablist">
-        <button
-          class="tb-tab is-active"
-          type="button"
-          role="tab"
-          aria-selected="true"
-          onclick={closeStation}
-        >
-          附近
-        </button>
+        {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
+          <button
+            class="tb-tab"
+            class:is-active={tab === id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onclick={() => showTab(id)}
+          >
+            {name}
+          </button>
+        {/each}
       </div>
     {/if}
-    {#if openStation === null}
+    {#if favoritesError}
+      <p class="body-sm message">{favoritesError}</p>
+    {/if}
+    {#if openStation === null && tab === "favorites"}
+      <FavoriteList
+        favorites={saved}
+        {rider}
+        onopen={openStationAt}
+        onroute={({ routeGroup, routeId, routeNo }) =>
+          (route = { routeGroup, routeId, routeNo, backTo })}
+        onremove={(f) => void changeFavorites(removeFavorite(f))}
+        onnearby={() => showTab("nearby")}
+      />
+    {:else if openStation === null && tab === "nearby"}
       <NearbyList
         {found}
         {error}
@@ -254,7 +372,7 @@
         onlocate={locateAgain}
       />
       <About />
-    {:else}
+    {:else if openStation !== null}
       <StationView
         stopId={openStation}
         onback={layout === "phone" || searching ? closeStation : undefined}
@@ -265,6 +383,8 @@
         bind:shown={station}
         bind:selected={pole}
         bind:bus={stationBus}
+        isStarred={(row) => savedAt(row) !== undefined}
+        onstar={toggleStar}
       />
     {/if}
   {/if}
@@ -286,7 +406,9 @@
       selected={pole}
       onpick={(id) => (pole = pole === id ? null : id)}
       {focus}
-      stations={found?.stations ?? keptNearby}
+      stations={tab === "favorites"
+        ? favoriteStations
+        : (found?.stations ?? keptNearby)}
       {rider}
       onopen={openStationAt}
       {onmove}
@@ -330,6 +452,11 @@
   .in-panel {
     box-shadow: none;
     border: 1px solid var(--line-strong);
+  }
+  .message {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--doubt);
   }
   .search-over-map {
     position: absolute;

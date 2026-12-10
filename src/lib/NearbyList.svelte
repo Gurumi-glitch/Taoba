@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { Nearby, NearbyStation, StopId } from "./bindings/ipc";
-  import type { Rider } from "./location";
+  import { distanceText, type Rider } from "./location";
   import { etaView } from "./EtaCell.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
@@ -32,14 +32,8 @@
     return () => clearInterval(tick);
   });
 
-  function distance(metres: number): string {
-    return metres < 1000
-      ? `${metres} 公尺`
-      : `${(metres / 1000).toFixed(1)} 公里`;
-  }
-
   function detail(station: NearbyStation): string {
-    return `${distance(station.distance)} · ${station.routeCount} 條路線`;
+    return `${distanceText(station.distance)} · ${station.routeCount} 條路線`;
   }
 
   const widened = $derived(

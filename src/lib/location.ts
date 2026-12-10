@@ -86,6 +86,12 @@ export function metresBetween({ from, to }: { from: Point; to: Point }) {
   return 2 * EARTH_RADIUS_M * Math.asin(Math.sqrt(h));
 }
 
+/** A distance as riders read it: `120 公尺` under 1 km, else `1.2 公里`. */
+export function distanceText(metres: number): string {
+  const m = Math.round(metres);
+  return m < 1000 ? `${m} 公尺` : `${(m / 1000).toFixed(1)} 公里`;
+}
+
 function isPoint(value: unknown): value is Point {
   return (
     typeof value === "object" &&

@@ -1,4 +1,5 @@
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -9,6 +10,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
 import type {
+  Favorite,
   ListedRoute,
   ListedStation,
   Nearby,
@@ -145,6 +147,49 @@ type Phone = {
 /** The commands the app sent, in order, with their arguments. */
 let sent: { cmd: string; args: unknown }[] = [];
 
+/** T105 saved at 復興中正路口(桃園火車站). */
+const T105_AT_13209: Favorite = {
+  station: "13209",
+  stationName: "復興中正路口(桃園火車站)",
+  at: { lat: 24.990577, lon: 121.313636 },
+  routeGroup: "LHY10501",
+  routeNo: "T105",
+  directions: [
+    {
+      routeId: "LHY10501",
+      stopId: "13209",
+      letter: null,
+      destination: "桃園區公所",
+    },
+  ],
+};
+
+/** The Favorites the fake Rust side keeps. */
+let saved: Favorite[] = [];
+
+/** Answers the Favorites commands from `saved`. */
+function favoritesAnswer(cmd: string): unknown {
+  switch (cmd) {
+    case "favorites":
+      return saved;
+    case "add_favorite":
+      saved = [T105_AT_13209];
+      return saved;
+    case "remove_favorite":
+      saved = [];
+      return saved;
+    case "favorite_times":
+      return saved.map((f) => ({
+        stopId: f.station,
+        name: f.stationName,
+        at: f.at,
+        rows: [],
+        missing: [],
+      }));
+  }
+  return undefined;
+}
+
 /**
  * Fakes the Rust side: `nearby` answers `found`, `station` 13209 and `route`
  * T105.
@@ -169,6 +214,11 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return ROUTES;
       case "stations":
         return STATIONS;
+      case "favorites":
+      case "add_favorite":
+      case "remove_favorite":
+      case "favorite_times":
+        return favoritesAnswer(cmd);
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
     switch (cmd) {
@@ -231,9 +281,12 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   localStorage.clear();
   window.innerWidth = 390;
+  saved = [];
   backend(null);
 });
 afterEach(() => {
+  /* Unmount first: the app reads the Favorites after a test may end. */
+  cleanup();
   clearMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -554,4 +607,49 @@ test("on start the map reads the Stations kept on the device", async () => {
 
   await vi.waitFor(() => expect(asked("stations")).toBe(true));
   expect(asked("routes")).toBe(false);
+});
+
+test("opens on 最愛 when a Favorite is saved", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+
+  expect(await screen.findByText("復興中正路口(桃園火車站)")).toBeTruthy();
+  const tab = screen.getByRole("tab", { name: "最愛" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(asked("nearby")).toBe(false);
+});
+
+test("opens on 附近 with no Favorite; an empty 最愛 offers 看附近站牌", async () => {
+  render(App);
+
+  await screen.findByText("大林延平路口");
+  const nearbyTab = screen.getByRole("tab", { name: "附近" });
+  expect(nearbyTab.getAttribute("aria-selected")).toBe("true");
+  await fireEvent.click(screen.getByRole("tab", { name: "最愛" }));
+  expect(screen.getByRole("heading", { name: "還沒有最愛" })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
+  expect(await screen.findByText("大林延平路口")).toBeTruthy();
+});
+
+test("a Station row's star saves its route there, and tapping again removes it", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
+  expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
+    stopId: "13209",
+    group: "LHY10501",
+  });
+  await fireEvent.click(star);
+
+  expect(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
+    station: "13209",
+    group: "LHY10501",
+  });
 });
