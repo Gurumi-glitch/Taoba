@@ -1,0 +1,72 @@
+# Taoyuan bus
+
+A personal app that tells a rider in Taoyuan when their bus will reach their
+stop, and whether that claim is backed by a real bus on the road.
+
+## Network
+
+**Route** (路線):
+A numbered bus service, such as 1 or 102, with one or two **Directions**.
+_Avoid_: line, bus number
+
+**Direction** (方向):
+One way along a **Route**, named by its destination, with an ordered list of
+**Stops**.
+_Avoid_: 去程/返程 when the destination name is available
+
+**Stop** (站牌):
+A place where a **Route** picks up riders, at one position in a
+**Direction**'s order.
+_Avoid_: station (a station groups several **Stops**)
+
+**Trip** (班次):
+One scheduled run of a **Route** in one **Direction**, identified by its
+departure time from the first **Stop**.
+_Avoid_: run, service
+
+**Trip change** (班次異動):
+A cancellation, an added **Trip**, or a changed departure time, with the
+reason the operator gives.
+_Avoid_: alert, notice
+
+## Real time
+
+**Vehicle** (車輛):
+A bus on the road, identified by its plate, that reports its position.
+_Avoid_: car
+
+**Vehicle position** (車輛位置):
+Where a **Vehicle** last reported itself, with the time of that report.
+
+**Data age** (資料年齡):
+How old a displayed value is, counted from when the source produced it.
+
+**ETA** (到站預估):
+The site's estimate of when the next **Vehicle** reaches a **Stop**.
+_Avoid_: arrival time (ambiguous with **Scheduled time**)
+
+**Scheduled time** (班表時間):
+When a **Trip** is due at a **Stop** according to the timetable, with no
+**Vehicle** behind it.
+
+**Source label** (來源標示):
+The mark on every displayed time that says whether it is live, scheduled or
+unknown.
+
+## Checks
+
+**Backing vehicle** (對應車輛):
+The **Vehicle** upstream of a **Stop** that an **ETA** is about. An **ETA**
+with no **Backing vehicle** is not backed by a bus on the road.
+_Avoid_: matching bus
+
+**ETA slip** (ETA 延後):
+An **ETA** for the same **Trip** moving later between two reads.
+
+**Stalled vehicle** (停滯車輛):
+A **Backing vehicle** whose fresh **Vehicle positions** show no progress for
+several minutes.
+
+**Evidence panel** (證據面板):
+The expandable detail under an **ETA** that shows its **Backing vehicle**,
+**Vehicle position**, **Data age** and **ETA slips**.

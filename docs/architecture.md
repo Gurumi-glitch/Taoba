@@ -1,0 +1,51 @@
+# Architecture sketch
+
+Draft. Lines marked "open" are undecided and belong to the wayfinder map.
+
+## Data flow
+
+```
+Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS──> ebus.tycg.gov.tw
+     ^                         │                 │
+     └──── typed result ───────┘          cookie store, csrftoken,
+                                          rate limit, short cache
+```
+
+1. A screen calls a Tauri command with a route id or a stop id.
+2. The command asks the ebus client. The client returns a cached result if
+   it is younger than the cache age, otherwise it calls the site.
+3. The client parses the site's JSON into Rust domain types and returns
+   them. The command serializes them to the screen.
+4. The screen polls while it is visible and drops a result whose route or
+   stop id no longer matches the screen.
+
+## Rust side (`src-tauri/src/`)
+
+| Module | Job |
+|---|---|
+| `ebus/session` | Loads `/ibusWeb/` once to get the `csrftoken` cookie, sends `X-CSRFToken` on every POST, reloads the page when the site answers 403. |
+| `ebus/api` | One function per endpoint used: `getRoutesByClass`, `routeLive`, `stopArrivals`, `ttChange`, `getSchChange`. Raw `serde` structs live here and nowhere else. |
+| `ebus/cache` | One entry per request key with a fixed age. Two screens asking for the same route share one request. |
+| `domain` | `Route`, `Stop`, `Eta`, `TripChange`. `Eta` is an enum: minutes, arriving, scheduled time, last bus departed, no service. |
+| `commands` | The Tauri commands the UI calls. Each returns `Result<T, CommandError>`. |
+| `favorites` | Stores the user's saved routes and stops on the device. Open: storage format. |
+
+## TypeScript side (`src/`)
+
+| Module | Job |
+|---|---|
+| `lib/api.ts` | Wraps each `invoke` call and parses the result into named types. |
+| `lib/poll.ts` | Refresh loop for the visible screen. Pauses when the app is in the background. |
+| Screens | Open: which screens the first version has. Candidates: route search, route view, stop view, favorites, nearby stops. |
+
+## Open questions
+
+- Which screens and features the first version has.
+- Poll interval, cache age and the request cap per minute.
+- The shape of `bus_here`, `vehicles` and `late_time` while buses run.
+  The 2026-12-10 samples were taken when route 101 had no bus on the road.
+- Whether `reqwest` with its TLS backend builds and runs on Android under
+  Tauri 2.
+- How Rust types reach TypeScript: written by hand, or generated.
+- Where favorites are stored.
+- How the APK reaches the phone: sideload, signing key.
