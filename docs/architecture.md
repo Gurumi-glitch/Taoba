@@ -29,7 +29,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 | `domain` | `Route`, `Stop`, `Eta`, `TripChange`. `Eta` is an enum: minutes, arriving, scheduled time, last bus departed, no service. |
 | `checks` | Compares each ETA with the **Vehicle positions** of the same `routeLive` answer: **Backing vehicle**, **ETA slip** (≥ 2 min), **Stalled vehicle** (≥ 3 min, < 50 m). Keeps each **Trip**'s ETA reads in memory while the app runs. |
 | `commands` | The Tauri commands the UI calls. Each returns `Result<T, CommandError>`. |
-| `favorites` | Stores the user's saved routes and stops on the device. Open: storage format. |
+| `favorites` | Keeps the rider's **Favorites** in `favorites.json` in the app data folder, written to a temp file and renamed. Never changes the file except on the rider's add or remove. |
 
 ## TypeScript side (`src/`)
 
@@ -48,5 +48,4 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 - Whether `reqwest` with its TLS backend builds and runs on Android under
   Tauri 2.
 - How Rust types reach TypeScript: written by hand, or generated.
-- Where favorites are stored.
 - How the APK reaches the phone: sideload, signing key.
