@@ -2,6 +2,8 @@
 use crate::{
     device_cache::DeviceCache,
     domain::{
+        ListedRoute,
+        ListedStation,
         Nearby,
         Point,
         Route,
@@ -107,6 +109,28 @@ pub async fn route_line(
 ) -> Result<Vec<RouteLine>, CommandError> {
     let name = format!("route-line-{}.json", group.0);
     Ok(cache.kept_or_fetch(&name, ebus.route_line(&group)).await?)
+}
+
+/// Every **Station** the site has, kept on the device for a week.
+#[tauri::command]
+pub async fn stations(
+    ebus: tauri::State<'_, ebus::Client>,
+    cache: tauri::State<'_, DeviceCache>,
+) -> Result<Vec<ListedStation>, CommandError> {
+    Ok(cache
+        .kept_or_fetch("stations.json", ebus.all_stations())
+        .await?)
+}
+
+/// Every **Route** the site lists, kept on the device for a week.
+#[tauri::command]
+pub async fn routes(
+    ebus: tauri::State<'_, ebus::Client>,
+    cache: tauri::State<'_, DeviceCache>,
+) -> Result<Vec<ListedRoute>, CommandError> {
+    Ok(cache
+        .kept_or_fetch("routes.json", ebus.all_routes())
+        .await?)
 }
 
 #[cfg(test)]
@@ -866,6 +890,208 @@ mod tests {
 
         assert_eq!(found["radius"], 1000);
         assert_eq!(found["stations"], json!([]));
+    }
+
+    const ALL_STOPS: &str = "/ibusWeb/ibus_gis/getAllStops/";
+
+    /// Answers `getAllStops` with `body` for `times` requests.
+    async fn answer_all_stops(site: &MockServer, body: &Value, times: u64) {
+        Mock::given(method("GET"))
+            .and(path(ALL_STOPS))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(times)
+            .mount(site)
+            .await;
+    }
+
+    /// Runs `stations` with the device cache in `dir`.
+    async fn run_stations(site: &MockServer, dir: &TempDir) -> Result<Value, Value> {
+        let app = app_for(site);
+        app.manage(DeviceCache::new(dir.path().to_owned()));
+        to_ui(stations(app.state(), app.state()).await)
+    }
+
+    #[tokio::test]
+    async fn stations_lists_every_stop_name_the_site_has() {
+        let site = fake_site().await;
+        answer_all_stops(&site, &sample("allStops_first30.json"), 1).await;
+        let dir = TempDir::new().unwrap();
+
+        let found = run_stations(&site, &dir).await.unwrap();
+
+        let found = found.as_array().unwrap();
+        assert_eq!(found.len(), 30);
+        assert_eq!(
+            found[0],
+            json!({
+                "name": "王厝",
+                "stopId": "62302",
+                "at": {"lat": 24.838_027, "lon": 121.340_62},
+            })
+        );
+        let wangcuo = found.iter().filter(|s| s["name"] == "王厝").count();
+        assert_eq!(wangcuo, 6);
+    }
+
+    /// A `getAllStops` answer holding `stops` as `(name, stop_id, lat, lon)`.
+    fn all_stops(stops: &[(&str, &str, f64, f64)]) -> Value {
+        let items: Vec<Value> = stops
+            .iter()
+            .map(
+                |(name, id, lat, lon)| json!({"name": name, "stop_id": id, "lat": lat, "lon": lon}),
+            )
+            .collect();
+        json!({"status": 1, "items": items})
+    }
+
+    // 13209's 23 Stops stand within 25 m of each other; its namesake 275351
+    // stands 290 m away and is another Station on the site.
+    #[tokio::test]
+    async fn stops_of_one_name_close_together_are_one_station() {
+        let site = fake_site().await;
+        let body = all_stops(&[
+            ("復興中正路口(桃園火車站)", "13209", 24.990_577, 121.313_636),
+            ("東山里", "4856", 24.96, 121.3),
+            ("復興中正路口(桃園火車站)", "2755", 24.990_7, 121.313_7),
+            (
+                "復興中正路口(桃園火車站)",
+                "275351",
+                24.989_857,
+                121.310_855,
+            ),
+        ]);
+        answer_all_stops(&site, &body, 1).await;
+        let dir = TempDir::new().unwrap();
+
+        let found = run_stations(&site, &dir).await.unwrap();
+
+        let ids: Vec<&Value> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| &s["stopId"])
+            .collect();
+        assert_eq!(ids, [&json!("13209"), &json!("4856"), &json!("275351")]);
+    }
+
+    #[tokio::test]
+    async fn stations_are_kept_on_the_device_for_7_days() {
+        let site = fake_site().await;
+        answer_all_stops(&site, &sample("allStops_first30.json"), 1).await;
+        let dir = TempDir::new().unwrap();
+
+        let first = run_stations(&site, &dir).await.unwrap();
+        age_files(&dir, 6);
+        let again = run_stations(&site, &dir).await.unwrap();
+
+        assert_eq!(first, again);
+    }
+
+    #[tokio::test]
+    async fn old_stations_are_kept_when_the_refetch_fails() {
+        let site = fake_site().await;
+        Mock::given(method("GET"))
+            .and(path(ALL_STOPS))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sample("allStops_first30.json")))
+            .up_to_n_times(1)
+            .mount(&site)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(ALL_STOPS))
+            .respond_with(ResponseTemplate::new(503))
+            .expect(1)
+            .mount(&site)
+            .await;
+        let dir = TempDir::new().unwrap();
+
+        let first = run_stations(&site, &dir).await.unwrap();
+        age_files(&dir, 8);
+        let again = run_stations(&site, &dir).await;
+
+        assert_eq!(again, Ok(first));
+    }
+
+    const ROUTES_BY_CLASS: &str = "/ibusWeb/ibus_gis/getRoutesByClass/";
+
+    /// Answers `getRoutesByClass` for `class` with `body`.
+    async fn answer_class(site: &MockServer, class: &str, body: Value) {
+        Mock::given(method("POST"))
+            .and(path(ROUTES_BY_CLASS))
+            .and(body_json(json!({"class": class, "text": ""})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(site)
+            .await;
+    }
+
+    /// A site whose route groups are the sampled six: class `0` holds
+    /// rbc.json's 101 and 5101, class `29` holds 5101 again and 9023.
+    async fn fake_route_list() -> MockServer {
+        let site = fake_site().await;
+        Mock::given(method("GET"))
+            .and(path("/ibusWeb/ibus_gis/getRouteGroup/"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(sample("routeGroup.json")))
+            .mount(&site)
+            .await;
+        let rbc = sample("rbc.json");
+        let intercity = json!({"routes": [
+            rbc["routes"][1],
+            {"RouteId": "LHY90231", "RouteNo": "9023", "RouteIds": "LHY90231,LHY90232", "DisplayName": "桃園 - 臺北"},
+        ]});
+        answer_class(&site, "0", rbc).await;
+        answer_class(&site, "29", intercity).await;
+        for class in ["1", "2", "3", "4"] {
+            answer_class(&site, class, json!({"routes": []})).await;
+        }
+        site
+    }
+
+    async fn run_routes(site: &MockServer, dir: &TempDir) -> Result<Value, Value> {
+        let app = app_for(site);
+        app.manage(DeviceCache::new(dir.path().to_owned()));
+        to_ui(routes(app.state(), app.state()).await)
+    }
+
+    #[tokio::test]
+    async fn routes_lists_every_route_group_once() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+
+        let found = run_routes(&site, &dir).await.unwrap();
+
+        let numbers: Vec<&Value> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["routeNo"])
+            .collect();
+        assert_eq!(numbers, [&json!("101"), &json!("5101"), &json!("9023")]);
+        assert_eq!(
+            found[2],
+            json!({
+                "routeId": "LHY90231",
+                "routeGroup": "LHY90231,LHY90232",
+                "routeNo": "9023",
+                "name": "桃園 - 臺北",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn routes_are_kept_on_the_device() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+
+        let first = run_routes(&site, &dir).await.unwrap();
+        age_files(&dir, 6);
+        let again = run_routes(&site, &dir).await.unwrap();
+
+        assert_eq!(first, again);
+        let lists = site.received_requests().await.unwrap();
+        let class_requests = lists
+            .iter()
+            .filter(|r| r.url.path() == ROUTES_BY_CLASS)
+            .count();
+        assert_eq!(class_requests, 6);
     }
 
     #[test]

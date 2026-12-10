@@ -28,7 +28,9 @@ pub fn run() -> tauri::Result<()> {
             commands::nearby,
             commands::station,
             commands::route,
-            commands::route_line
+            commands::route_line,
+            commands::stations,
+            commands::routes
         ])
         .run(tauri::generate_context!())
 }

@@ -3,6 +3,8 @@
 use crate::domain::{
     Direction,
     Eta,
+    ListedRoute,
+    ListedStation,
     NearbyStation,
     NextBus,
     Point,
@@ -97,7 +99,7 @@ impl Client {
             stop_id,
             spot: true,
         };
-        let raw: StopArrivals = self.post("stopArrivals", &body).await?;
+        let raw: StopArrivals = self.post("api/stopArrivals", &body).await?;
         Ok(raw.into_station())
     }
 
@@ -113,7 +115,7 @@ impl Client {
             lon: at.lon,
             range: radius,
         };
-        let raw: NearbyResponse = self.post("nearby", &body).await?;
+        let raw: NearbyResponse = self.post("api/nearby", &body).await?;
         Ok(raw.spots.into_iter().map(RawSpot::into_station).collect())
     }
 
@@ -129,7 +131,7 @@ impl Client {
             route_ids: group,
             with_shape: false,
         };
-        let raw: RouteLive = self.post("routeLive", &body).await?;
+        let raw: RouteLive = self.post("api/routeLive", &body).await?;
         raw.into_route().ok_or_else(|| {
             tracing::warn!("routeLive: no Stops for {}", group.0);
             Error::FormatChanged
@@ -147,7 +149,7 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Shapes = self.post("routeLive", &body).await?;
+        let raw: Shapes = self.post("api/routeLive", &body).await?;
         let lines: Option<Vec<Vec<RouteLine>>> = raw
             .go_shape
             .into_iter()
@@ -162,7 +164,44 @@ impl Client {
             })
     }
 
-    /// POSTs `body` to `/ibusWeb/api/{endpoint}/`, reloading the session once
+    /// Lists every **Station** the site has, merged from its list of every
+    /// **Stop**.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than a list of Stops.
+    pub async fn all_stations(&self) -> Result<Vec<ListedStation>, Error> {
+        let raw: AllStops = self.get("ibus_gis/getAllStops").await?;
+        Ok(raw.into_stations())
+    }
+
+    /// Lists every **Route** of every route group the site has, each
+    /// **Route** once.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`Error`] when the site cannot be reached or answers
+    /// something other than route groups and routes.
+    pub async fn all_routes(&self) -> Result<Vec<ListedRoute>, Error> {
+        let groups: Vec<RawRouteGroup> = self.get("ibus_gis/getRouteGroup").await?;
+        let mut routes: Vec<ListedRoute> = Vec::new();
+        for group in groups {
+            let body = RoutesByClassRequest {
+                class: &group.ordid,
+                text: "",
+            };
+            let raw: RoutesByClass = self.post("ibus_gis/getRoutesByClass", &body).await?;
+            for route in raw.routes {
+                if !routes.iter().any(|r| r.route_group.0 == route.route_ids) {
+                    routes.push(route.into_listed());
+                }
+            }
+        }
+        Ok(routes)
+    }
+
+    /// POSTs `body` to `/ibusWeb/{endpoint}/`, reloading the session once
     /// when the site answers 400 or 403.
     async fn post<T: DeserializeOwned>(
         &self,
@@ -180,15 +219,19 @@ impl Client {
             self.load_session().await?;
             response = self.send_post(endpoint, body).await?;
         }
-        if !response.status().is_success() {
-            tracing::debug!("{endpoint}: HTTP {}", response.status());
-            return Err(Error::Unavailable);
-        }
-        let bytes = response
-            .bytes()
+        read_body(endpoint, response).await
+    }
+
+    /// GETs `/ibusWeb/{endpoint}/`, which needs no session.
+    async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, Error> {
+        let response = self
+            .http
+            .get(format!("{}{endpoint}/", self.home))
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
             .await
             .map_err(|err| transport_error(&err))?;
-        parse_body(endpoint, &bytes)
+        read_body(endpoint, response).await
     }
 
     async fn send_post(
@@ -197,7 +240,7 @@ impl Client {
         body: &impl Serialize,
     ) -> Result<reqwest::Response, Error> {
         self.http
-            .post(format!("{}api/{endpoint}/", self.home))
+            .post(format!("{}{endpoint}/", self.home))
             .header("X-CSRFToken", self.csrf_token().unwrap_or_default())
             .header(reqwest::header::REFERER, self.home.as_str())
             .header(reqwest::header::ACCEPT, "application/json")
@@ -242,6 +285,23 @@ fn transport_error(err: &reqwest::Error) -> Error {
     } else {
         Error::Unavailable
     }
+}
+
+/// Reads a response that is not a 2xx as [`Error::Unavailable`], and parses
+/// the body of one that is.
+async fn read_body<T: DeserializeOwned>(
+    endpoint: &str,
+    response: reqwest::Response,
+) -> Result<T, Error> {
+    if !response.status().is_success() {
+        tracing::debug!("{endpoint}: HTTP {}", response.status());
+        return Err(Error::Unavailable);
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|err| transport_error(&err))?;
+    parse_body(endpoint, &bytes)
 }
 
 /// Parses a 200 body; a string `error` field is the site refusing.
@@ -575,4 +635,86 @@ fn parse_wkt(wkt: &str) -> Option<Vec<Point>> {
             })
         })
         .collect()
+}
+
+/// Stops of one name closer than this, in metres, form one **Station**. The
+/// site's own Stations span under 25 m, and two of one name can stand
+/// 290 m apart (復興中正路口(桃園火車站) 13209 and 275351).
+const STATION_SPAN_M: f64 = 100.0;
+
+#[derive(Deserialize)]
+struct AllStops {
+    items: Vec<RawListedStop>,
+}
+
+#[derive(Deserialize)]
+struct RawListedStop {
+    name: String,
+    stop_id: String,
+    lat: f64,
+    lon: f64,
+}
+
+impl AllStops {
+    /// Merges each **Stop** into the first **Station** of its name within
+    /// [`STATION_SPAN_M`], keeping the site's order.
+    fn into_stations(self) -> Vec<ListedStation> {
+        let mut stations: Vec<ListedStation> = Vec::new();
+        for stop in self.items {
+            let at = Point {
+                lat: stop.lat,
+                lon: stop.lon,
+            };
+            let merged = stations
+                .iter()
+                .any(|s| s.name == stop.name && s.at.metres_to(at) < STATION_SPAN_M);
+            if !merged {
+                stations.push(ListedStation {
+                    name: stop.name,
+                    stop_id: StopId(stop.stop_id),
+                    at,
+                });
+            }
+        }
+        stations
+    }
+}
+
+/// One tab of the site's route list, such as 市區公車.
+#[derive(Deserialize)]
+struct RawRouteGroup {
+    /// The `class` that `getRoutesByClass` takes.
+    ordid: String,
+}
+
+#[derive(Serialize)]
+struct RoutesByClassRequest<'a> {
+    class: &'a str,
+    /// A filter the site applies; empty lists the whole class.
+    text: &'a str,
+}
+
+#[derive(Deserialize)]
+struct RoutesByClass {
+    routes: Vec<RawListedRoute>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RawListedRoute {
+    route_id: String,
+    route_ids: String,
+    route_no: String,
+    display_name: String,
+}
+
+impl RawListedRoute {
+    fn into_listed(self) -> ListedRoute {
+        ListedRoute {
+            route_id: RouteId(self.route_id),
+            route_group: RouteGroup(self.route_ids),
+            route_no: self.route_no,
+            name: self.display_name,
+        }
+    }
 }

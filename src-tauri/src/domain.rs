@@ -128,6 +128,43 @@ pub struct Point {
     pub lon: f64,
 }
 
+impl Point {
+    /// The distance to `other` in metres, flat-earth: exact enough within a
+    /// city.
+    pub fn metres_to(self, other: Point) -> f64 {
+        const METRES_PER_DEGREE: f64 = 111_320.0;
+        let dy = (self.lat - other.lat) * METRES_PER_DEGREE;
+        let dx = (self.lon - other.lon) * METRES_PER_DEGREE * self.lat.to_radians().cos();
+        dx.hypot(dy)
+    }
+}
+
+/// A **Station** in the site's list of every **Stop**, for search and the
+/// map.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct ListedStation {
+    pub name: String,
+    /// The **Stop** that opens this **Station**.
+    pub stop_id: StopId,
+    pub at: Point,
+}
+
+/// A **Route** in the site's route list.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct ListedRoute {
+    /// The **Direction** the route view shows first.
+    pub route_id: RouteId,
+    pub route_group: RouteGroup,
+    /// The number riders read, such as `1` or `5057A`.
+    pub route_no: String,
+    /// The site's name for the whole **Route**, such as `中壢 - 桃園`.
+    pub name: String,
+}
+
 /// The **Stations** around a [`Point`].
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
