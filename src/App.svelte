@@ -3,6 +3,7 @@
   import StationView from "./lib/StationView.svelte";
   import MapView, { type Layout } from "./lib/MapView.svelte";
   import Sheet from "./lib/Sheet.svelte";
+  import type { PoleId, Station } from "./lib/bindings/ipc";
 
   // 復興中正路口(桃園火車站), until the map and search open Stations.
   const STATION_STOP_ID = "13209";
@@ -12,6 +13,8 @@
 
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
+  let station = $state<Station | null>(null);
+  let pole = $state<PoleId | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
@@ -20,7 +23,11 @@
 <svelte:window bind:innerWidth />
 
 {#snippet content()}
-  <StationView stopId={STATION_STOP_ID} />
+  <StationView
+    stopId={STATION_STOP_ID}
+    bind:shown={station}
+    bind:selected={pole}
+  />
   <About />
 {/snippet}
 
@@ -31,7 +38,13 @@
     </aside>
   {/if}
   <div class="mapbox">
-    <MapView {layout} inset={layout === "phone" ? sheetHeight : 0} />
+    <MapView
+      {layout}
+      inset={layout === "phone" ? sheetHeight : 0}
+      poles={station?.poles ?? []}
+      selected={pole}
+      onpick={(id) => (pole = pole === id ? null : id)}
+    />
   </div>
   {#if layout === "phone"}
     <Sheet label="附近與最愛" bind:height={sheetHeight}>

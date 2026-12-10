@@ -1,5 +1,6 @@
 <!--
-  The NLSC basemap in grayscale. Without WebGL2 it shows a message instead.
+  The NLSC basemap in grayscale, with a lettered marker per Pole of the open
+  Station. Without WebGL2 it shows a message instead.
   `inset` is the height in px of the sheet covering the map's bottom edge.
 -->
 <script lang="ts" module>
@@ -13,15 +14,36 @@
 </script>
 
 <script lang="ts">
-  import { GPUInitializationError, Map } from "maplibre-gl";
+  import {
+    GPUInitializationError,
+    LngLatBounds,
+    Map,
+    Marker,
+  } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
+  import type { Pole, PoleId } from "./bindings/ipc";
 
-  let { layout, inset }: { layout: Layout; inset: number } = $props();
+  let {
+    layout,
+    inset,
+    poles,
+    selected,
+    onpick,
+  }: {
+    layout: Layout;
+    inset: number;
+    /** The open Station's Poles; only lettered ones get a marker. */
+    poles: Pole[];
+    selected: PoleId | null;
+    onpick: (pole: PoleId) => void;
+  } = $props();
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
   /* 復興中正路口(桃園火車站), from samples/stopArrivals_spot_13209.json */
   const TAOYUAN_STATION: [number, number] = [121.313636, 24.990577];
+  /* Room around the Pole markers when the map fits them: 28px marker + gap. */
+  const MARKER_ROOM = 48;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
@@ -69,6 +91,39 @@
   $effect(() => {
     map?.setPadding({ top: 0, right: 0, bottom: inset, left: 0 });
   });
+
+  const lettered = $derived(poles.filter((p) => p.letter));
+  /* Changes only when another Station opens, not on every refresh. */
+  const poleKey = $derived(lettered.map((p) => p.id).join(" "));
+
+  $effect(() => {
+    if (!map || !poleKey) return;
+    const bounds = new LngLatBounds();
+    for (const p of lettered) bounds.extend([p.position.lon, p.position.lat]);
+    map.fitBounds(bounds, { padding: MARKER_ROOM, animate: false });
+  });
+
+  $effect(() => {
+    const onMap = map;
+    if (!onMap) return;
+    const markers = lettered.map((p) =>
+      new Marker({ element: poleButton(p) })
+        .setLngLat([p.position.lon, p.position.lat])
+        .addTo(onMap),
+    );
+    return () => markers.forEach((m) => m.remove());
+  });
+
+  function poleButton(pole: Pole): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tb-polemark";
+    button.textContent = pole.letter;
+    button.ariaLabel = `只看站牌柱 ${pole.letter} 的車`;
+    button.ariaPressed = String(pole.id === selected);
+    button.addEventListener("click", () => onpick(pole.id));
+    return button;
+  }
 </script>
 
 <div class="map" bind:this={container}>
