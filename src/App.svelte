@@ -21,6 +21,8 @@
   import MapView, { type Layout } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll } from "./lib/poll";
+  import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import type { RouteMap } from "./lib/routeMap";
   import Sheet from "./lib/Sheet.svelte";
   import StationView from "./lib/StationView.svelte";
 
@@ -35,6 +37,8 @@
   let sheetHeight = $state(0);
   let station = $state<Station | null>(null);
   let pole = $state<PoleId | null>(null);
+  let route = $state<RouteTarget | null>(null);
+  let routeMap = $state<RouteMap | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
@@ -117,6 +121,11 @@
     pole = null;
   }
 
+  function closeRoute(): void {
+    route = null;
+    routeMap = null;
+  }
+
   function onmove(centre: Point): void {
     mapCentre = centre;
     rememberCentre(centre);
@@ -145,36 +154,42 @@
 <svelte:window bind:innerWidth />
 
 {#snippet content()}
-  {#if layout === "desktop" || openStation === null}
-    <div class="tb-tabs" role="tablist">
-      <button
-        class="tb-tab is-active"
-        type="button"
-        role="tab"
-        aria-selected="true"
-        onclick={closeStation}
-      >
-        附近
-      </button>
-    </div>
-  {/if}
-  {#if openStation === null}
-    <NearbyList
-      {found}
-      {error}
-      {updatedAt}
-      {rider}
-      onopen={openStationAt}
-      onlocate={locateAgain}
-    />
-    <About />
+  {#if route}
+    <RouteView target={route} onback={closeRoute} bind:map={routeMap} />
   {:else}
-    <StationView
-      stopId={openStation}
-      onback={layout === "phone" ? closeStation : undefined}
-      bind:shown={station}
-      bind:selected={pole}
-    />
+    {#if layout === "desktop" || openStation === null}
+      <div class="tb-tabs" role="tablist">
+        <button
+          class="tb-tab is-active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          onclick={closeStation}
+        >
+          附近
+        </button>
+      </div>
+    {/if}
+    {#if openStation === null}
+      <NearbyList
+        {found}
+        {error}
+        {updatedAt}
+        {rider}
+        onopen={openStationAt}
+        onlocate={locateAgain}
+      />
+      <About />
+    {:else}
+      <StationView
+        stopId={openStation}
+        onback={layout === "phone" ? closeStation : undefined}
+        onroute={({ routeGroup, routeId, routeNo }, stationName) =>
+          (route = { routeGroup, routeId, routeNo, stationName })}
+        bind:shown={station}
+        bind:selected={pole}
+      />
+    {/if}
   {/if}
 {/snippet}
 
@@ -188,7 +203,7 @@
     <MapView
       {layout}
       inset={layout === "phone" ? sheetHeight : 0}
-      poles={station?.poles ?? []}
+      poles={route ? [] : (station?.poles ?? [])}
       selected={pole}
       onpick={(id) => (pole = pole === id ? null : id)}
       {focus}
@@ -198,10 +213,14 @@
       {onmove}
       onlocate={goToRider}
       onsearch={panned ? searchArea : undefined}
+      route={routeMap}
     />
   </div>
   {#if layout === "phone"}
-    <Sheet label="附近與最愛" bind:height={sheetHeight}>
+    <Sheet
+      label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
+      bind:height={sheetHeight}
+    >
       {@render content()}
     </Sheet>
   {/if}

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import type { Nearby, Point, Station } from "./lib/bindings/ipc";
+import type { Nearby, Point, Route, Station } from "./lib/bindings/ipc";
 
 /* Four Stations from samples/nearby_taoyuanStation_300m.json. */
 const AROUND_STATION: Nearby = {
@@ -60,10 +60,24 @@ const STATION_13209: Station = {
   rows: [
     {
       routeId: "LHY10501",
+      routeGroup: "LHY10501",
       routeNo: "T105",
       destination: "桃園區公所",
       pole: "1340",
       eta: { kind: "arriving" },
+    },
+  ],
+};
+
+const ROUTE_T105: Route = {
+  number: "T105",
+  name: "桃園火車站 - 桃園區公所",
+  directions: [
+    {
+      routeId: "LHY10501",
+      destination: "桃園區公所",
+      stops: [],
+      vehicles: [],
     },
   ],
 };
@@ -83,7 +97,10 @@ type Phone = {
 /** The commands the app sent, in order, with their arguments. */
 let sent: { cmd: string; args: unknown }[] = [];
 
-/** Fakes the Rust side: `nearby` answers `found`, `station` 13209. */
+/**
+ * Fakes the Rust side: `nearby` answers `found`, `station` 13209 and `route`
+ * T105.
+ */
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
@@ -96,6 +113,10 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return found;
       case "station":
         return STATION_13209;
+      case "route":
+        return ROUTE_T105;
+      case "route_line":
+        return [];
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
     switch (cmd) {
@@ -326,4 +347,28 @@ test("on a desktop the 附近 tab closes the Station", async () => {
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
   ).toBeTruthy();
+});
+
+test("tapping a route number opens its route in the sheet, and back returns", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+
+  expect(screen.getByRole("region", { name: "路線 T105" })).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+    group: "LHY10501",
+  });
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
 });

@@ -1,7 +1,8 @@
-import { render } from "@testing-library/svelte";
-import { expect, test } from "vitest";
-import type { Eta } from "./bindings/ipc";
-import StopRow, { freshnessOf, type Freshness } from "./StopRow.svelte";
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
+import type { Eta, Row } from "./bindings/ipc";
+import { freshnessOf, type Freshness } from "./EtaCell.svelte";
+import StopRow from "./StopRow.svelte";
 
 type Case = {
   eta: Eta;
@@ -63,19 +64,27 @@ const cases: Case[] = [
   },
 ];
 
+function rowWith(eta: Eta): Row {
+  return {
+    routeId: "LHY30101",
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    destination: "桃園巨蛋",
+    pole: "1340",
+    eta,
+  };
+}
+
 test.each(cases)(
   "$eta.kind shows $big",
   ({ eta, big, bigClass, sub, state }) => {
-    const row = {
-      routeId: "LHY30101",
-      routeNo: "1",
-      destination: "桃園巨蛋",
-      pole: "1340",
-      eta,
-    };
-    const { container } = render(StopRow, { row, freshness: "fresh" });
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      freshness: "fresh",
+      onroute: () => {},
+    });
 
-    expect(container.querySelector(".tb-pill")?.textContent).toBe("1");
+    expect(container.querySelector(".tb-pill")?.textContent?.trim()).toBe("1");
     expect(container.querySelector(".tb-dest")?.textContent).toBe(
       "往 桃園巨蛋",
     );
@@ -156,14 +165,11 @@ const agedCases: AgedCase[] = [
 test.each(agedCases)(
   "$eta.kind on $freshness data shows $big",
   ({ eta, freshness, big, sub, state }) => {
-    const row = {
-      routeId: "LHY30101",
-      routeNo: "1",
-      destination: "桃園巨蛋",
-      pole: "1340",
-      eta,
-    };
-    const { container } = render(StopRow, { row, freshness });
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      freshness,
+      onroute: () => {},
+    });
 
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.classList.contains(state)).toBe(true);
@@ -180,4 +186,14 @@ test.each([
   { ageMs: 300_001, freshness: "stale" },
 ])("data $ageMs ms old is $freshness", ({ ageMs, freshness }) => {
   expect(freshnessOf(ageMs)).toBe(freshness);
+});
+
+test("tapping the route number opens that route", async () => {
+  const onroute = vi.fn();
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, freshness: "fresh", onroute });
+
+  await fireEvent.click(screen.getByRole("button", { name: "1" }));
+
+  expect(onroute).toHaveBeenCalledWith(row);
 });

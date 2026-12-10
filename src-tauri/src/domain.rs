@@ -17,9 +17,80 @@ pub struct StopId(pub String);
 pub struct PoleId(pub String);
 
 /// The site's `routeId`: one **Direction** of a **Route**.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
+
+/// The site's `routeIds`: every **Direction** of one **Route**, joined with
+/// commas, as the site sends and expects it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct RouteGroup(pub String);
+
+/// Part of the line a **Direction** drives along. A circular **Route** has
+/// two, which meet at the turning point.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct RouteLine {
+    pub route_id: RouteId,
+    pub points: Vec<Point>,
+}
+
+/// A **Route** as it runs now: its **Directions** with their **Stops** and
+/// **Vehicles**.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Route {
+    /// The number riders read, such as `1` or `5057A`.
+    pub number: String,
+    /// The site's name for the whole **Route**, such as `中壢 - 桃園`.
+    pub name: String,
+    pub directions: Vec<Direction>,
+}
+
+/// One **Direction** of a [`Route`].
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Direction {
+    pub route_id: RouteId,
+    pub destination: String,
+    /// In the order a **Vehicle** passes them.
+    pub stops: Vec<RouteStop>,
+    pub vehicles: Vec<Vehicle>,
+}
+
+/// A **Stop** of a [`Direction`] and the ETA of its next **Trip**.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct RouteStop {
+    pub stop_id: StopId,
+    pub name: String,
+    pub position: Point,
+    pub eta: Eta,
+    /// The plate of the **Vehicle** the site ties `eta` to.
+    pub vehicle_plate: Option<String>,
+}
+
+/// A **Vehicle position** reported for a [`Direction`].
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Vehicle {
+    pub plate: String,
+    pub position: Point,
+    /// When the bus reported `position`, in UTC, such as
+    /// `2026-12-10T08:40:03Z`.
+    pub gps_time: String,
+    /// The **Data age** of `position` in seconds when the site answered.
+    pub position_age_s: u32,
+    /// The index in [`Direction::stops`] of the last **Stop** passed;
+    /// `None` when the bus is off the route line.
+    pub after_stop: Option<u32>,
+}
 
 /// A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
 /// there.
@@ -124,6 +195,7 @@ impl Pole {
 #[ts(export, export_to = "ipc.ts")]
 pub struct Row {
     pub route_id: RouteId,
+    pub route_group: RouteGroup,
     /// The number riders read, such as `1` or `5057A`.
     pub route_no: String,
     /// Where this **Direction** ends.

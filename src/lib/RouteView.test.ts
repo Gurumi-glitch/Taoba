@@ -1,0 +1,177 @@
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Direction, Route, RouteStop, Vehicle } from "./bindings/ipc";
+import RouteView from "./RouteView.svelte";
+
+function stop(
+  name: string,
+  eta: RouteStop["eta"],
+  vehiclePlate: string | null = null,
+): RouteStop {
+  return {
+    stopId: name,
+    name,
+    position: { lon: 121.2, lat: 24.9 },
+    eta,
+    vehiclePlate,
+  };
+}
+
+function bus(plate: string, positionAgeS: number, afterStop: number): Vehicle {
+  return {
+    plate,
+    position: { lon: 121.2, lat: 24.9 },
+    gpsTime: "2026-12-10T08:40:03Z",
+    positionAgeS,
+    afterStop,
+  };
+}
+
+const go: Direction = {
+  routeId: "LHY30101",
+  destination: "桃園巨蛋",
+  stops: [
+    stop("中原", { kind: "scheduled", hour: 16, minute: 42 }),
+    stop("中壢工業區", { kind: "arriving" }, "EAL-0565"),
+    stop("內壢國中", { kind: "minutes", value: 3 }, "EAL-0565"),
+    stop("自立新村", { kind: "minutes", value: 5 }, "EAL-0565"),
+    stop("日月光公司", { kind: "minutes", value: 2 }, "698-U7"),
+  ],
+  vehicles: [bus("EAL-0565", 10, 0), bus("698-U7", 120, 3)],
+};
+
+const back: Direction = {
+  routeId: "LHY30102",
+  destination: "中壢分局",
+  stops: [stop("桃園巨蛋", { kind: "minutes", value: 7 })],
+  vehicles: [],
+};
+
+const route: Route = {
+  number: "1",
+  name: "中壢 - 桃園",
+  directions: [go, back],
+};
+
+const target = {
+  routeGroup: "LHY30101,LHY30102",
+  routeId: "LHY30101",
+  routeNo: "1",
+  stationName: "東山里",
+};
+
+function show(t = target, onback = () => {}) {
+  return render(RouteView, { props: { target: t, onback } });
+}
+
+let routeCalls = 0;
+
+beforeEach(() => {
+  routeCalls = 0;
+  mockIPC((cmd, args) => {
+    if (cmd === "route") {
+      routeCalls += 1;
+      expect(args).toEqual({ group: "LHY30101,LHY30102" });
+      return route;
+    }
+    return cmd === "route_line" ? [] : undefined;
+  });
+});
+afterEach(() => {
+  clearMocks();
+  vi.useRealTimers();
+});
+
+/** Each Stop row and bus line of the list, in order, as text. */
+function listed(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".tb-row, .tb-busline")].map(
+    (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",
+  );
+}
+
+test("lists the Stops of the tapped Direction with buses between them", async () => {
+  const { container } = show();
+
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園巨蛋" }),
+  ).toBeTruthy();
+  expect(screen.getByText("中壢 - 桃園 · 5 站 · 路上 2 輛")).toBeTruthy();
+  expect(listed(container)).toEqual([
+    "中原 16:42 班表．尚未發車",
+    "EAL-0565 · 位置 10 秒前",
+    "中壢工業區 即將進站",
+    "內壢國中 3 分",
+    "自立新村 5 分",
+    "698-U7 · 位置 2 分鐘前",
+    "日月光公司 2 分 位置 2 分鐘前",
+  ]);
+});
+
+test("a bus whose position is over 60 s old is grey, and so is its ETA", async () => {
+  const { container } = show();
+  await screen.findByText("日月光公司");
+
+  const buses = [...container.querySelectorAll(".tb-busline .tb-bus")];
+  expect(buses.map((b) => b.classList.contains("is-old"))).toEqual([
+    false,
+    true,
+  ]);
+  const etas = [...container.querySelectorAll(".tb-eta")];
+  expect(etas.map((e) => e.className.replace(/\s*svelte-\w+/g, ""))).toEqual([
+    "tb-eta is-sched",
+    "tb-eta is-live",
+    "tb-eta is-live",
+    "tb-eta is-live",
+    "tb-eta is-aging",
+  ]);
+});
+
+test("Direction tabs are named by destination and switch the list", async () => {
+  const { container } = show();
+  await screen.findByText("中原");
+
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs.map((t) => t.textContent?.trim())).toEqual([
+    "往 桃園巨蛋",
+    "往 中壢分局",
+  ]);
+  expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
+    "true",
+    "false",
+  ]);
+  await fireEvent.click(screen.getByRole("tab", { name: "往 中壢分局" }));
+
+  expect(screen.getByRole("heading", { name: "往 中壢分局" })).toBeTruthy();
+  expect(screen.getByText("中壢 - 桃園 · 1 站 · 路上 0 輛")).toBeTruthy();
+  expect(listed(container)).toEqual(["桃園巨蛋 7 分"]);
+});
+
+test("opens on the tab of the tapped Direction", async () => {
+  show({ ...target, routeId: "LHY30102" });
+
+  expect(
+    await screen.findByRole("heading", { name: "往 中壢分局" }),
+  ).toBeTruthy();
+});
+
+test("the back button returns to the Station", async () => {
+  const onback = vi.fn();
+  show(target, onback);
+
+  await fireEvent.click(screen.getByRole("button", { name: "回到東山里" }));
+
+  expect(onback).toHaveBeenCalledOnce();
+});
+
+test("refreshes the route every 20 s", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  show();
+  await screen.findByText("中原");
+  expect(routeCalls).toBe(1);
+
+  vi.advanceTimersByTime(19_999);
+  expect(routeCalls).toBe(1);
+  vi.advanceTimersByTime(1);
+  expect(routeCalls).toBe(2);
+});

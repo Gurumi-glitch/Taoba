@@ -5,7 +5,7 @@
 <script lang="ts">
   import type { Nearby, NearbyStation, StopId } from "./bindings/ipc";
   import type { Rider } from "./location";
-  import { etaView } from "./StopRow.svelte";
+  import { etaView } from "./EtaCell.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   let {
@@ -24,6 +24,13 @@
     /** Asks for location again, on the rider's tap. */
     onlocate: () => void;
   } = $props();
+
+  let now = $state(Date.now());
+
+  $effect(() => {
+    const tick = setInterval(() => (now = Date.now()), 1000);
+    return () => clearInterval(tick);
+  });
 
   function distance(metres: number): string {
     return metres < 1000
@@ -56,7 +63,7 @@
   </div>
 {/if}
 {#if found}
-  <UpdateStatus {updatedAt} />
+  <UpdateStatus {updatedAt} {now} />
   {#if widened}
     <div class="tb-section">{widened}</div>
   {/if}

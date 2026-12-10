@@ -5,6 +5,9 @@ import type {
   CommandError,
   Nearby,
   Point,
+  Route,
+  RouteGroup,
+  RouteLine,
   Station,
   StopId,
 } from "./bindings/ipc";
@@ -21,6 +24,16 @@ export function station(stopId: StopId): Promise<Station> {
 /** Rejects with a {@link CommandError} when the site fails. */
 export function nearby(at: Point): Promise<Nearby> {
   return invoke<Nearby>("nearby", { at });
+}
+
+/** Rejects with a {@link CommandError} when the site fails. */
+export function route(group: RouteGroup): Promise<Route> {
+  return invoke<Route>("route", { group });
+}
+
+/** Rejects with a {@link CommandError} when the site fails. */
+export function routeLine(group: RouteGroup): Promise<RouteLine[]> {
+  return invoke<RouteLine[]>("route_line", { group });
 }
 
 /** Whether `err` is the error a command rejects with. */

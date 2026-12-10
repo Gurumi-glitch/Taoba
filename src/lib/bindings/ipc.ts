@@ -15,6 +15,15 @@ version: string, };
 export type CommandError = { kind: FailureKind, message: string, };
 
 /**
+ * One **Direction** of a [`Route`].
+ */
+export type Direction = { routeId: RouteId, destination: string, 
+/**
+ * In the order a **Vehicle** passes them.
+ */
+stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
+
+/**
  * What the site says about the next **Trip** at a **Stop**.
  */
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
@@ -84,14 +93,49 @@ letter: string | null, position: Point, stopIds: Array<StopId>, };
 export type PoleId = string;
 
 /**
+ * A **Route** as it runs now: its **Directions** with their **Stops** and
+ * **Vehicles**.
+ */
+export type Route = { 
+/**
+ * The number riders read, such as `1` or `5057A`.
+ */
+number: string, 
+/**
+ * The site's name for the whole **Route**, such as `中壢 - 桃園`.
+ */
+name: string, directions: Array<Direction>, };
+
+/**
+ * The site's `routeIds`: every **Direction** of one **Route**, joined with
+ * commas, as the site sends and expects it.
+ */
+export type RouteGroup = string;
+
+/**
  * The site's `routeId`: one **Direction** of a **Route**.
  */
 export type RouteId = string;
 
 /**
+ * Part of the line a **Direction** drives along. A circular **Route** has
+ * two, which meet at the turning point.
+ */
+export type RouteLine = { routeId: RouteId, points: Array<Point>, };
+
+/**
+ * A **Stop** of a [`Direction`] and the ETA of its next **Trip**.
+ */
+export type RouteStop = { stopId: StopId, name: string, position: Point, eta: Eta, 
+/**
+ * The plate of the **Vehicle** the site ties `eta` to.
+ */
+vehiclePlate: string | null, };
+
+/**
  * The next **Trip** of one **Direction** at a **Station**.
  */
-export type Row = { routeId: RouteId, 
+export type Row = { routeId: RouteId, routeGroup: RouteGroup, 
 /**
  * The number riders read, such as `1` or `5057A`.
  */
@@ -119,3 +163,22 @@ rows: Array<Row>, };
  * The site's `stop_id` of one **Stop**.
  */
 export type StopId = string;
+
+/**
+ * A **Vehicle position** reported for a [`Direction`].
+ */
+export type Vehicle = { plate: string, position: Point, 
+/**
+ * When the bus reported `position`, in UTC, such as
+ * `2026-12-10T08:40:03Z`.
+ */
+gpsTime: string, 
+/**
+ * The **Data age** of `position` in seconds when the site answered.
+ */
+positionAgeS: number, 
+/**
+ * The index in [`Direction::stops`] of the last **Stop** passed;
+ * `None` when the bus is off the route line.
+ */
+afterStop: number | null, };

@@ -8,7 +8,8 @@
     StopId,
   } from "./bindings/ipc";
   import { poll, type Poller } from "./poll";
-  import StopRow, { freshnessOf } from "./StopRow.svelte";
+  import { freshnessOf } from "./EtaCell.svelte";
+  import StopRow from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
@@ -16,12 +17,14 @@
   let {
     stopId,
     onback,
+    onroute,
     shown = $bindable(null),
     selected = $bindable(null),
   }: {
     stopId: StopId;
     /** When given, adds the 回到附近 button. */
     onback?: () => void;
+    onroute: (row: Row, stationName: string) => void;
     /** The Station on screen, for the map's Pole markers. */
     shown?: Station | null;
     /** The Pole picked on the map, whose rows go to the top. */
@@ -90,23 +93,16 @@
     return `${new Set(shown.rows.map((r) => r.routeNo)).size} 條路線`;
   });
 
-  const ageMs = $derived(Math.max(0, now - updatedAt));
-  const freshness = $derived(freshnessOf(ageMs));
-  const failed = $derived(
-    error !== null && (shown === null || freshness !== "fresh"),
-  );
-  const shownAge = $derived(
-    shown === null
-      ? null
-      : `顯示 ${Math.floor(ageMs / 60_000)} 分鐘前的資料` +
-          (error?.kind === "formatChanged" ? " · 不會自動重試" : ""),
-  );
+  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 </script>
 
 {#snippet stopRow(row: Row)}
   <StopRow
     {row}
     {freshness}
+    onroute={(r) => {
+      if (shown) onroute(r, shown.name);
+    }}
     letter={letters.get(row.pole) ?? null}
     selected={row.pole === picked?.id}
   />
@@ -141,39 +137,9 @@
       </div>
     {/if}
   </header>
-  {#if failed}
-    <div class="tb-status is-failed">
-      <span class="cause">
-        <span>{error?.message}</span>
-        {#if shownAge}
-          <span class="caption">{shownAge}</span>
-        {/if}
-      </span>
-      <button
-        class="tb-btn is-text"
-        type="button"
-        onclick={() => poller?.now()}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path
-            d="M21 3v5h-5"
-          /><path
-            d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"
-          /><path d="M8 16H3v5" />
-        </svg>立即更新
-      </button>
-    </div>
-  {:else if shown}
+  {#if shown || error}
     <div class="top-line">
-      <UpdateStatus {updatedAt} />
+      <UpdateStatus {updatedAt} {now} {error} onretry={() => poller?.now()} />
     </div>
   {/if}
   {#if shown}
@@ -198,7 +164,7 @@
     {#each rest as row (row.routeId)}
       {@render stopRow(row)}
     {/each}
-  {:else if !failed}
+  {:else if !error}
     <p class="body-sm muted message">…</p>
   {/if}
 </section>
@@ -225,10 +191,6 @@
   }
   .top-line {
     border-top: 1px solid var(--line);
-  }
-  .cause {
-    display: flex;
-    flex-direction: column;
   }
   .picked {
     display: flex;

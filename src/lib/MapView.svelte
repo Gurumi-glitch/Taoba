@@ -1,7 +1,7 @@
 <!--
   The NLSC basemap in grayscale, with the nearby Stations, the rider's blue
-  dot and a lettered marker per Pole of the open Station. Without WebGL2 it
-  shows a message instead. `inset` is the height in px of the sheet covering
+  dot, a lettered marker per Pole of the open Station and the open route's
+  line, Stops and buses. Without WebGL2 it shows a message instead. `inset` is the height in px of the sheet covering
   the map's bottom edge.
 -->
 <script lang="ts" module>
@@ -34,6 +34,7 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
+  import { showRoute, type RouteMap } from "./routeMap";
 
   let {
     layout,
@@ -48,6 +49,7 @@
     onmove,
     onlocate,
     onsearch,
+    route,
   }: {
     layout: Layout;
     inset: number;
@@ -65,7 +67,11 @@
     onlocate: () => void;
     /** When given, the map shows 搜尋這個區域. */
     onsearch?: () => void;
+    route: RouteMap | null;
   } = $props();
+
+  /* Margin in px around a route line fitted into view. */
+  const FIT_PADDING = 64;
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
@@ -81,6 +87,8 @@
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
+  /* The bounds last fitted, so a refresh does not move the map. */
+  let fitted: string | null = null;
 
   $effect(() => {
     try {
@@ -126,6 +134,18 @@
       failed = true;
     }
     return () => map?.remove();
+  });
+
+  $effect(() => {
+    if (map && loaded) showRoute(map, route);
+  });
+
+  $effect(() => {
+    const bounds = route?.bounds;
+    const key = JSON.stringify(bounds ?? null);
+    if (!map || !loaded || !bounds || key === fitted) return;
+    fitted = key;
+    map.fitBounds(bounds, { padding: FIT_PADDING });
   });
 
   $effect(() => {
