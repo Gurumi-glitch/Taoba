@@ -19,3 +19,7 @@ Before writing, reviewing or briefing code, read `docs/agents/coding-standards.m
 ## Commits and pull requests
 
 Every commit message follows `docs/agents/commit-format.md` (Conventional Commits, `Refs: #<issue>` footer). Every pull request body follows `docs/agents/pr-format.md` (five headings, screenshots uploaded or on the `pr-screenshot-files` branch). Point subagent briefs at both.
+
+## Reviews under implement-spec
+
+When work runs through `/mattpocock-skills:implement-spec`, the orchestrator runs `/mattpocock-skills:code-review` and `/verify-taoba` once, at the end, on the integration branch. Implementer subagents run neither: they stop at the gates in `docs/agents/coding-standards.md`. Put this line in every implementer brief.
