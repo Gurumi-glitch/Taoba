@@ -1,5 +1,9 @@
 //! The one client for `ebus.tycg.gov.tw`: the `csrftoken` session, one
-//! function per endpoint, and the site's JSON, which no other module sees.
+//! function per endpoint, the request [`schedule`], the 20 s cache of live
+//! answers shared by every screen, and the site's JSON, which no other
+//! module sees.
+pub mod schedule;
+
 use crate::domain::{
     Check,
     DayChanges,
@@ -33,6 +37,11 @@ use reqwest::{
         Jar, //
     },
 };
+use schedule::{
+    Clock,
+    Purpose,
+    Schedule, //
+};
 use serde::{
     Deserialize,
     Serialize,
@@ -43,7 +52,11 @@ use std::{
         HashMap,
         HashSet, //
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        Mutex,
+        PoisonError, //
+    },
     time::Duration, //
 };
 
@@ -65,22 +78,35 @@ pub enum Error {
     FormatChanged,
 }
 
+/// How long a live answer is reused instead of asked again.
+const LIVE: Duration = Duration::from_secs(20);
+
 /// The site session: a cookie store holding `csrftoken`.
 pub struct Client {
     http: reqwest::Client,
     jar: Arc<Jar>,
     /// The page that sets `csrftoken`, also sent as the `Referer`.
     home: Url,
+    schedule: Schedule,
+    /// Live answers by endpoint and body, younger than [`LIVE`].
+    live: Mutex<HashMap<String, Kept>>,
+}
+
+/// A live answer and when, on the schedule's clock, it was fetched.
+struct Kept {
+    at: Duration,
+    body: serde_json::Value,
 }
 
 impl Client {
     /// Builds a client for the site whose home page is `home` ([`HOME`]
-    /// outside tests), trusting only the bundled web PKI roots.
+    /// outside tests), trusting only the bundled web PKI roots, whose
+    /// schedule and cache run on `clock`.
     ///
     /// # Errors
     ///
     /// Returns the reqwest error when the TLS setup fails.
-    pub fn new(home: Url) -> Result<Self, reqwest::Error> {
+    pub fn new(home: Url, clock: Arc<dyn Clock>) -> Result<Self, reqwest::Error> {
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
             .iter()
             .map(|cert| reqwest::Certificate::from_der(cert))
@@ -91,7 +117,13 @@ impl Client {
             .cookie_provider(Arc::clone(&jar))
             .timeout(TIMEOUT)
             .build()?;
-        Ok(Client { http, jar, home })
+        Ok(Client {
+            http,
+            jar,
+            home,
+            schedule: Schedule::new(clock),
+            live: Mutex::default(),
+        })
     }
 
     /// Fetches a **Station** by the `stop_id` of any of its **Stops**.
@@ -105,7 +137,9 @@ impl Client {
             stop_id,
             spot: true,
         };
-        let raw: StopArrivals = self.post("api/stopArrivals", &body).await?;
+        let raw: StopArrivals = self
+            .live(Purpose::Refresh, "api/stopArrivals", &body)
+            .await?;
         raw.into_station().ok_or_else(|| {
             tracing::warn!(
                 "stopArrivals: no server_time or no stop_ids for {}",
@@ -127,7 +161,9 @@ impl Client {
         routes: &[RouteId],
     ) -> Result<HashMap<RouteId, DayChanges>, Error> {
         let body = RoutesRequest::new(routes);
-        let raw: SchChange = self.post("ibus_gis/getSchChange", &body).await?;
+        let raw: SchChange = self
+            .post(Purpose::TripChange, "ibus_gis/getSchChange", &body)
+            .await?;
         raw.into_changes().ok_or_else(|| {
             tracing::warn!("getSchChange: a cancelled Trip has no departure time");
             Error::FormatChanged
@@ -146,7 +182,9 @@ impl Client {
         routes: &[RouteId],
     ) -> Result<HashMap<RouteId, Vec<Reason>>, Error> {
         let body = RoutesRequest::new(routes);
-        let raw: TtChange = self.post("api/ttChange", &body).await?;
+        let raw: TtChange = self
+            .post(Purpose::TripChange, "api/ttChange", &body)
+            .await?;
         Ok(raw.into_reasons())
     }
 
@@ -174,7 +212,7 @@ impl Client {
                 items,
                 with_next: false,
             };
-            let raw: FavTimes = self.post("api/favTimes", &body).await?;
+            let raw: FavTimes = self.live(Purpose::Refresh, "api/favTimes", &body).await?;
             if raw.items.len() != batch.len() {
                 tracing::warn!("favTimes: {} items for {}", raw.items.len(), batch.len());
                 return Err(Error::FormatChanged);
@@ -196,23 +234,23 @@ impl Client {
             lon: at.lon,
             range: radius,
         };
-        let raw: NearbyResponse = self.post("api/nearby", &body).await?;
+        let raw: NearbyResponse = self.live(Purpose::Refresh, "api/nearby", &body).await?;
         Ok(raw.spots.into_iter().map(RawSpot::into_station).collect())
     }
 
     /// Fetches the **Stops**, ETAs and **Vehicle positions** of every
-    /// **Direction** of one **Route**.
+    /// **Direction** of one **Route**, for `purpose`.
     ///
     /// # Errors
     ///
     /// Returns an [`Error`] when the site cannot be reached or answers
     /// something other than the route.
-    pub async fn route_live(&self, group: &RouteGroup) -> Result<Route, Error> {
+    pub async fn route_live(&self, group: &RouteGroup, purpose: Purpose) -> Result<Route, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
             with_shape: false,
         };
-        let raw: RouteLive = self.post("api/routeLive", &body).await?;
+        let raw: RouteLive = self.live(purpose, "api/routeLive", &body).await?;
         raw.into_route().ok_or_else(|| {
             tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
             Error::FormatChanged
@@ -230,7 +268,7 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Shapes = self.post("api/routeLive", &body).await?;
+        let raw: Shapes = self.post(Purpose::Refresh, "api/routeLive", &body).await?;
         let lines: Option<Vec<Vec<RouteLine>>> = raw
             .go_shape
             .into_iter()
@@ -272,7 +310,9 @@ impl Client {
                 class: &group.ordid,
                 text: "",
             };
-            let raw: RoutesByClass = self.post("ibus_gis/getRoutesByClass", &body).await?;
+            let raw: RoutesByClass = self
+                .post(Purpose::Refresh, "ibus_gis/getRoutesByClass", &body)
+                .await?;
             for route in raw.routes {
                 if !routes.iter().any(|r| r.route_group.0 == route.route_ids) {
                     routes.push(route.into_listed());
@@ -282,29 +322,67 @@ impl Client {
         Ok(routes)
     }
 
-    /// POSTs `body` to `/ibusWeb/{endpoint}/`, reloading the session once
-    /// when the site answers 400 or 403.
+    /// POSTs `body` to `/ibusWeb/{endpoint}/` as [`Client::post`] does,
+    /// unless the same request was answered less than [`LIVE`] ago.
+    async fn live<T: DeserializeOwned>(
+        &self,
+        purpose: Purpose,
+        endpoint: &str,
+        body: &impl Serialize,
+    ) -> Result<T, Error> {
+        let key = format!(
+            "{endpoint} {}",
+            serde_json::to_string(body).unwrap_or_default()
+        );
+        if let Some(value) = self.kept(&key) {
+            return decode(endpoint, value);
+        }
+        let value: serde_json::Value = self.post(purpose, endpoint, body).await?;
+        self.keep(key, value.clone());
+        decode(endpoint, value)
+    }
+
+    fn kept(&self, key: &str) -> Option<serde_json::Value> {
+        let now = self.schedule.now();
+        let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = live.get(key).filter(|k| now < k.at + LIVE)?;
+        Some(kept.body.clone())
+    }
+
+    /// Keeps `body` as the answer to `key`, dropping answers too old to use.
+    fn keep(&self, key: String, body: serde_json::Value) {
+        let at = self.schedule.now();
+        let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
+        live.retain(|_, k| at < k.at + LIVE);
+        live.insert(key, Kept { at, body });
+    }
+
+    /// POSTs `body` to `/ibusWeb/{endpoint}/` for `purpose`, reloading the
+    /// session once when the site answers 400 or 403.
     async fn post<T: DeserializeOwned>(
         &self,
+        purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<T, Error> {
         if self.csrf_token().is_none() {
-            self.load_session().await?;
+            self.load_session(purpose).await?;
         }
-        let mut response = self.send_post(endpoint, body).await?;
+        let mut response = self.send_post(purpose, endpoint, body).await?;
         if matches!(
             response.status(),
             StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
         ) {
-            self.load_session().await?;
-            response = self.send_post(endpoint, body).await?;
+            self.load_session(purpose).await?;
+            response = self.send_post(purpose, endpoint, body).await?;
         }
         read_body(endpoint, response).await
     }
 
-    /// GETs `/ibusWeb/{endpoint}/`, which needs no session.
+    /// GETs `/ibusWeb/{endpoint}/`, which needs no session, as a
+    /// [`Purpose::Refresh`].
     async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, Error> {
+        self.schedule.slot(Purpose::Refresh).await;
         let response = self
             .http
             .get(format!("{}{endpoint}/", self.home))
@@ -317,9 +395,11 @@ impl Client {
 
     async fn send_post(
         &self,
+        purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<reqwest::Response, Error> {
+        self.schedule.slot(purpose).await;
         self.http
             .post(format!("{}{endpoint}/", self.home))
             .header("X-CSRFToken", self.csrf_token().unwrap_or_default())
@@ -331,8 +411,10 @@ impl Client {
             .map_err(|err| transport_error(&err))
     }
 
-    /// GETs `/ibusWeb/`, which sets a fresh `csrftoken` cookie.
-    async fn load_session(&self) -> Result<(), Error> {
+    /// GETs `/ibusWeb/` for `purpose`, which sets a fresh `csrftoken`
+    /// cookie.
+    async fn load_session(&self, purpose: Purpose) -> Result<(), Error> {
+        self.schedule.slot(purpose).await;
         let response = self
             .http
             .get(self.home.clone())
@@ -395,6 +477,11 @@ fn parse_body<T: DeserializeOwned>(endpoint: &str, bytes: &[u8]) -> Result<T, Er
         tracing::debug!("{endpoint}: site error {error}");
         return Err(Error::Unavailable);
     }
+    decode(endpoint, value)
+}
+
+/// Reads a body the site did not refuse as `T`.
+fn decode<T: DeserializeOwned>(endpoint: &str, value: serde_json::Value) -> Result<T, Error> {
     serde_json::from_value(value).map_err(|err| {
         tracing::warn!("{endpoint}: unexpected JSON: {err}");
         Error::FormatChanged

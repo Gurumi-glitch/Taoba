@@ -39,6 +39,15 @@ export function route(group: RouteGroup): Promise<Route> {
 }
 
 /**
+ * The Route `group` as {@link route} gives it, to cross-check rows of a screen
+ * that does not show the route; it waits first when requests run short.
+ * Rejects with a {@link CommandError} when the site fails.
+ */
+export function checkRoute(group: RouteGroup): Promise<Route> {
+  return invoke<Route>("check_route", { group });
+}
+
+/**
  * Checks the ETA at `stopId` in Direction `routeId` of the Route `group`.
  * Rejects with a {@link CommandError} when the site fails.
  */

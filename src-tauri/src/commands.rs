@@ -19,7 +19,10 @@ use crate::{
         StopId,
         favorite_stations, //
     },
-    ebus,
+    ebus::{
+        self,
+        schedule::Purpose, //
+    },
     favorites::{
         self,
         Favorites, //
@@ -196,13 +199,28 @@ pub async fn route(
     checks: tauri::State<'_, Checks>,
     group: RouteGroup,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group).await?;
+    let mut route = ebus.route_live(&group, Purpose::Refresh).await?;
+    checks.check(&mut route);
+    Ok(route)
+}
+
+/// Lists the **Route** `group` as [`route`] does, to cross-check the rows
+/// of a screen that does not show the route: near the request cap it waits
+/// before refreshes and trip changes do.
+#[tauri::command]
+pub async fn check_route(
+    ebus: tauri::State<'_, ebus::Client>,
+    checks: tauri::State<'_, Checks>,
+    group: RouteGroup,
+) -> Result<Route, CommandError> {
+    let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
     checks.check(&mut route);
     Ok(route)
 }
 
 /// The [`Evidence`] behind the ETA at `stop_id` in **Direction**
-/// `route_id` of the **Route** `group`.
+/// `route_id` of the **Route** `group`, a cross-check like
+/// [`check_route`].
 #[tauri::command]
 pub async fn evidence(
     ebus: tauri::State<'_, ebus::Client>,
@@ -211,7 +229,7 @@ pub async fn evidence(
     route_id: RouteId,
     stop_id: StopId,
 ) -> Result<Evidence, CommandError> {
-    let mut route = ebus.route_live(&group).await?;
+    let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
     checks.check(&mut route);
     checks.evidence(&route, &route_id, &stop_id).ok_or_else(|| {
         tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
@@ -255,11 +273,17 @@ pub async fn routes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ebus::schedule::Clock;
     use serde_json::{
         Value,
         json, //
     };
-    use std::time::Duration;
+    use std::{
+        future::Future,
+        pin::Pin,
+        sync::Arc,
+        time::Duration, //
+    };
     use tauri::Manager;
     use tempfile::TempDir;
     use wiremock::{
@@ -309,14 +333,82 @@ mod tests {
             .await;
     }
 
-    /// An app whose ebus client talks to `site`.
+    /// A clock that moves only when a test moves it, and knows who sleeps
+    /// on it.
+    #[derive(Default)]
+    struct FakeClock {
+        time: std::sync::Mutex<FakeTime>,
+        ticks: tokio::sync::Notify,
+    }
+
+    #[derive(Default)]
+    struct FakeTime {
+        now: Duration,
+        /// The wake time of each task asleep on the clock.
+        sleepers: Vec<Duration>,
+    }
+
+    impl Clock for FakeClock {
+        fn now(&self) -> Duration {
+            self.time.lock().unwrap().now
+        }
+
+        fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+            Box::pin(async move {
+                self.time.lock().unwrap().sleepers.push(at);
+                loop {
+                    let tick = self.ticks.notified();
+                    if self.now() >= at {
+                        break;
+                    }
+                    tick.await;
+                }
+                let mut time = self.time.lock().unwrap();
+                let i = time.sleepers.iter().position(|s| *s == at).unwrap();
+                time.sleepers.swap_remove(i);
+            })
+        }
+    }
+
+    impl FakeClock {
+        fn advance_to(&self, at: Duration) {
+            self.time.lock().unwrap().now = at;
+            self.ticks.notify_waiters();
+        }
+
+        /// The earliest wake time once all `tasks` sleep on the clock.
+        fn next_wake(&self, tasks: usize) -> Option<Duration> {
+            let time = self.time.lock().unwrap();
+            let asleep = time.sleepers.iter().filter(|s| **s > time.now).count();
+            if asleep < tasks {
+                return None;
+            }
+            time.sleepers.iter().min().copied()
+        }
+    }
+
+    /// An app whose ebus client talks to `site` on a [`FakeClock`] that
+    /// starts at 0.
     fn app_for(site: &MockServer) -> tauri::App<tauri::test::MockRuntime> {
+        app_on(site, Arc::default())
+    }
+
+    /// An app whose ebus client talks to `site` on `clock`, which the app
+    /// also holds for the test.
+    fn app_on(site: &MockServer, clock: Arc<FakeClock>) -> tauri::App<tauri::test::MockRuntime> {
         let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
         let app = tauri::test::mock_app();
-        app.manage(ebus::Client::new(home).unwrap());
+        app.manage(ebus::Client::new(home, Arc::clone(&clock) as Arc<dyn Clock>).unwrap());
+        app.manage(clock);
         app.manage(Checks::default());
         app.manage(TripChanges::default());
         app
+    }
+
+    /// Moves the fake clock of `app` on by `seconds`.
+    fn wait_s(app: &tauri::App<tauri::test::MockRuntime>, seconds: u64) {
+        let clock = app.state::<Arc<FakeClock>>();
+        clock.advance_to(clock.now() + Duration::from_secs(seconds));
     }
 
     /// What the UI gets from a command's result.
@@ -340,11 +432,13 @@ mod tests {
         to_route(&app, group).await
     }
 
-    /// Runs the `route` command in `app`, whose checks remember earlier runs.
+    /// Runs the `route` command in `app`, whose checks remember earlier
+    /// runs, one 20 s refresh after the last run.
     async fn to_route(
         app: &tauri::App<tauri::test::MockRuntime>,
         group: &str,
     ) -> Result<Value, Value> {
+        wait_s(app, 20);
         to_ui(route(app.state(), app.state(), RouteGroup(group.to_owned())).await)
     }
 
@@ -543,12 +637,62 @@ mod tests {
         assert_eq!(check["stalledMinutes"], Value::Null);
     }
 
+    /// The number of requests `site` received at `endpoint`.
+    async fn requests_to(site: &MockServer, endpoint: &str) -> usize {
+        let requests = site.received_requests().await.unwrap();
+        requests.iter().filter(|r| r.url.path() == endpoint).count()
+    }
+
+    async fn run_check_route(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        group: &str,
+    ) -> Result<Value, Value> {
+        to_ui(check_route(app.state(), app.state(), RouteGroup(group.to_owned())).await)
+    }
+
+    #[tokio::test]
+    async fn a_route_fetched_under_20_s_ago_is_shared_by_every_screen() {
+        let site = fake_site().await;
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+        let app = app_for(&site);
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let stop = || StopId(STOP_16.to_owned());
+        let direction = || RouteId("LHY30101".to_owned());
+
+        let shown = to_ui(route(app.state(), app.state(), group()).await).unwrap();
+        wait_s(&app, 19);
+        let checked = run_check_route(&app, ROUTE_1).await.unwrap();
+        evidence(app.state(), app.state(), group(), direction(), stop())
+            .await
+            .unwrap();
+
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        assert_eq!(checked, shown);
+        wait_s(&app, 1);
+        run_check_route(&app, ROUTE_1).await.unwrap();
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_station_fetched_under_20_s_ago_is_not_asked_again() {
+        let site = site_at_13209().await;
+        let app = app_for(&site);
+        let run = || station(app.state(), app.state(), StopId("13209".to_owned()));
+
+        run().await.unwrap();
+        wait_s(&app, 19);
+        run().await.unwrap();
+
+        assert_eq!(requests_to(&site, STOP_ARRIVALS).await, 1);
+    }
+
     /// Runs `evidence` in `app` for Stop `stop_id` of route 1 towards
-    /// 桃園巨蛋.
+    /// 桃園巨蛋, 20 s after the last run.
     async fn to_evidence(
         app: &tauri::App<tauri::test::MockRuntime>,
         stop_id: &str,
     ) -> Result<Value, Value> {
+        wait_s(app, 20);
         let result = evidence(
             app.state(),
             app.state(),
@@ -1095,7 +1239,8 @@ mod tests {
     }
 
     /// Runs `station` for Station 13209 in `app` at `server_time`, with 101
-    /// waiting for its 18:45 **Trip**.
+    /// waiting for its 18:45 **Trip**, a minute after the last run, so that
+    /// earlier runs leave the request cap.
     async fn station_at(
         app: &tauri::App<tauri::test::MockRuntime>,
         site: &MockServer,
@@ -1108,6 +1253,7 @@ mod tests {
             .up_to_n_times(1)
             .mount(site)
             .await;
+        wait_s(app, 60);
         let result = station(app.state(), app.state(), StopId("13209".to_owned())).await;
         to_ui(result).unwrap()
     }
@@ -1478,7 +1624,8 @@ mod tests {
             .port();
         let home = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/ibusWeb/")).unwrap();
         let app = tauri::test::mock_app();
-        app.manage(ebus::Client::new(home).unwrap());
+        let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
+        app.manage(ebus::Client::new(home, clock).unwrap());
         app.manage(TripChanges::default());
 
         let result = station(app.state(), app.state(), StopId("1".to_owned())).await;
@@ -1983,9 +2130,13 @@ mod tests {
         dir: &TempDir,
         saved: &Value,
     ) -> tauri::App<tauri::test::MockRuntime> {
+        save_favorites(dir, saved);
+        favorites_app(site, dir)
+    }
+
+    fn save_favorites(dir: &TempDir, saved: &Value) {
         let text = serde_json::to_string(saved).unwrap();
         std::fs::write(dir.path().join("favorites.json"), text).unwrap();
-        favorites_app(site, dir)
     }
 
     /// A `favTimes` answer with one item per entry of `times`: a `[zh, en]`
@@ -2107,20 +2258,32 @@ mod tests {
         assert!(site.received_requests().await.unwrap().is_empty());
     }
 
-    /// `count` Favorites of route `R{i % routes}` at Station `S{i}`, one
-    /// **Direction** each.
-    fn many_favorites(count: usize, routes: usize) -> Value {
+    /// `count` Favorites of route `R{i % routes}` at Station `S{i}`, with
+    /// `directions` **Directions** each, `R{i % routes}-{d}`.
+    fn many_favorites(count: usize, routes: usize, directions: usize) -> Value {
         let list: Vec<Value> = (0..count)
             .map(|i| {
                 let route = format!("R{}", i % routes);
+                let stop = format!("S{i}");
+                let directions: Vec<Value> = (0..directions)
+                    .map(|d| json!({"routeId": format!("{route}-{d}"), "stopId": stop, "letter": null, "destination": "終點"}))
+                    .collect();
                 json!({
-                    "station": format!("S{i}"), "stationName": format!("站 {i}"),
+                    "station": stop, "stationName": format!("站 {i}"),
                     "at": {"lat": 25.0, "lon": 121.3}, "routeGroup": route, "routeNo": route,
-                    "directions": [{"routeId": route, "stopId": format!("S{i}"), "letter": null, "destination": "終點"}],
+                    "directions": directions,
                 })
             })
             .collect();
         Value::Array(list)
+    }
+
+    /// Answers a `favTimes` request with 5分 for each of its items.
+    fn every_fav_in_5_minutes(request: &wiremock::Request) -> ResponseTemplate {
+        let body: Value = request.body_json().unwrap();
+        let n = body["items"].as_array().unwrap().len();
+        let times = vec![json!(["5分", ""]); n];
+        ResponseTemplate::new(200).set_body_json(fav_times_answer(&times))
     }
 
     /// The number of items in each `favTimes` request the site received
@@ -2129,16 +2292,11 @@ mod tests {
         let site = fake_site().await;
         Mock::given(method("POST"))
             .and(path(FAV_TIMES))
-            .respond_with(|request: &wiremock::Request| {
-                let body: Value = request.body_json().unwrap();
-                let n = body["items"].as_array().unwrap().len();
-                let times = vec![json!(["5分", ""]); n];
-                ResponseTemplate::new(200).set_body_json(fav_times_answer(&times))
-            })
+            .respond_with(every_fav_in_5_minutes)
             .mount(&site)
             .await;
         let dir = TempDir::new().unwrap();
-        let app = app_with_saved(&site, &dir, &many_favorites(count, routes));
+        let app = app_with_saved(&site, &dir, &many_favorites(count, routes, 1));
         let stations = run_times(&app).await.unwrap();
         assert_eq!(stations.as_array().unwrap().len(), count);
         let requests = site.received_requests().await.unwrap();
@@ -2185,6 +2343,207 @@ mod tests {
                 "公車網站改版了，這個 app 需要更新"
             ))
         );
+    }
+
+    /// One request the fake site received, and when on the fake clock.
+    #[derive(Clone)]
+    struct Sent {
+        path: String,
+        at: Duration,
+    }
+
+    /// A fake site that answers every endpoint the request cap tests use
+    /// and notes when, on `clock`, each request arrived.
+    struct Recording {
+        clock: Arc<FakeClock>,
+        sent: Arc<std::sync::Mutex<Vec<Sent>>>,
+    }
+
+    impl wiremock::Respond for Recording {
+        fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+            let path = request.url.path().to_owned();
+            let at = self.clock.now();
+            self.sent.lock().unwrap().push(Sent {
+                path: path.clone(),
+                at,
+            });
+            let ok = ResponseTemplate::new(200);
+            match path.as_str() {
+                "/ibusWeb/" => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
+                FAV_TIMES => every_fav_in_5_minutes(request),
+                ROUTE_LIVE => ok.set_body_json(sample("routeLive_route1_running.json")),
+                STOP_ARRIVALS => ok.set_body_json(sample("stopArrivals_spot_13209.json")),
+                SCH_CHANGE => ok.set_body_json(sample("schChange.json")),
+                TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
+                _ => ResponseTemplate::new(404),
+            }
+        }
+    }
+
+    /// An app on a fake clock whose site is a [`Recording`], with `saved`
+    /// as its Favorites.
+    struct Rig {
+        _site: MockServer,
+        app: tauri::App<tauri::test::MockRuntime>,
+        clock: Arc<FakeClock>,
+        sent: Arc<std::sync::Mutex<Vec<Sent>>>,
+    }
+
+    impl Rig {
+        async fn new(dir: &TempDir, saved: &Value) -> Self {
+            let site = MockServer::start().await;
+            let clock = Arc::<FakeClock>::default();
+            let sent = Arc::default();
+            let recording = Recording {
+                clock: Arc::clone(&clock),
+                sent: Arc::clone(&sent),
+            };
+            Mock::given(wiremock::matchers::any())
+                .respond_with(recording)
+                .mount(&site)
+                .await;
+            save_favorites(dir, saved);
+            let app = app_on(&site, Arc::clone(&clock));
+            app.manage(Favorites::new(dir.path()));
+            Rig {
+                _site: site,
+                app,
+                clock,
+                sent,
+            }
+        }
+
+        /// When, on the fake clock, each request to `endpoint` arrived.
+        fn times_at(&self, endpoint: &str) -> Vec<u64> {
+            let sent = self.sent.lock().unwrap();
+            let at = sent.iter().filter(|s| s.path == endpoint);
+            at.map(|s| s.at.as_secs()).collect()
+        }
+
+        /// The most requests the site received in any 60 s.
+        fn busiest_minute(&self) -> usize {
+            let sent = self.sent.lock().unwrap();
+            let in_minute_from = |start: Duration| {
+                let end = start + Duration::from_secs(60);
+                sent.iter().filter(|s| start <= s.at && s.at < end).count()
+            };
+            sent.iter().map(|s| in_minute_from(s.at)).max().unwrap_or(0)
+        }
+
+        /// Sleeps on the fake clock for `seconds`.
+        async fn sleep_s(&self, seconds: u64) {
+            let at = self.clock.now() + Duration::from_secs(seconds);
+            self.clock.sleep_until(at).await;
+        }
+    }
+
+    /// Runs `a` and `b` side by side, moving `clock` to the next wake time
+    /// whenever every task still running sleeps on it.
+    async fn side_by_side(
+        clock: &FakeClock,
+        a: impl Future<Output = ()>,
+        b: impl Future<Output = ()>,
+    ) {
+        let running = std::cell::Cell::new(2);
+        let a = async {
+            a.await;
+            running.set(running.get() - 1);
+        };
+        let b = async {
+            b.await;
+            running.set(running.get() - 1);
+        };
+        let drive = async {
+            let give_up = std::time::Instant::now() + Duration::from_secs(30);
+            while running.get() > 0 {
+                assert!(std::time::Instant::now() < give_up, "a task never slept");
+                if let Some(at) = clock.next_wake(running.get()) {
+                    clock.advance_to(at);
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::join!(a, b, drive);
+    }
+
+    #[tokio::test]
+    async fn fifteen_favorite_routes_stay_within_12_requests_a_minute() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(15, 15, 2)).await;
+        let longest_refresh = std::cell::Cell::new(Duration::ZERO);
+        let refreshes = async {
+            for _ in 0..30 {
+                let asked = rig.clock.now();
+                run_times(&rig.app).await.unwrap();
+                let took = rig.clock.now().saturating_sub(asked);
+                longest_refresh.set(longest_refresh.get().max(took));
+                rig.sleep_s(20).await;
+            }
+        };
+        let checks = async {
+            while rig.clock.now() < Duration::from_secs(600) {
+                for route in 0..15 {
+                    run_check_route(&rig.app, &format!("R{route}"))
+                        .await
+                        .unwrap();
+                }
+                rig.sleep_s(60).await;
+            }
+        };
+
+        side_by_side(&rig.clock, refreshes, checks).await;
+
+        assert_eq!(rig.busiest_minute(), 12);
+        assert_eq!(longest_refresh.get(), Duration::ZERO);
+        assert_eq!(rig.times_at(FAV_TIMES).len(), 60);
+        let checked = rig.times_at(ROUTE_LIVE).len();
+        assert!((15..150).contains(&checked), "{checked} cross-checks");
+    }
+
+    /// Opens Station 13209 in the app of `rig` 1 s from now.
+    async fn open_13209_after_1_s(rig: &Rig) {
+        rig.sleep_s(1).await;
+        let opened = station(rig.app.state(), rig.app.state(), StopId("13209".to_owned())).await;
+        to_ui(opened).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_trip_change_goes_ahead_of_a_waiting_cross_check() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        // With the session load, the first 7 fill the 8 slots cross-checks may use.
+        let checks = async {
+            for route in 0..8 {
+                run_check_route(&rig.app, &format!("R{route}"))
+                    .await
+                    .unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, checks, open_13209_after_1_s(&rig)).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 0, 0, 60]);
+        assert_eq!(rig.times_at(SCH_CHANGE)[0], 1);
+    }
+
+    #[tokio::test]
+    async fn a_refresh_goes_ahead_of_a_waiting_trip_change() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        // With the session load, these fill the 10 slots trip changes may use.
+        let refreshes = async {
+            for group in 0..9 {
+                let group = RouteGroup(format!("R{group}"));
+                route(rig.app.state(), rig.app.state(), group)
+                    .await
+                    .unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
+
+        assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
+        assert_eq!(rig.times_at(SCH_CHANGE)[0], 60);
     }
 
     #[test]

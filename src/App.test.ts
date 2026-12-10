@@ -192,8 +192,8 @@ function favoritesAnswer(cmd: string): unknown {
 }
 
 /**
- * Fakes the Rust side: `nearby` answers `found`, `station` 13209 and `route`
- * T105.
+ * Fakes the Rust side: `nearby` answers `found`, `station` 13209, and
+ * `route` and `check_route` T105.
  */
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
@@ -208,6 +208,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "station":
         return STATION_13209;
       case "route":
+      case "check_route":
         return ROUTE_T105;
       case "route_line":
         return [];

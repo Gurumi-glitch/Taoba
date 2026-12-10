@@ -4,7 +4,7 @@
   Every row is checked against the buses of its route.
 -->
 <script lang="ts">
-  import { favoriteTimes, isCommandError, route } from "./api";
+  import { checkRoute, favoriteTimes, isCommandError } from "./api";
   import type {
     Check,
     CommandError,
@@ -87,7 +87,7 @@
     const checker = poll(async () => {
       for (const group of groups) {
         try {
-          const result = await route(group);
+          const result = await checkRoute(group);
           if (!current) return null;
           checked[group] = { route: result, at: Date.now() };
         } catch (err) {

@@ -21,7 +21,8 @@ pub fn run() -> tauri::Result<()> {
     with_location(tauri::Builder::default())
         .setup(|app| {
             let home = reqwest::Url::parse(ebus::HOME)?;
-            app.manage(ebus::Client::new(home)?);
+            let clock = std::sync::Arc::new(ebus::schedule::SystemClock::default());
+            app.manage(ebus::Client::new(home, clock)?);
             app.manage(checks::Checks::default());
             app.manage(trip_changes::TripChanges::default());
             let cache_dir = app.path().app_cache_dir()?;
@@ -34,6 +35,7 @@ pub fn run() -> tauri::Result<()> {
             commands::nearby,
             commands::station,
             commands::route,
+            commands::check_route,
             commands::evidence,
             commands::route_line,
             commands::stations,

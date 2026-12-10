@@ -99,7 +99,7 @@ beforeEach(() => {
   routeAnswer = new Promise(() => {});
   mockIPC((cmd) => {
     if (cmd === "favorite_times") return TIMES;
-    if (cmd === "route") return routeAnswer;
+    if (cmd === "check_route") return routeAnswer;
     return undefined;
   });
 });
