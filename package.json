@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-geolocation": "^2.5.0",
     "maplibre-gl": "~6.21.0"
   },
   "devDependencies": {
