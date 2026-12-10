@@ -74,3 +74,7 @@
 
 /* Section header inside the sheet */
 .tb-section { padding: var(--space-2) var(--space-4); background: var(--surface-sunken); color: var(--ink-muted); font-size: 14px; line-height: 20px; font-weight: 500; }
+
+/* Route view: a Stop's dot column and the bus line between two Stops */
+.tb-stopcol { display: flex; justify-content: center; width: 22px; }
+.tb-busline { padding: var(--space-1) var(--space-4) var(--space-1) 44px; border-bottom: 1px solid var(--line); }
