@@ -68,8 +68,8 @@ When a **Trip** is due at a **Stop** according to the timetable, with no
 **Vehicle** behind it.
 
 **Source label** (來源標示):
-The mark on every displayed time that says whether it is live, scheduled or
-unknown.
+The mark on every displayed time that says whether it is live, an
+**Unchecked ETA**, scheduled or unknown.
 
 ## Checks
 
@@ -77,6 +77,11 @@ unknown.
 The **Vehicle** upstream of a **Stop** that an **ETA** is about. An **ETA**
 with no **Backing vehicle** is not backed by a bus on the road.
 _Avoid_: matching bus
+
+**Unchecked ETA** (未核對):
+An **ETA** the app has not yet compared with **Vehicle positions**, so it is
+not known whether it has a **Backing vehicle**.
+_Avoid_: unverified, estimate
 
 **ETA slip** (ETA 延後):
 An **ETA** for the same **Trip** moving later between two reads.
