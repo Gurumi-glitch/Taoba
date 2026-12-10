@@ -1,6 +1,11 @@
-//! Tauri app: registers the commands the UI calls and starts the window.
+//! Tauri app: registers the commands the UI calls and the ebus client they
+//! share, and starts the window.
 
 mod commands;
+mod domain;
+mod ebus;
+
+use tauri::Manager;
 
 /// Builds and runs the app until its last window closes.
 ///
@@ -9,7 +14,15 @@ mod commands;
 /// Returns the Tauri error when the window or the runtime cannot start.
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![commands::app_info])
+        .setup(|app| {
+            let home = reqwest::Url::parse(ebus::HOME)?;
+            app.manage(ebus::Client::new(home)?);
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::station
+        ])
         .run(tauri::generate_context!())
 }
 

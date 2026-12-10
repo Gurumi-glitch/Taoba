@@ -1,4 +1,11 @@
 //! The Tauri commands the UI calls, and the types they return.
+use crate::{
+    domain::{
+        Station,
+        StopId, //
+    },
+    ebus, //
+};
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -19,5 +26,328 @@ pub struct AppInfo {
 pub fn app_info(app: tauri::AppHandle) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
+    }
+}
+
+/// Lists the routes at the **Station** that holds `stop_id`.
+#[tauri::command]
+pub async fn station(
+    ebus: tauri::State<'_, ebus::Client>,
+    stop_id: StopId,
+) -> Result<Station, ebus::Error> {
+    ebus.stop_arrivals(&stop_id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::{
+        Value,
+        json, //
+    };
+    use tauri::Manager;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{
+            header,
+            method,
+            path, //
+        },
+    };
+
+    const STOP_ARRIVALS: &str = "/ibusWeb/api/stopArrivals/";
+
+    fn sample(name: &str) -> Value {
+        let file = format!("{}/../samples/{name}", env!("CARGO_MANIFEST_DIR"));
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    /// A fake site whose home page sets `csrftoken=tok`.
+    async fn fake_site() -> MockServer {
+        let site = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/ibusWeb/"))
+            .respond_with(
+                ResponseTemplate::new(200).insert_header("set-cookie", "csrftoken=tok; Path=/"),
+            )
+            .mount(&site)
+            .await;
+        site
+    }
+
+    async fn answer(site: &MockServer, response: ResponseTemplate) {
+        Mock::given(method("POST"))
+            .and(path(STOP_ARRIVALS))
+            .respond_with(response)
+            .mount(site)
+            .await;
+    }
+
+    /// Runs the `station` command against `site` and returns what the UI gets.
+    async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
+        let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(ebus::Client::new(home).unwrap());
+        let result = station(app.state(), StopId(stop_id.to_owned())).await;
+        result
+            .map(|s| serde_json::to_value(s).unwrap())
+            .map_err(|e| serde_json::to_value(e).unwrap())
+    }
+
+    #[tokio::test]
+    async fn station_13209_has_23_stops_on_4_poles() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(sample("stopArrivals_spot_13209.json")),
+        )
+        .await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(station["name"], "復興中正路口(桃園火車站)");
+        let poles = station["poles"].as_array().unwrap();
+        let stops: usize = poles
+            .iter()
+            .map(|p| p["stopIds"].as_array().unwrap().len())
+            .sum();
+        assert_eq!((poles.len(), stops), (4, 23));
+        assert_eq!(
+            poles[0],
+            json!({"id": "1340", "stopIds": ["13209", "2755", "3201", "3445", "3446", "3447", "3448", "3450", "3451", "3452", "3601", "64600", "6583", "9"]})
+        );
+    }
+
+    #[tokio::test]
+    async fn station_rows_are_ordered_with_one_row_per_direction() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(sample("stopArrivals_spot_13209.json")),
+        )
+        .await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let rows = station["rows"].as_array().unwrap();
+        let route_nos: Vec<&str> = rows
+            .iter()
+            .map(|r| r["routeNo"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            route_nos[..23],
+            [
+                "9023", "T105", "9009", "1", "5023", "9069A", "5022", "9069", "5301", "101", "130",
+                "5020", "5022A", "5014B", "139", "5068", "5057", "NL", "129", "220A", "5016",
+                "5071", "5073",
+            ]
+        );
+        assert_eq!(rows.len(), 34);
+        assert!(
+            rows[23..]
+                .iter()
+                .all(|r| r["eta"] == json!({"kind": "lastBusGone"}))
+        );
+        assert_eq!(
+            rows[1],
+            json!({
+                "routeId": "LHY10501",
+                "routeNo": "T105",
+                "destination": "桃園區公所",
+                "eta": {"kind": "arriving"},
+            })
+        );
+        assert_eq!(rows[10]["eta"], json!({"kind": "minutes", "value": 56}));
+        assert_eq!(
+            rows[15]["eta"],
+            json!({"kind": "scheduled", "hour": 18, "minute": 43})
+        );
+    }
+
+    /// A one-Stop answer whose routes carry the given time texts in order.
+    fn arrivals_with_times(times: &[Value]) -> Value {
+        let routes: Vec<Value> = times
+            .iter()
+            .enumerate()
+            .map(|(i, time)| {
+                json!({"routeId": format!("R{i}"), "routeNo": format!("{i}"), "dest": "終點", "time": time})
+            })
+            .collect();
+        json!({
+            "spot": {"name": "東山里"},
+            "stops": [{"stop_id": "1", "station_id": "P", "routes": routes}],
+        })
+    }
+
+    #[tokio::test]
+    async fn station_reads_every_eta_the_site_sends() {
+        let site = fake_site().await;
+        let times = [
+            json!(["今日停駛", "No service today"]),
+            json!(null),
+            json!(["每15分", "Every 15 min"]),
+            json!(["首站 6:05", "6:05"]),
+            json!(["末班已過", "Last bus departed"]),
+            json!(["12分", "12 min"]),
+            json!(["進站中", "At the stop"]),
+            json!(["即將進站", "Arriving soon"]),
+            json!(["16:03", "16:03"]),
+            json!(["今日未營運", "No service"]),
+        ];
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(arrivals_with_times(&times)),
+        )
+        .await;
+
+        let station = run_station(&site, "1").await.unwrap();
+
+        let etas: Vec<&Value> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["eta"])
+            .collect();
+        assert_eq!(
+            etas,
+            [
+                &json!({"kind": "atStop"}),
+                &json!({"kind": "arriving"}),
+                &json!({"kind": "minutes", "value": 12}),
+                &json!({"kind": "scheduled", "hour": 6, "minute": 5}),
+                &json!({"kind": "scheduled", "hour": 16, "minute": 3}),
+                &json!({"kind": "suspended"}),
+                &json!({"kind": "lastBusGone"}),
+                &json!({"kind": "suspended"}),
+                &json!({"kind": "noData"}),
+                &json!({"kind": "noData"}),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn posts_carry_the_csrf_token_and_referer() {
+        let site = fake_site().await;
+        let referer = format!("{}/ibusWeb/", site.uri());
+        Mock::given(method("POST"))
+            .and(path(STOP_ARRIVALS))
+            .and(header("x-csrftoken", "tok"))
+            .and(header("referer", referer.as_str()))
+            .respond_with(ResponseTemplate::new(200).set_body_json(arrivals_with_times(&[])))
+            .expect(1)
+            .mount(&site)
+            .await;
+
+        assert!(run_station(&site, "1").await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_403_reloads_the_session_once_and_retries() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(STOP_ARRIVALS))
+            .respond_with(ResponseTemplate::new(403))
+            .up_to_n_times(1)
+            .mount(&site)
+            .await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(arrivals_with_times(&[])),
+        )
+        .await;
+
+        assert!(run_station(&site, "1").await.is_ok());
+        assert_eq!(session_loads(&site).await, 2);
+    }
+
+    async fn session_loads(site: &MockServer) -> usize {
+        let requests = site.received_requests().await.unwrap();
+        requests
+            .iter()
+            .filter(|r| r.method == wiremock::http::Method::GET)
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_400_after_the_reload_is_an_error() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(400).set_body_json(json!({"error": "bad_request"})),
+        )
+        .await;
+
+        assert_eq!(
+            run_station(&site, "1").await,
+            Err(json!("公車網站暫時沒有回應"))
+        );
+        assert_eq!(session_loads(&site).await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_200_with_an_error_string_is_an_error() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(json!({"error": "unavailable"})),
+        )
+        .await;
+
+        assert_eq!(
+            run_station(&site, "1").await,
+            Err(json!("公車網站暫時沒有回應"))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unparseable_body_is_a_format_change() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_string("<html>改版</html>"),
+        )
+        .await;
+        assert_eq!(
+            run_station(&site, "1").await,
+            Err(json!("公車網站改版了，這個 app 需要更新"))
+        );
+
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(json!({"stops": []})),
+        )
+        .await;
+        assert_eq!(
+            run_station(&site, "1").await,
+            Err(json!("公車網站改版了，這個 app 需要更新"))
+        );
+    }
+
+    #[tokio::test]
+    async fn no_connection_is_offline() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let home = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/ibusWeb/")).unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(ebus::Client::new(home).unwrap());
+
+        let result = station(app.state(), StopId("1".to_owned())).await;
+
+        assert_eq!(result.unwrap_err(), ebus::Error::Offline);
+    }
+
+    #[test]
+    fn every_ipc_enum_variant_serializes() {
+        use strum::IntoEnumIterator;
+        for eta in crate::domain::Eta::iter() {
+            serde_json::to_value(&eta).unwrap();
+        }
+        for error in ebus::Error::iter() {
+            assert!(serde_json::to_value(&error).unwrap().is_string());
+        }
     }
 }

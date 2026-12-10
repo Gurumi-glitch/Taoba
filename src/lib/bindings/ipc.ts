@@ -8,3 +8,51 @@ export type AppInfo = {
  * Semver from `package.json`, through `tauri.conf.json`.
  */
 version: string, };
+
+/**
+ * What the site says about the next **Trip** at a **Stop**.
+ */
+export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
+
+/**
+ * One **Pole** and the **Stops** on it.
+ */
+export type Pole = { id: PoleId, stopIds: Array<StopId>, };
+
+/**
+ * The site's `station_id`, which names a **Pole**, not a **Station**.
+ */
+export type PoleId = string;
+
+/**
+ * The site's `routeId`: one **Direction** of a **Route**.
+ */
+export type RouteId = string;
+
+/**
+ * The next **Trip** of one **Direction** at a **Station**.
+ */
+export type Row = { routeId: RouteId, 
+/**
+ * The number riders read, such as `1` or `5057A`.
+ */
+routeNo: string, 
+/**
+ * Where this **Direction** ends.
+ */
+destination: string, eta: Eta, };
+
+/**
+ * A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
+ * there.
+ */
+export type Station = { name: string, poles: Array<Pole>, 
+/**
+ * Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
+ */
+rows: Array<Row>, };
+
+/**
+ * The site's `stop_id` of one **Stop**.
+ */
+export type StopId = string;
