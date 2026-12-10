@@ -15,7 +15,8 @@ use crate::{
         Station,
         StopId, //
     },
-    ebus, //
+    ebus,
+    trip_changes::TripChanges, //
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -57,13 +58,17 @@ impl From<ebus::Error> for CommandError {
     }
 }
 
-/// Lists the routes at the **Station** that holds `stop_id`.
+/// Lists the routes at the **Station** that holds `stop_id`, with their
+/// **Trip changes**.
 #[tauri::command]
 pub async fn station(
     ebus: tauri::State<'_, ebus::Client>,
+    trip_changes: tauri::State<'_, TripChanges>,
     stop_id: StopId,
 ) -> Result<Station, CommandError> {
-    Ok(ebus.stop_arrivals(&stop_id).await?)
+    let mut station = ebus.stop_arrivals(&stop_id).await?;
+    trip_changes.apply(&ebus, &mut station).await;
+    Ok(station)
 }
 
 /// The radius, in metres, searched first.
@@ -220,6 +225,7 @@ mod tests {
         let app = tauri::test::mock_app();
         app.manage(ebus::Client::new(home).unwrap());
         app.manage(Checks::default());
+        app.manage(TripChanges::default());
         app
     }
 
@@ -233,7 +239,7 @@ mod tests {
     /// Runs the `station` command against `site` and returns what the UI gets.
     async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
         let app = app_for(site);
-        to_ui(station(app.state(), StopId(stop_id.to_owned())).await)
+        to_ui(station(app.state(), app.state(), StopId(stop_id.to_owned())).await)
     }
 
     const ROUTE_LIVE: &str = "/ibusWeb/api/routeLive/";
@@ -753,6 +759,8 @@ mod tests {
                 "stopId": "9",
                 "pole": "1340",
                 "eta": {"kind": "arriving"},
+                // This fake site has no getSchChange.
+                "tripChangesKnown": false,
             })
         );
         assert_eq!(rows[10]["eta"], json!({"kind": "minutes", "value": 56}));
@@ -772,6 +780,7 @@ mod tests {
             })
             .collect();
         json!({
+            "server_time": "2026-12-10T16:00:00",
             "spot": {"name": "東山里"},
             "stops": [{"stop_id": "1", "station_id": "P", "lat": 25.0, "lon": 121.3, "routes": routes}],
         })
@@ -814,13 +823,275 @@ mod tests {
                 &json!({"kind": "minutes", "value": 12}),
                 &json!({"kind": "scheduled", "hour": 6, "minute": 5}),
                 &json!({"kind": "scheduled", "hour": 16, "minute": 3}),
-                &json!({"kind": "suspended"}),
+                &json!({"kind": "suspended", "reason": null}),
                 &json!({"kind": "lastBusGone"}),
-                &json!({"kind": "suspended"}),
+                &json!({"kind": "suspended", "reason": null}),
                 &json!({"kind": "noData"}),
                 &json!({"kind": "noData"}),
             ]
         );
+    }
+
+    const SCH_CHANGE: &str = "/ibusWeb/ibus_gis/getSchChange/";
+    const TT_CHANGE: &str = "/ibusWeb/api/ttChange/";
+
+    /// Station 13209 at `server_time`, where 101 towards 桃園巨蛋
+    /// (`LHY34201`) waits for its `time` **Trip**.
+    fn station_101_waits_for(server_time: &str, time: &str) -> Value {
+        let mut arrivals = sample("stopArrivals_spot_13209.json");
+        arrivals["server_time"] = json!(server_time);
+        arrivals["stops"][0]["routes"][0]["time"] = json!([time, time]);
+        arrivals
+    }
+
+    /// A fake site that answers `arrivals`, and the trip-change samples,
+    /// whose `LHY34201` cancels its 06:30 to 18:15 **Trips** of
+    /// 2026-12-10 because of 駕駛臨時急事.
+    async fn trip_change_site(arrivals: &Value) -> MockServer {
+        let site = fake_site().await;
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        answer_trip_changes(&site).await;
+        site
+    }
+
+    async fn answer_trip_changes(site: &MockServer) {
+        let sch = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+        answer_at(site, SCH_CHANGE, sch).await;
+        let tt = ResponseTemplate::new(200).set_body_json(sample("ttChange.json"));
+        answer_at(site, TT_CHANGE, tt).await;
+    }
+
+    /// The row of the route numbered `route_no`.
+    fn row_of<'a>(station: &'a Value, route_no: &str) -> &'a Value {
+        station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["routeNo"] == route_no)
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_next_trip_shows_its_reason_and_the_next_trip() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "18:45")).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({
+                "kind": "cancelled",
+                "at": {"hour": 18, "minute": 15},
+                "next": {"hour": 18, "minute": 45},
+                "reason": "駕駛臨時急事",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_trip_shows_until_its_departure_passes() {
+        let at_departure = station_101_waits_for("2026-12-10T18:15:00", "18:45");
+        let site = trip_change_site(&at_departure).await;
+        let station = run_station(&site, "13209").await.unwrap();
+        assert_eq!(row_of(&station, "101")["eta"]["kind"], "cancelled");
+
+        let after = station_101_waits_for("2026-12-10T18:15:01", "18:45");
+        let site = trip_change_site(&after).await;
+        let station = run_station(&site, "13209").await.unwrap();
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({"kind": "scheduled", "hour": 18, "minute": 45})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_trip_after_the_next_trip_is_not_shown() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "18:10")).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({"kind": "scheduled", "hour": 18, "minute": 10})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_bus_on_the_road_hides_a_cancelled_trip() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "27分")).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({"kind": "minutes", "value": 27})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_trip_sorts_at_its_scheduled_place() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "18:45")).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let route_nos: Vec<&str> = station["rows"].as_array().unwrap()[13..17]
+            .iter()
+            .map(|r| r["routeNo"].as_str().unwrap())
+            .collect();
+        // 101 at 18:15, after the last countdown and before 5068 at 18:43.
+        assert_eq!(route_nos, ["139", "101", "5068", "5057"]);
+    }
+
+    #[tokio::test]
+    async fn a_whole_day_suspension_shows_the_reason() {
+        let site = fake_site().await;
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "18:45");
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        let mut sch = sample("schChange.json");
+        sch["routes"]["LHY34201"]["whole_day"] = json!(true);
+        answer_at(
+            &site,
+            SCH_CHANGE,
+            ResponseTemplate::new(200).set_body_json(sch),
+        )
+        .await;
+        let tt = ResponseTemplate::new(200).set_body_json(sample("ttChange.json"));
+        answer_at(&site, TT_CHANGE, tt).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({"kind": "suspended", "reason": "駕駛臨時急事"})
+        );
+    }
+
+    /// The `routeIds` of each request `site` received at `endpoint`.
+    async fn route_ids_sent(site: &MockServer, endpoint: &str) -> Vec<Vec<String>> {
+        let requests = site.received_requests().await.unwrap();
+        requests
+            .iter()
+            .filter(|r| r.url.path() == endpoint)
+            .map(|r| {
+                let body: Value = serde_json::from_slice(&r.body).unwrap();
+                let ids = body["routeIds"].as_str().unwrap();
+                ids.split(',').map(str::to_owned).collect()
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn trip_changes_are_asked_for_12_directions_at_a_time() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "18:45")).await;
+
+        run_station(&site, "13209").await.unwrap();
+
+        let batches = route_ids_sent(&site, SCH_CHANGE).await;
+        let sizes: Vec<usize> = batches.iter().map(Vec::len).collect();
+        assert_eq!(sizes, [12, 12, 10]);
+        let mut ids: Vec<String> = batches.concat();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 34);
+    }
+
+    /// A fake site that answers the trip-change samples, and an app that
+    /// talks to it.
+    async fn trip_change_app() -> (MockServer, tauri::App<tauri::test::MockRuntime>) {
+        let site = fake_site().await;
+        answer_trip_changes(&site).await;
+        let app = app_for(&site);
+        (site, app)
+    }
+
+    /// Runs `station` for Station 13209 in `app` at `server_time`, with 101
+    /// waiting for its 18:45 **Trip**.
+    async fn station_at(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        site: &MockServer,
+        server_time: &str,
+    ) -> Value {
+        let arrivals = station_101_waits_for(server_time, "18:45");
+        Mock::given(method("POST"))
+            .and(path(STOP_ARRIVALS))
+            .respond_with(ResponseTemplate::new(200).set_body_json(arrivals))
+            .up_to_n_times(1)
+            .mount(site)
+            .await;
+        let result = station(app.state(), app.state(), StopId("13209".to_owned())).await;
+        to_ui(result).unwrap()
+    }
+
+    #[tokio::test]
+    async fn trip_changes_are_asked_again_after_5_minutes() {
+        let (site, app) = trip_change_app().await;
+
+        station_at(&app, &site, "2026-12-10T18:00:00").await;
+        station_at(&app, &site, "2026-12-10T18:04:59").await;
+        assert_eq!(route_ids_sent(&site, SCH_CHANGE).await.len(), 3);
+
+        station_at(&app, &site, "2026-12-10T18:05:00").await;
+        assert_eq!(route_ids_sent(&site, SCH_CHANGE).await.len(), 6);
+    }
+
+    #[tokio::test]
+    async fn reasons_are_asked_for_a_cancelled_row_and_kept_30_minutes() {
+        let (site, app) = trip_change_app().await;
+
+        station_at(&app, &site, "2026-12-10T17:45:00").await;
+        station_at(&app, &site, "2026-12-10T18:14:59").await;
+        assert_eq!(
+            route_ids_sent(&site, TT_CHANGE).await,
+            [vec!["LHY34201".to_owned()]]
+        );
+
+        let station = station_at(&app, &site, "2026-12-10T18:15:00").await;
+        assert_eq!(route_ids_sent(&site, TT_CHANGE).await.len(), 2);
+        assert_eq!(row_of(&station, "101")["eta"]["reason"], "駕駛臨時急事");
+    }
+
+    #[tokio::test]
+    async fn trip_changes_the_site_refuses_are_unknown_and_change_no_row() {
+        let site = fake_site().await;
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "18:45");
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        let refused = json!({"error": "unavailable"});
+        answer_at(
+            &site,
+            SCH_CHANGE,
+            ResponseTemplate::new(200).set_body_json(refused),
+        )
+        .await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let row = row_of(&station, "101");
+        assert_eq!(
+            (&row["eta"], &row["tripChangesKnown"]),
+            (
+                &json!({"kind": "scheduled", "hour": 18, "minute": 45}),
+                &json!(false)
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn trip_changes_the_site_gives_are_known() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "18:45")).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let rows = station["rows"].as_array().unwrap();
+        assert!(rows.iter().all(|r| r["tripChangesKnown"] == json!(true)));
+    }
+
+    #[tokio::test]
+    async fn no_reasons_are_asked_without_a_cancelled_row() {
+        let site = trip_change_site(&station_101_waits_for("2026-12-10T18:05:00", "27分")).await;
+
+        run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(route_ids_sent(&site, TT_CHANGE).await.len(), 0);
     }
 
     /// Runs `route_line` with the device cache in `dir`.
@@ -1118,8 +1389,9 @@ mod tests {
         let home = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/ibusWeb/")).unwrap();
         let app = tauri::test::mock_app();
         app.manage(ebus::Client::new(home).unwrap());
+        app.manage(TripChanges::default());
 
-        let result = station(app.state(), StopId("1".to_owned())).await;
+        let result = station(app.state(), app.state(), StopId("1".to_owned())).await;
 
         assert_eq!(
             serde_json::to_value(result.unwrap_err()).unwrap(),

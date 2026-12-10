@@ -32,6 +32,7 @@ function row(routeNo: string, poleId: string, eta: Eta): Row {
     stopId: `${poleId}-1`,
     pole: poleId,
     eta,
+    tripChangesKnown: true,
   };
 }
 
@@ -304,6 +305,10 @@ describe("the Evidence panel", () => {
     rows: [
       row("1", "3504", { kind: "minutes", value: 6 }),
       row("5068", "3504", { kind: "minutes", value: 14 }),
+      {
+        ...row("301", "3504", { kind: "scheduled", hour: 17, minute: 38 }),
+        tripChangesKnown: false,
+      },
     ],
   };
   const BACKED: Evidence = {
@@ -468,5 +473,17 @@ describe("the Evidence panel", () => {
     ]);
     expect(etaTexts(container, "5068")).toEqual(["14 分", "網站預估"]);
     expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
+  });
+
+  test("a row whose trip changes the site refused says so", async () => {
+    await open("301");
+
+    expect(screen.getByText("這條路線查不到班次異動")).toBeTruthy();
+  });
+
+  test("a row whose trip changes are known says nothing of them", async () => {
+    await open("5068");
+
+    expect(screen.queryByText("這條路線查不到班次異動")).toBeNull();
   });
 });

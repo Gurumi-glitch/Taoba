@@ -17,7 +17,7 @@ pub struct StopId(pub String);
 pub struct PoleId(pub String);
 
 /// The site's `routeId`: one **Direction** of a **Route**.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
 
@@ -157,11 +157,30 @@ pub struct EtaRead {
 
 impl EtaRead {
     pub fn new(at: SiteTime, eta: Eta) -> Self {
-        let minute_of_day = at.minutes().rem_euclid(24 * 60);
+        let clock = Clock::of(at);
         EtaRead {
+            hour: clock.hour,
+            minute: clock.minute,
+            eta,
+        }
+    }
+}
+
+/// A time of day on the site's clock.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Clock {
+    pub hour: u32,
+    pub minute: u32,
+}
+
+impl Clock {
+    /// The time of day of `at`.
+    pub fn of(at: SiteTime) -> Self {
+        let minute_of_day = at.minutes().rem_euclid(24 * 60);
+        Clock {
             hour: u32::try_from(minute_of_day / 60).unwrap_or_default(),
             minute: u32::try_from(minute_of_day % 60).unwrap_or_default(),
-            eta,
         }
     }
 }
@@ -193,6 +212,17 @@ impl SiteTime {
     /// `seconds` earlier.
     pub fn minus(self, seconds: u32) -> SiteTime {
         SiteTime(self.0 - i64::from(seconds))
+    }
+
+    /// Whole days since the clock's start.
+    pub fn day(self) -> i64 {
+        self.0.div_euclid(86_400)
+    }
+
+    /// The time `clock` on the day of `self`.
+    pub fn on_same_day(self, clock: Clock) -> SiteTime {
+        let seconds = i64::from(clock.hour * 3600 + clock.minute * 60);
+        SiteTime(self.day() * 86_400 + seconds)
     }
 }
 
@@ -242,12 +272,16 @@ pub struct Station {
     poles: Vec<Pole>,
     /// Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
     rows: Vec<Row>,
+    /// When the site answered, on its clock.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub at: SiteTime,
 }
 
 impl Station {
     /// Sorts `rows`, keeps the first row of each [`RouteId`], and letters
     /// the `poles` A, B, C… in their order when there is more than one.
-    pub fn new(name: String, mut poles: Vec<Pole>, mut rows: Vec<Row>) -> Self {
+    pub fn new(name: String, mut poles: Vec<Pole>, mut rows: Vec<Row>, at: SiteTime) -> Self {
         rows.sort_by_key(|row| row.eta.order());
         let mut seen = BTreeSet::new();
         rows.retain(|row| seen.insert(row.route_id.0.clone()));
@@ -256,7 +290,22 @@ impl Station {
                 pole.letter = Some(letter);
             }
         }
-        Station { name, poles, rows }
+        Station {
+            name,
+            poles,
+            rows,
+            at,
+        }
+    }
+
+    pub fn rows(&self) -> &[Row] {
+        &self.rows
+    }
+
+    /// Lets `edit` change each row, then sorts the rows again.
+    pub fn edit_rows(&mut self, edit: impl FnMut(&mut Row)) {
+        self.rows.iter_mut().for_each(edit);
+        self.rows.sort_by_key(|row| row.eta.order());
     }
 }
 
@@ -382,6 +431,9 @@ pub struct Row {
     /// The **Pole** of `stop_id`.
     pub pole: PoleId,
     pub eta: Eta,
+    /// Whether the site told the **Trip changes** of this **Direction**;
+    /// `eta` shows none when it did not.
+    pub trip_changes_known: bool,
 }
 
 /// What the site says about the next **Trip** at a **Stop**.
@@ -400,8 +452,20 @@ pub enum Eta {
     Scheduled { hour: u32, minute: u32 },
     /// 末班已過.
     LastBusGone,
+    /// The next **Trip** is cancelled.
+    Cancelled {
+        /// The cancelled **Trip**'s departure from the first **Stop**.
+        at: Clock,
+        /// The **Scheduled time** of the **Trip** after it.
+        next: Clock,
+        /// The operator's reason; `None` when the site gives none.
+        reason: Option<String>,
+    },
     /// 今日停駛: no service today.
-    Suspended,
+    Suspended {
+        /// The operator's reason; `None` when the site gives none.
+        reason: Option<String>,
+    },
     /// 無資料: the site gave no time, or one the app does not know.
     NoData,
 }
@@ -416,7 +480,7 @@ impl Eta {
     pub fn parse(text: &str) -> Self {
         let text = text.trim();
         if text.contains("未營運") || text.contains("停駛") {
-            Eta::Suspended
+            Eta::Suspended { reason: None }
         } else if text.contains("末班") || text.contains("已過") {
             Eta::LastBusGone
         } else if text.contains("即將進站") {
@@ -432,15 +496,19 @@ impl Eta {
         }
     }
 
-    /// The list order: countdowns ascending, then **Scheduled times**
-    /// ascending, then 末班已過 and 今日停駛, then 無資料.
+    /// The list order: countdowns ascending, then **Scheduled times** and
+    /// cancelled **Trips** ascending, then 末班已過 and 今日停駛, then 無資料.
     pub fn order(&self) -> (u8, u32) {
         match self {
             Eta::AtStop => (0, 0),
             Eta::Arriving => (1, 0),
             Eta::Minutes { value } => (2, *value),
-            Eta::Scheduled { hour, minute } => (3, hour * 60 + minute),
-            Eta::LastBusGone | Eta::Suspended => (4, 0),
+            Eta::Scheduled { hour, minute }
+            | Eta::Cancelled {
+                at: Clock { hour, minute },
+                ..
+            } => (3, hour * 60 + minute),
+            Eta::LastBusGone | Eta::Suspended { .. } => (4, 0),
             Eta::NoData => (5, 0),
         }
     }
@@ -455,4 +523,21 @@ fn parse_clock(text: &str) -> Option<Eta> {
     let hour: u32 = hour.parse().ok().filter(|h| *h < 24)?;
     let minute: u32 = minute.parse().ok().filter(|m| *m < 60)?;
     Some(Eta::Scheduled { hour, minute })
+}
+
+/// The **Trip changes** of one **Direction** today that rows show.
+#[derive(Debug, Clone, Default)]
+pub struct DayChanges {
+    /// 今日停駛: no **Trip** runs today.
+    pub whole_day: bool,
+    /// The departures from the first **Stop** of the cancelled **Trips**.
+    pub cancelled: Vec<SiteTime>,
+}
+
+/// The operator's reason for cancelling the **Trip** that leaves the first
+/// **Stop** at `departure`.
+#[derive(Debug, Clone)]
+pub struct Reason {
+    pub departure: SiteTime,
+    pub text: String,
 }

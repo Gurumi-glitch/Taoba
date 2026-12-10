@@ -206,6 +206,7 @@
       error={evidenceError}
       elapsedS={checkedS}
       {onshow}
+      tripChangesKnown={row.tripChangesKnown}
     />
   {/if}
 {/snippet}

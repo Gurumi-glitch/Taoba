@@ -40,6 +40,11 @@ slip: Slip | null,
 stalledMinutes: number | null, };
 
 /**
+ * A time of day on the site's clock.
+ */
+export type Clock = { hour: number, minute: number, };
+
+/**
  * A failed command: why it failed, and the text the UI shows for it.
  */
 export type CommandError = { kind: FailureKind, message: string, };
@@ -56,7 +61,23 @@ stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
 /**
  * What the site says about the next **Trip** at a **Stop**.
  */
-export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "suspended" } | { "kind": "noData" };
+export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "cancelled", 
+/**
+ * The cancelled **Trip**'s departure from the first **Stop**.
+ */
+at: Clock, 
+/**
+ * The **Scheduled time** of the **Trip** after it.
+ */
+next: Clock, 
+/**
+ * The operator's reason; `None` when the site gives none.
+ */
+reason: string | null, } | { "kind": "suspended", 
+/**
+ * The operator's reason; `None` when the site gives none.
+ */
+reason: string | null, } | { "kind": "noData" };
 
 /**
  * An ETA and the site's clock time when it was read.
@@ -235,7 +256,12 @@ stopId: StopId,
 /**
  * The **Pole** of `stop_id`.
  */
-pole: PoleId, eta: Eta, };
+pole: PoleId, eta: Eta, 
+/**
+ * Whether the site told the **Trip changes** of this **Direction**;
+ * `eta` shows none when it did not.
+ */
+tripChangesKnown: boolean, };
 
 /**
  * How a **Trip**'s predicted clock time moved later while the app ran.

@@ -79,6 +79,7 @@ const STATION_13209: Station = {
       stopId: "13209",
       pole: "1340",
       eta: { kind: "arriving" },
+      tripChangesKnown: true,
     },
   ],
 };
