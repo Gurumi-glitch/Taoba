@@ -1,7 +1,7 @@
 import { render } from "@testing-library/svelte";
 import { expect, test } from "vitest";
 import type { Eta } from "./bindings/ipc";
-import StopRow from "./StopRow.svelte";
+import StopRow, { freshnessOf, type Freshness } from "./StopRow.svelte";
 
 type Case = {
   eta: Eta;
@@ -72,7 +72,7 @@ test.each(cases)(
       destination: "桃園巨蛋",
       eta,
     };
-    const { container } = render(StopRow, { row });
+    const { container } = render(StopRow, { row, freshness: "fresh" });
 
     expect(container.querySelector(".tb-pill")?.textContent).toBe("1");
     expect(container.querySelector(".tb-dest")?.textContent).toBe(
@@ -84,3 +84,98 @@ test.each(cases)(
     expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
   },
 );
+
+type AgedCase = {
+  eta: Eta;
+  freshness: Freshness;
+  big: string;
+  sub: string | null;
+  state: "is-aging" | "is-sched" | "is-idle";
+};
+
+const agedCases: AgedCase[] = [
+  {
+    eta: { kind: "minutes", value: 6 },
+    freshness: "aging",
+    big: "6 分",
+    sub: null,
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "arriving" },
+    freshness: "aging",
+    big: "即將進站",
+    sub: null,
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "atStop" },
+    freshness: "aging",
+    big: "進站中",
+    sub: null,
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "minutes", value: 6 },
+    freshness: "stale",
+    big: "—",
+    sub: "資料過舊",
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "arriving" },
+    freshness: "stale",
+    big: "—",
+    sub: "資料過舊",
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "atStop" },
+    freshness: "stale",
+    big: "—",
+    sub: "資料過舊",
+    state: "is-aging",
+  },
+  {
+    eta: { kind: "scheduled", hour: 16, minute: 3 },
+    freshness: "stale",
+    big: "16:03",
+    sub: "班表．尚未發車",
+    state: "is-sched",
+  },
+  {
+    eta: { kind: "lastBusGone" },
+    freshness: "stale",
+    big: "末班已過",
+    sub: null,
+    state: "is-idle",
+  },
+];
+
+test.each(agedCases)(
+  "$eta.kind on $freshness data shows $big",
+  ({ eta, freshness, big, sub, state }) => {
+    const row = {
+      routeId: "LHY30101",
+      routeNo: "1",
+      destination: "桃園巨蛋",
+      eta,
+    };
+    const { container } = render(StopRow, { row, freshness });
+
+    const etaBox = container.querySelector(".tb-eta");
+    expect(etaBox?.classList.contains(state)).toBe(true);
+    expect(etaBox?.querySelector(".tb-badge")).toBeNull();
+    expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
+    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+  },
+);
+
+test.each([
+  { ageMs: 60_000, freshness: "fresh" },
+  { ageMs: 60_001, freshness: "aging" },
+  { ageMs: 300_000, freshness: "aging" },
+  { ageMs: 300_001, freshness: "stale" },
+])("data $ageMs ms old is $freshness", ({ ageMs, freshness }) => {
+  expect(freshnessOf(ageMs)).toBe(freshness);
+});

@@ -38,6 +38,7 @@
 /* Update status line and the failed bar */
 .tb-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 .tb-status.is-failed { background: var(--doubt-tint); color: var(--doubt); font-size: 14px; line-height: 20px; font-weight: 500; }
+.tb-status .tb-btn { min-height: 36px; }
 
 /* Buttons */
 .tb-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; cursor: pointer; }

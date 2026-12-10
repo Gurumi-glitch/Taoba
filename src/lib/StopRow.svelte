@@ -1,10 +1,28 @@
+<script lang="ts" module>
+  /** How old the list's data is, against the 60 s and 5 min limits. */
+  export type Freshness = "fresh" | "aging" | "stale";
+
+  /** Data older than this fades its countdowns. */
+  const AGING_MS = 60_000;
+  /** Data older than this replaces its countdowns with 資料過舊. */
+  const STALE_MS = 300_000;
+
+  /** The [`Freshness`] of data last fetched `ageMs` ago. */
+  export function freshnessOf(ageMs: number): Freshness {
+    if (ageMs > STALE_MS) {
+      return "stale";
+    }
+    return ageMs > AGING_MS ? "aging" : "fresh";
+  }
+</script>
+
 <script lang="ts">
   import type { Eta, Row } from "./bindings/ipc";
 
-  let { row }: { row: Row } = $props();
+  let { row, freshness }: { row: Row; freshness: Freshness } = $props();
 
   type EtaView = {
-    state: "is-live" | "is-sched" | "is-idle";
+    state: "is-live" | "is-aging" | "is-sched" | "is-idle";
     big: string;
     badge: boolean;
     sub: string | null;
@@ -48,7 +66,18 @@
     }
   }
 
-  const view = $derived(etaView(row.eta));
+  /** Greys a countdown on old data, and hides it on stale data. */
+  function aged(view: EtaView, freshness: Freshness): EtaView {
+    if (view.state !== "is-live" || freshness === "fresh") {
+      return view;
+    }
+    if (freshness === "stale") {
+      return { state: "is-aging", big: "—", badge: false, sub: "資料過舊" };
+    }
+    return { ...view, state: "is-aging", badge: false };
+  }
+
+  const view = $derived(aged(etaView(row.eta), freshness));
   const destination = $derived(`往 ${row.destination}`);
 </script>
 
