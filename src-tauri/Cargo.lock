@@ -3062,7 +3062,6 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tracing",
- "tracing-subscriber",
  "ts-rs",
 ]
 
