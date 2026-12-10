@@ -1,0 +1,1212 @@
+{
+ "server_time": "2026-12-10T18:14:31",
+ "spot": {
+  "name": "復興中正路口(桃園火車站)",
+  "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+  "lat": 24.990577,
+  "lon": 121.313636,
+  "stop_ids": [
+   "13209",
+   "10",
+   "139136",
+   "15668",
+   "274901",
+   "2755",
+   "296917",
+   "3201",
+   "3445",
+   "3446",
+   "3447",
+   "3448",
+   "3450",
+   "3451",
+   "3452",
+   "3469",
+   "3490",
+   "3491",
+   "3501",
+   "3601",
+   "64600",
+   "6583",
+   "9"
+  ]
+ },
+ "spot_found": true,
+ "stops": [
+  {
+   "stop_id": "13209",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY34201",
+     "routeNo": "101",
+     "displayName": "桃園巨蛋 - 果菜市場",
+     "displayName_en": "101",
+     "goBack": "1",
+     "dest": "桃園巨蛋",
+     "dest_en": "Taoyuan Arena ",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY34201",
+     "headsign": "桃園巨蛋",
+     "headsign_en": "Taoyuan Arena",
+     "segment": 2,
+     "occurrence": 1,
+     "idx": 60,
+     "time": [
+      "27分",
+      "27 min"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY31201",
+     "routeNo": "139",
+     "displayName": "桃園 - 新庄廟(繞駛大興路)",
+     "displayName_en": "139",
+     "goBack": "1",
+     "dest": "桃園巨蛋",
+     "dest_en": "Taoyuan Arena",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY31201",
+     "headsign": "桃園巨蛋",
+     "headsign_en": "Taoyuan Arena",
+     "segment": 2,
+     "occurrence": 1,
+     "idx": 94,
+     "time": [
+      "80分",
+      "80 min"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY220101",
+     "routeNo": "220A",
+     "displayName": "中路微型轉運站 - 環狀紅線(經桃園榮總)",
+     "displayName_en": "220A",
+     "goBack": "1",
+     "dest": "中路微型轉運站",
+     "dest_en": "Zhonglu Micro Transit Hub",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY220101",
+     "headsign": "中路微型轉運站(經桃園榮總)",
+     "headsign_en": "Zhonglu Micro Transit Hub(via TVGH, Taoyuan Branch)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 20,
+     "time": [
+      "20:05",
+      "20:05"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "10",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY50652",
+     "routeNo": "5065",
+     "displayName": "桃園 - 體育大學(經大埔、中正運動公園)",
+     "displayName_en": "5065",
+     "goBack": "2",
+     "dest": "桃客總站",
+     "dest_en": "Taoyuan Bus Terminal",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50651,LHY50652",
+     "headsign": "桃園(經大埔、中正運動公園)",
+     "headsign_en": "Taoyuan(via Dapu, Zhongzheng Sports Park)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 32,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "139136",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Road Intersection(Taoyuan Station)",
+   "lat": 24.990686,
+   "lon": 121.313654,
+   "station_id": "104544",
+   "routes": [
+    {
+     "routeId": "THB900902_2",
+     "routeNo": "9009",
+     "displayName": "臺北市東南區 - 桃園市西北區",
+     "displayName_en": "South East District, Taipei City→National Freeway No.3→North West District, Taoyuan City",
+     "goBack": "2",
+     "dest": "桃園市西北區",
+     "dest_en": "North West District, Taoyuan City",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "THB900901_1,THB900902_2",
+     "headsign": "",
+     "headsign_en": "",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 20,
+     "time": [
+      "4分",
+      "4 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "15668",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing & Zhongzheng Rd. Intersection (TRA Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY102",
+     "routeNo": "NL",
+     "displayName": "北環線",
+     "displayName_en": "NL",
+     "goBack": "2",
+     "dest": "八德轉運站",
+     "dest_en": "Bade Bus Station",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY101,LHY102",
+     "headsign": "八德轉運站",
+     "headsign_en": "Bade Bus Station",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 4,
+     "time": [
+      "19:05",
+      "19:05"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "274901",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Road Intersection(Taoyuan Train Station)",
+   "lat": 24.990664,
+   "lon": 121.31369,
+   "station_id": "139642",
+   "routes": [
+    {
+     "routeId": "THB902301_1",
+     "routeNo": "9023",
+     "displayName": "桃園 - 臺北市士林區",
+     "displayName_en": "Taoyuan→National Freeway No.1→Shilin District, Taipei city",
+     "goBack": "1",
+     "dest": "臺北市士林區",
+     "dest_en": "Shilin District, Taipei city",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "THB902301_1,THB902302_2",
+     "headsign": "",
+     "headsign_en": "",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 2,
+     "time": [
+      "即將進站",
+      "Arriving soon"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "2755",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50571",
+     "routeNo": "5057",
+     "displayName": "桃園 - 長庚醫院",
+     "displayName_en": "5057",
+     "goBack": "1",
+     "dest": "林口長庚醫院",
+     "dest_en": "Linkou Chang Gung Memorial Hospital",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50571,LHY50572",
+     "headsign": "長庚醫院",
+     "headsign_en": "Chang Gung Memorial Hospital",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 5,
+     "time": [
+      "18:49",
+      "18:49"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY505711",
+     "routeNo": "5057A",
+     "displayName": "桃園 - 長庚醫院(繞體育大學)",
+     "displayName_en": "5057A",
+     "goBack": "1",
+     "dest": "林口長庚醫院",
+     "dest_en": "Linkou Chang Gung Memorial Hospital",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY505711",
+     "headsign": "長庚醫院(繞體育大學)",
+     "headsign_en": "Chang Gung Memorial Hospital(via National Taiwan Sport University)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 5,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY505721",
+     "routeNo": "5057B",
+     "displayName": "桃園 - 長庚醫院(繞長庚養生村)",
+     "displayName_en": "5057B",
+     "goBack": "1",
+     "dest": "林口長庚醫院",
+     "dest_en": "Linkou Chang Gung Memorial Hospital",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY505721,LHY505722",
+     "headsign": "長庚醫院(繞長庚養生村)",
+     "headsign_en": "Chang Gung Memorial Hospital(via Chang Gung Health and Culture Village)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 5,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "296917",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Road Intersection(Taoyuan Station)",
+   "lat": 24.990686,
+   "lon": 121.313654,
+   "station_id": "104544",
+   "routes": [
+    {
+     "routeId": "THB906902_2",
+     "routeNo": "9069",
+     "displayName": "南港轉運站 - 桃園市大有特區",
+     "displayName_en": "Nangang Bus Station→National Freeway No.1→Taoyuan Dayou District",
+     "goBack": "2",
+     "dest": "桃園市大有特區",
+     "dest_en": "Taoyuan Dayou District",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "THB906901_1,THB906902_2",
+     "headsign": "",
+     "headsign_en": "",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 21,
+     "time": [
+      "20分",
+      "20 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "THB9069A2_2",
+     "routeNo": "9069A",
+     "displayName": "捷運南京復興站 - 桃園市大有特區",
+     "displayName_en": "MRT Nanjing Fuxing Station→National Freeway No.1→Taoyuan Dayou District",
+     "goBack": "2",
+     "dest": "桃園市大有特區",
+     "dest_en": "Taoyuan Dayou District",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "THB9069A1_1,THB9069A2_2",
+     "headsign": "",
+     "headsign_en": "",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 17,
+     "time": [
+      "17分",
+      "17 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3201",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50681",
+     "routeNo": "5068",
+     "displayName": "桃園 - 福山宮",
+     "displayName_en": "5068",
+     "goBack": "1",
+     "dest": "桃客總站",
+     "dest_en": "Taoyuan Bus Terminal",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50681",
+     "headsign": "福山宮",
+     "headsign_en": "Fushan Temple",
+     "segment": 1,
+     "occurrence": 1,
+     "idx": 5,
+     "time": [
+      "18:43",
+      "18:43"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3445",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY30101",
+     "routeNo": "1",
+     "displayName": "中壢 - 桃園",
+     "displayName_en": "1",
+     "goBack": "1",
+     "dest": "桃園巨蛋",
+     "dest_en": "Taoyuan Arena",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY30101,LHY30102",
+     "headsign": "桃園巨蛋",
+     "headsign_en": "Taoyuan Arena",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 43,
+     "time": [
+      "7分",
+      "7 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY501421",
+     "routeNo": "5014B",
+     "displayName": "桃園 - 蘆竹區公所",
+     "displayName_en": "5014B",
+     "goBack": "1",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY501421",
+     "headsign": "桃園",
+     "headsign_en": "Taoyuan",
+     "segment": 2,
+     "occurrence": 1,
+     "idx": 74,
+     "time": [
+      "79分",
+      "79 min"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3446",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50162",
+     "routeNo": "5016",
+     "displayName": "桃園 - 竹圍(經山腳)",
+     "displayName_en": "5016",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50161,LHY50162",
+     "headsign": "復興中正路口(桃園火車站)(經山腳)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)(via Shanjiao)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 67,
+     "time": [
+      "20:27",
+      "20:27"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3447",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50202",
+     "routeNo": "5020",
+     "displayName": "桃園 - 下福",
+     "displayName_en": "5020",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50201,LHY50202",
+     "headsign": "復興中正路口(桃園火車站)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 74,
+     "time": [
+      "67分",
+      "67 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3448",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50212",
+     "routeNo": "5021",
+     "displayName": "桃園 - 下海湖",
+     "displayName_en": "5021",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50211,LHY50212",
+     "headsign": "復興中正路口(桃園火車站)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 65,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3450",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50692",
+     "routeNo": "5069",
+     "displayName": "桃園 - 醒吾科技大學(經赤塗崎)",
+     "displayName_en": "5069",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50691,LHY50692",
+     "headsign": "復興中正路口(桃園火車站)(經赤塗崎)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)(via Chituqi)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 80,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3451",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50712",
+     "routeNo": "5071",
+     "displayName": "桃園 - 醒吾科技大學(經外社)",
+     "displayName_en": "5071",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50711,LHY50712",
+     "headsign": "桃園(經外社)",
+     "headsign_en": "Taoyuan(via Waishe)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 81,
+     "time": [
+      "21:18",
+      "21:18"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY507121",
+     "routeNo": "5071B",
+     "displayName": "頂社 - 桃園(經赤塗崎、貓尾崎)",
+     "displayName_en": "5071B",
+     "goBack": "1",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY507121",
+     "headsign": "桃園(經赤塗崎、貓尾崎)",
+     "headsign_en": "Taoyuan(via Chituqi, Maoweiqi)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 78,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3452",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50732",
+     "routeNo": "5073",
+     "displayName": "桃園 - 頂社",
+     "displayName_en": "5073",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50731,LHY50732",
+     "headsign": "桃園",
+     "headsign_en": "Taoyuan",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 53,
+     "time": [
+      "22:20",
+      "22:20"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY507311",
+     "routeNo": "5073A",
+     "displayName": "頂社 - 桃園(繞山腳國中)",
+     "displayName_en": "5073A",
+     "goBack": "1",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY507311",
+     "headsign": "桃園(繞山腳國中)",
+     "headsign_en": "Taoyuan(via Shanjiao Junior High School)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 56,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3469",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY1301",
+     "routeNo": "130",
+     "displayName": "桃園 - 榮民之家",
+     "displayName_en": "130",
+     "goBack": "1",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY1301",
+     "headsign": "榮民之家",
+     "headsign_en": "Veterans Home",
+     "segment": 1,
+     "occurrence": 1,
+     "idx": 1,
+     "time": [
+      "18:20",
+      "18:20"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3490",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY1301",
+     "routeNo": "130",
+     "displayName": "桃園 - 榮民之家",
+     "displayName_en": "130",
+     "goBack": "1",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY1301",
+     "headsign": "桃園",
+     "headsign_en": "Taoyuan",
+     "segment": 2,
+     "occurrence": 1,
+     "idx": 65,
+     "time": [
+      "56分",
+      "56 min"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3491",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY53011",
+     "routeNo": "5301",
+     "displayName": "桃園 - 上巴陵 - 林班口(拉拉山)",
+     "displayName_en": "5301",
+     "goBack": "1",
+     "dest": "拉拉山口",
+     "dest_en": "Lalashan Entrance",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY53011,LHY53012",
+     "headsign": "拉拉山口",
+     "headsign_en": "Lalashan Entrance",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 1,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 2,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3501",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990713,
+   "lon": 121.313449,
+   "station_id": "1341",
+   "routes": [
+    {
+     "routeId": "LHY53012",
+     "routeNo": "5301",
+     "displayName": "桃園 - 上巴陵 - 林班口(拉拉山)",
+     "displayName_en": "5301",
+     "goBack": "2",
+     "dest": "復興中正路口(桃園火車站)",
+     "dest_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY53011,LHY53012",
+     "headsign": "復興中正路口(桃園火車站)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 108,
+     "time": [
+      "24分",
+      "24 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 2,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "3601",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50152",
+     "routeNo": "5015",
+     "displayName": "桃園 - 大園(經南崁)",
+     "displayName_en": "5015",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50151,LHY50152",
+     "headsign": "復興中正路口(桃園火車站)(經南崁)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)(via Nankan)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 81,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "64600",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY50222",
+     "routeNo": "5022",
+     "displayName": "桃園 - 竹圍(經南崁)",
+     "displayName_en": "5022",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50221,LHY50222",
+     "headsign": "復興中正路口(桃園火車站)(經南崁)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)(via Nankan)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 52,
+     "time": [
+      "17分",
+      "17 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY502212",
+     "routeNo": "5022A",
+     "displayName": "桃園 - 竹圍[繞駛捷運坑口站](經南崁)",
+     "displayName_en": "5022A",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY502211,LHY502212",
+     "headsign": "復興中正路口(桃園火車站)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 58,
+     "time": [
+      "76分",
+      "76 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY50232",
+     "routeNo": "5023",
+     "displayName": "桃園 - 大園(經楊厝)",
+     "displayName_en": "5023",
+     "goBack": "2",
+     "dest": "今日飯店",
+     "dest_en": "Hotel Today",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50231,LHY50232",
+     "headsign": "復興中正路口(桃園火車站)(經楊厝)",
+     "headsign_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)(via Yangcuo)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 53,
+     "time": [
+      "10分",
+      "10 min"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "6583",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY30201",
+     "routeNo": "1A",
+     "displayName": "桃園 - 中壢",
+     "displayName_en": "1A",
+     "goBack": "1",
+     "dest": "桃園巨蛋",
+     "dest_en": "Taoyuan Arena",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY30201,LHY30202",
+     "headsign": "桃園巨蛋",
+     "headsign_en": "Taoyuan Arena",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 47,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  },
+  {
+   "stop_id": "9",
+   "name": "復興中正路口(桃園火車站)",
+   "name_en": "Fuxing and Zhongzheng Rd. Int.(Taoyuan Station)",
+   "lat": 24.990577,
+   "lon": 121.313636,
+   "station_id": "1340",
+   "routes": [
+    {
+     "routeId": "LHY129001",
+     "routeNo": "129",
+     "displayName": "桃園 - 大竹",
+     "displayName_en": "129",
+     "goBack": "1",
+     "dest": "上興路口",
+     "dest_en": "ShangShing Road Intersection",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY129001",
+     "headsign": "上興路口",
+     "headsign_en": "ShangShing Road Intersection",
+     "segment": 2,
+     "occurrence": 1,
+     "idx": 30,
+     "time": [
+      "19:05",
+      "19:05"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 1,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY50651",
+     "routeNo": "5065",
+     "displayName": "桃園 - 體育大學(經大埔、中正運動公園)",
+     "displayName_en": "5065",
+     "goBack": "1",
+     "dest": "體育大學行政教學大樓",
+     "dest_en": "National Taiwan Sport University Administrative Education Building",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY50651,LHY50652",
+     "headsign": "體育大學(經大埔、中正運動公園)",
+     "headsign_en": "National Taiwan Sport University(via Dapu, Zhongzheng Sports Park)",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 4,
+     "time": [
+      "末班已過",
+      "Last bus departed"
+     ],
+     "late_time": null,
+     "isCircular": false,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    },
+    {
+     "routeId": "LHY10501",
+     "routeNo": "T105",
+     "displayName": "桃園區公所(循環線)",
+     "displayName_en": "T105",
+     "goBack": "1",
+     "dest": "桃園區公所",
+     "dest_en": "Civil Affairs Office of Taoyuan District",
+     "manualDest": "",
+     "manualDest_en": "",
+     "routeIds": "LHY10501",
+     "headsign": "桃園區公所",
+     "headsign_en": "Civil Affairs Office of Taoyuan District",
+     "segment": null,
+     "occurrence": 1,
+     "idx": 7,
+     "time": [
+      "即將進站",
+      "Arriving soon"
+     ],
+     "late_time": null,
+     "isCircular": true,
+     "accessibility": 0,
+     "hold_mark": false,
+     "hold_min": null,
+     "parked": false
+    }
+   ]
+  }
+ ]
+}
