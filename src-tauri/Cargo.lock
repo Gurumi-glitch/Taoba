@@ -3054,7 +3054,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "taoyuan-bus"
+name = "taoba"
 version = "0.1.0"
 dependencies = [
  "paranoid-android",

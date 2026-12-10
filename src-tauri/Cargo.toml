@@ -1,5 +1,5 @@
 [package]
-name = "taoyuan-bus"
+name = "taoba"
 version = "0.1.0"
 description = "Taoyuan bus arrival times from the city bus website"
 edition = "2024"
@@ -7,7 +7,7 @@ publish = false
 
 [lib]
 # The _lib suffix keeps the lib name apart from the bin name.
-name = "taoyuan_bus_lib"
+name = "taoba_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
