@@ -14,8 +14,9 @@ proves the UI reaches the Rust side.
 
 ## How to get to it (user POV)
 
-- Open the app. Today About is the only screen, shown at start. When a menu
-  or settings entry leads to it, add that entry point here.
+- Open the app. Today About sits below the Station view on the start screen;
+  scroll down to it. When a menu or settings entry leads to it, add that
+  entry point here.
 
 ## Driving it with taoba-verify
 
