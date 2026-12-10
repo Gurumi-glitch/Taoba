@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
@@ -153,8 +159,28 @@ class NoResizeObserver {
   disconnect() {}
 }
 
+/**
+ * Sets whether the OS asks for a light colour scheme; `flip` changes it while
+ * the app runs.
+ */
+function osScheme(light: boolean) {
+  const list = Object.assign(new EventTarget(), { matches: light });
+  const other = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", (query: string) =>
+    query.includes("prefers-color-scheme: light") ? list : other,
+  );
+  return {
+    flip(next: boolean) {
+      list.matches = next;
+      list.dispatchEvent(new Event("change"));
+    },
+  };
+}
+
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  osScheme(false);
+  delete document.documentElement.dataset.theme;
   /* No WebGL2 context, as on an old Android WebView. */
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   localStorage.clear();
@@ -174,6 +200,28 @@ test("says the map cannot be drawn when WebGL is missing", async () => {
   expect(
     await screen.findByText("地圖無法顯示：這台裝置不支援 WebGL2"),
   ).toBeTruthy();
+});
+
+test("is dark when the OS asks for no light scheme", async () => {
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+});
+
+test("follows the OS colour scheme while running", async () => {
+  const os = osScheme(true);
+  render(App);
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+
+  os.flip(false);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
 });
 
 test("credits the basemap on the map", () => {

@@ -1,14 +1,16 @@
 <!--
-  The NLSC basemap in grayscale, with the nearby Stations, the rider's blue
-  dot, a lettered marker per Pole of the open Station and the open route's
-  line, Stops and buses. Without WebGL2 it shows a message instead. `inset` is the height in px of the sheet covering
-  the map's bottom edge.
+  The NLSC basemap in grayscale, inverted in the dark theme, with the nearby
+  Stations, the rider's blue dot, a lettered marker per Pole of the open
+  Station and the open route's line, Stops and buses. Without WebGL2 it shows
+  a message instead. `inset` is the height in px of the sheet covering the
+  map's bottom edge.
 -->
 <script lang="ts" module>
   import { setWorkerUrl } from "maplibre-gl";
   import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
   export type Layout = "phone" | "desktop";
+  export type Theme = "light" | "dark";
 
   /* MapLibre builds its worker URL at run time, which Vite cannot see. */
   setWorkerUrl(workerUrl);
@@ -21,6 +23,7 @@
     Map,
     Marker,
     type GeoJSONSource,
+    type RasterLayerSpecification,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   /* maplibre-gl's own types depend on @types/geojson. */
@@ -38,6 +41,7 @@
 
   let {
     layout,
+    theme,
     inset,
     poles,
     selected,
@@ -52,6 +56,7 @@
     route,
   }: {
     layout: Layout;
+    theme: Theme;
     inset: number;
     /** The open Station's Poles; only lettered ones get a marker. */
     poles: Pole[];
@@ -75,6 +80,22 @@
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
+  /*
+   * The basemap in grey; dark also inverts it, brightness-min above max.
+   * Light sets min and max back to MapLibre's defaults.
+   */
+  const BASEMAP_PAINT = {
+    light: {
+      "raster-saturation": -1,
+      "raster-brightness-min": 0,
+      "raster-brightness-max": 1,
+    },
+    dark: {
+      "raster-saturation": -1,
+      "raster-brightness-min": 0.85,
+      "raster-brightness-max": 0.1,
+    },
+  } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
   /* The nearby radius, 300 m, fits a phone screen. */
   const ZOOM = 16;
   /* Points on the accuracy circle's outline. */
@@ -113,12 +134,7 @@
               id: "nlsc",
               type: "raster",
               source: "nlsc",
-              /* Grey, and inverted for the dark theme (min above max). */
-              paint: {
-                "raster-saturation": -1,
-                "raster-brightness-min": 0.85,
-                "raster-brightness-max": 0.1,
-              },
+              paint: BASEMAP_PAINT[untrack(() => theme)],
             },
           ],
         },
@@ -134,6 +150,15 @@
       failed = true;
     }
     return () => map?.remove();
+  });
+
+  $effect(() => {
+    if (!map || !loaded) return;
+    const paint = BASEMAP_PAINT[theme];
+    const min = "raster-brightness-min";
+    const max = "raster-brightness-max";
+    map.setPaintProperty("nlsc", min, paint[min]);
+    map.setPaintProperty("nlsc", max, paint[max]);
   });
 
   $effect(() => {

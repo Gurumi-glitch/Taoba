@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import About from "./lib/About.svelte";
   import { isCommandError, nearby } from "./lib/api";
   import type {
@@ -18,7 +19,7 @@
     type Ask,
     type Rider,
   } from "./lib/location";
-  import MapView, { type Layout } from "./lib/MapView.svelte";
+  import MapView, { type Layout, type Theme } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll } from "./lib/poll";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
@@ -42,6 +43,13 @@
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
   );
+  /* Dark unless the OS asks for light. */
+  const osLight = new MediaQuery("(prefers-color-scheme: light)");
+  const theme: Theme = $derived(osLight.current ? "light" : "dark");
+
+  $effect(() => {
+    document.documentElement.dataset.theme = theme;
+  });
 
   const start = fallbackCentre();
   let rider: Rider = $state({ kind: "none" });
@@ -202,6 +210,7 @@
   <div class="mapbox">
     <MapView
       {layout}
+      {theme}
       inset={layout === "phone" ? sheetHeight : 0}
       poles={route ? [] : (station?.poles ?? [])}
       selected={pole}
