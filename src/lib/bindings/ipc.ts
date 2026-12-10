@@ -17,12 +17,21 @@ export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" }
 /**
  * One **Pole** and the **Stops** on it.
  */
-export type Pole = { id: PoleId, stopIds: Array<StopId>, };
+export type Pole = { id: PoleId, 
+/**
+ * Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
+ */
+letter: string | null, position: Position, stopIds: Array<StopId>, };
 
 /**
  * The site's `station_id`, which names a **Pole**, not a **Station**.
  */
 export type PoleId = string;
+
+/**
+ * A point on the map, in degrees.
+ */
+export type Position = { lat: number, lon: number, };
 
 /**
  * The site's `routeId`: one **Direction** of a **Route**.
@@ -40,7 +49,11 @@ routeNo: string,
 /**
  * Where this **Direction** ends.
  */
-destination: string, eta: Eta, };
+destination: string, 
+/**
+ * The **Pole** whose **Stop** this row's time is for.
+ */
+pole: PoleId, eta: Eta, };
 
 /**
  * A **Station**: its **Poles** and one [`Row`] per **Direction** that stops

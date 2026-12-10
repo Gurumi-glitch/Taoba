@@ -4,6 +4,7 @@ use crate::domain::{
     Eta,
     Pole,
     PoleId,
+    Position,
     RouteId,
     Row,
     Station,
@@ -215,6 +216,8 @@ struct Spot {
 struct RawStop {
     stop_id: String,
     station_id: String,
+    lat: f64,
+    lon: f64,
     routes: Vec<RawRoute>,
 }
 
@@ -234,27 +237,34 @@ impl StopArrivals {
         let mut poles: Vec<Pole> = Vec::new();
         let mut rows = Vec::new();
         for stop in self.stops {
-            let stop_id = StopId(stop.stop_id);
-            match poles.iter_mut().find(|pole| pole.id.0 == stop.station_id) {
-                Some(pole) => pole.stop_ids.push(stop_id),
-                None => poles.push(Pole {
-                    id: PoleId(stop.station_id),
-                    stop_ids: vec![stop_id],
-                }),
-            }
-            rows.extend(stop.routes.into_iter().map(RawRoute::into_row));
+            let i = poles
+                .iter()
+                .position(|p| p.id.0 == stop.station_id)
+                .unwrap_or_else(|| {
+                    let position = Position {
+                        lat: stop.lat,
+                        lon: stop.lon,
+                    };
+                    poles.push(Pole::new(PoleId(stop.station_id), position));
+                    poles.len() - 1
+                });
+            let pole = &mut poles[i];
+            pole.stop_ids.push(StopId(stop.stop_id));
+            let id = &pole.id;
+            rows.extend(stop.routes.into_iter().map(|r| r.into_row(id.clone())));
         }
         Station::new(self.spot.name, poles, rows)
     }
 }
 
 impl RawRoute {
-    fn into_row(self) -> Row {
+    fn into_row(self, pole: PoleId) -> Row {
         let text = self.time.as_ref().and_then(|t| t.first());
         Row {
             route_id: RouteId(self.route_id),
             route_no: self.route_no,
             destination: self.dest,
+            pole,
             eta: text.map_or(Eta::NoData, |t| Eta::parse(t)),
         }
     }

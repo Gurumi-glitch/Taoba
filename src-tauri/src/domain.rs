@@ -34,11 +34,17 @@ pub struct Station {
 }
 
 impl Station {
-    /// Sorts `rows` and keeps the first row of each [`RouteId`].
-    pub fn new(name: String, poles: Vec<Pole>, mut rows: Vec<Row>) -> Self {
+    /// Sorts `rows`, keeps the first row of each [`RouteId`], and letters
+    /// the `poles` A, B, C… in their order when there is more than one.
+    pub fn new(name: String, mut poles: Vec<Pole>, mut rows: Vec<Row>) -> Self {
         rows.sort_by_key(|row| row.eta.order());
         let mut seen = BTreeSet::new();
         rows.retain(|row| seen.insert(row.route_id.0.clone()));
+        if poles.len() > 1 {
+            for (letter, pole) in ('A'..='Z').zip(&mut poles) {
+                pole.letter = Some(letter);
+            }
+        }
         Station { name, poles, rows }
     }
 }
@@ -49,7 +55,29 @@ impl Station {
 #[ts(export, export_to = "ipc.ts")]
 pub struct Pole {
     pub id: PoleId,
+    /// Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
+    letter: Option<char>,
+    pub position: Position,
     pub stop_ids: Vec<StopId>,
+}
+
+impl Pole {
+    pub fn new(id: PoleId, position: Position) -> Self {
+        Pole {
+            id,
+            letter: None,
+            position,
+            stop_ids: Vec::new(),
+        }
+    }
+}
+
+/// A point on the map, in degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Position {
+    pub lat: f64,
+    pub lon: f64,
 }
 
 /// The next **Trip** of one **Direction** at a **Station**.
@@ -62,6 +90,8 @@ pub struct Row {
     pub route_no: String,
     /// Where this **Direction** ends.
     pub destination: String,
+    /// The **Pole** whose **Stop** this row's time is for.
+    pub pole: PoleId,
     pub eta: Eta,
 }
 

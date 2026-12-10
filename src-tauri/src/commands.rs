@@ -114,8 +114,59 @@ mod tests {
         assert_eq!((poles.len(), stops), (4, 23));
         assert_eq!(
             poles[0],
-            json!({"id": "1340", "stopIds": ["13209", "2755", "3201", "3445", "3446", "3447", "3448", "3450", "3451", "3452", "3601", "64600", "6583", "9"]})
+            json!({
+                "id": "1340",
+                "letter": "A",
+                "position": {"lat": 24.990_577, "lon": 121.313_636},
+                "stopIds": ["13209", "2755", "3201", "3445", "3446", "3447", "3448", "3450", "3451", "3452", "3601", "64600", "6583", "9"],
+            })
         );
+        let letters: Vec<&Value> = poles.iter().map(|p| &p["letter"]).collect();
+        assert_eq!(
+            letters,
+            [&json!("A"), &json!("B"), &json!("C"), &json!("D")]
+        );
+    }
+
+    #[tokio::test]
+    async fn each_row_names_the_pole_it_stops_at() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(sample("stopArrivals_spot_13209.json")),
+        )
+        .await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let poles: Vec<(&str, &str)> = station["rows"].as_array().unwrap()[..4]
+            .iter()
+            .map(|r| (r["routeNo"].as_str().unwrap(), r["pole"].as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            poles,
+            [
+                ("9023", "139642"),
+                ("T105", "1340"),
+                ("9009", "104544"),
+                ("1", "1340")
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_station_with_one_pole_has_no_letter() {
+        let site = fake_site().await;
+        answer(
+            &site,
+            ResponseTemplate::new(200)
+                .set_body_json(arrivals_with_times(&[json!(["5分", "5 min"])])),
+        )
+        .await;
+
+        let station = run_station(&site, "1").await.unwrap();
+
+        assert_eq!(station["poles"][0]["letter"], json!(null));
     }
 
     #[tokio::test]
@@ -154,6 +205,7 @@ mod tests {
                 "routeId": "LHY10501",
                 "routeNo": "T105",
                 "destination": "桃園區公所",
+                "pole": "1340",
                 "eta": {"kind": "arriving"},
             })
         );
@@ -175,7 +227,7 @@ mod tests {
             .collect();
         json!({
             "spot": {"name": "東山里"},
-            "stops": [{"stop_id": "1", "station_id": "P", "routes": routes}],
+            "stops": [{"stop_id": "1", "station_id": "P", "lat": 25.0, "lon": 121.3, "routes": routes}],
         })
     }
 
