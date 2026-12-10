@@ -28,6 +28,7 @@
   let {
     stopId,
     onback,
+    backTo = "附近",
     onroute,
     onshow = () => {},
     shown = $bindable(null),
@@ -35,8 +36,9 @@
     bus = $bindable(null),
   }: {
     stopId: StopId;
-    /** When given, adds the 回到附近 button. */
+    /** When given, adds the 回到 button, named after `backTo`. */
     onback?: () => void;
+    backTo?: string;
     onroute: (row: Row, stationName: string) => void;
     /** Centres the map on a bus. */
     onshow?: (at: Point) => void;
@@ -214,7 +216,7 @@
       <button
         class="tb-mapbtn back"
         type="button"
-        aria-label="回到附近"
+        aria-label="回到{backTo}"
         onclick={onback}
       >
         <svg

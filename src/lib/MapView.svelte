@@ -1,14 +1,16 @@
 <!--
-  The NLSC basemap in grayscale, with the nearby Stations, the rider's blue
-  dot, a lettered marker per Pole of the open Station and the open route's
-  line, Stops and buses. Without WebGL2 it shows a message instead. `inset` is the height in px of the sheet covering
-  the map's bottom edge.
+  The NLSC basemap in grayscale, inverted in the dark theme, with the nearby
+  Stations, the rider's blue dot, a lettered marker per Pole of the open
+  Station and the open route's line, Stops and buses. Without WebGL2 it shows
+  a message instead. `inset` is the height in px of the sheet covering the
+  map's bottom edge.
 -->
 <script lang="ts" module>
   import { setWorkerUrl } from "maplibre-gl";
   import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
   export type Layout = "phone" | "desktop";
+  export type Theme = "light" | "dark";
 
   /* MapLibre builds its worker URL at run time, which Vite cannot see. */
   setWorkerUrl(workerUrl);
@@ -21,13 +23,14 @@
     Map,
     Marker,
     type GeoJSONSource,
+    type RasterLayerSpecification,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   /* maplibre-gl's own types depend on @types/geojson. */
   import type { Feature, FeatureCollection } from "geojson";
   import { untrack } from "svelte";
   import type {
-    NearbyStation,
+    ListedStation,
     Point,
     Pole,
     PoleId,
@@ -38,6 +41,7 @@
 
   let {
     layout,
+    theme,
     inset,
     poles,
     selected,
@@ -52,6 +56,7 @@
     route,
   }: {
     layout: Layout;
+    theme: Theme;
     inset: number;
     /** The open Station's Poles; only lettered ones get a marker. */
     poles: Pole[];
@@ -59,7 +64,7 @@
     onpick: (pole: PoleId) => void;
     /** Where the map looks; a new value moves it there at zoom 16. */
     focus: Point;
-    stations: NearbyStation[];
+    stations: ListedStation[];
     rider: Rider;
     onopen: (stopId: StopId) => void;
     /** Called with the map centre after each pan or zoom. */
@@ -75,6 +80,22 @@
 
   const NLSC_TILES =
     "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
+  /*
+   * The basemap in grey; dark also inverts it, brightness-min above max.
+   * Light sets min and max back to MapLibre's defaults.
+   */
+  const BASEMAP_PAINT = {
+    light: {
+      "raster-saturation": -1,
+      "raster-brightness-min": 0,
+      "raster-brightness-max": 1,
+    },
+    dark: {
+      "raster-saturation": -1,
+      "raster-brightness-min": 0.85,
+      "raster-brightness-max": 0.1,
+    },
+  } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
   /* The nearby radius, 300 m, fits a phone screen. */
   const ZOOM = 16;
   /* Points on the accuracy circle's outline. */
@@ -113,12 +134,7 @@
               id: "nlsc",
               type: "raster",
               source: "nlsc",
-              /* Grey, and inverted for the dark theme (min above max). */
-              paint: {
-                "raster-saturation": -1,
-                "raster-brightness-min": 0.85,
-                "raster-brightness-max": 0.1,
-              },
+              paint: BASEMAP_PAINT[untrack(() => theme)],
             },
           ],
         },
@@ -134,6 +150,15 @@
       failed = true;
     }
     return () => map?.remove();
+  });
+
+  $effect(() => {
+    if (!map || !loaded) return;
+    const paint = BASEMAP_PAINT[theme];
+    const min = "raster-brightness-min";
+    const max = "raster-brightness-max";
+    map.setPaintProperty("nlsc", min, paint[min]);
+    map.setPaintProperty("nlsc", max, paint[max]);
   });
 
   $effect(() => {
@@ -269,7 +294,12 @@
   {/if}
 </div>
 {#if onsearch}
-  <button class="tb-btn search-area" type="button" onclick={onsearch}>
+  <button
+    class="tb-btn search-area"
+    class:below-search={layout === "phone"}
+    type="button"
+    onclick={onsearch}
+  >
     搜尋這個區域
   </button>
 {/if}
@@ -389,6 +419,10 @@
     left: 50%;
     transform: translateX(-50%);
     box-shadow: var(--shadow-float);
+  }
+  /* 48px: the height of .tb-search, which floats above the phone map. */
+  .search-area.below-search {
+    top: calc(var(--space-4) + 48px + var(--space-2));
   }
   .locate {
     position: absolute;

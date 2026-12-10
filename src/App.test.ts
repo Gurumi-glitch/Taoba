@@ -1,8 +1,21 @@
-import { fireEvent, render, screen, within } from "@testing-library/svelte";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
-import type { Nearby, Point, Route, Station } from "./lib/bindings/ipc";
+import type {
+  ListedRoute,
+  ListedStation,
+  Nearby,
+  Point,
+  Route,
+  Station,
+} from "./lib/bindings/ipc";
 
 /* Four Stations from samples/nearby_taoyuanStation_300m.json. */
 const AROUND_STATION: Nearby = {
@@ -83,6 +96,38 @@ const ROUTE_T105: Route = {
   ],
 };
 
+/* Routes as getRoutesByClass names them, in the site's order. */
+const ROUTES: ListedRoute[] = [
+  {
+    routeId: "LHY34201",
+    routeGroup: "LHY34201",
+    routeNo: "101",
+    name: "桃園巨蛋 - 果菜市場",
+  },
+  {
+    routeId: "LHY10501",
+    routeGroup: "LHY10501",
+    routeNo: "T105",
+    name: "桃園火車站 - 桃園區公所",
+  },
+  {
+    routeId: "LHY30101",
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    name: "中壢 - 桃園",
+  },
+];
+
+const STATIONS: ListedStation[] = [
+  { name: "東山里", stopId: "4856", at: { lat: 24.96, lon: 121.3 } },
+  {
+    name: "復興中正路口(桃園火車站)",
+    stopId: "13209",
+    at: { lat: 24.990577, lon: 121.313636 },
+  },
+  { name: "中正東山路口", stopId: "777", at: { lat: 24.97, lon: 121.3 } },
+];
+
 const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
 
 type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
@@ -118,6 +163,10 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return ROUTE_T105;
       case "route_line":
         return [];
+      case "routes":
+        return ROUTES;
+      case "stations":
+        return STATIONS;
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
     switch (cmd) {
@@ -154,8 +203,28 @@ class NoResizeObserver {
   disconnect() {}
 }
 
+/**
+ * Sets whether the OS asks for a light colour scheme; `flip` changes it while
+ * the app runs.
+ */
+function osScheme(light: boolean) {
+  const list = Object.assign(new EventTarget(), { matches: light });
+  const other = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", (query: string) =>
+    query.includes("prefers-color-scheme: light") ? list : other,
+  );
+  return {
+    flip(next: boolean) {
+      list.matches = next;
+      list.dispatchEvent(new Event("change"));
+    },
+  };
+}
+
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  osScheme(false);
+  delete document.documentElement.dataset.theme;
   /* No WebGL2 context, as on an old Android WebView. */
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   localStorage.clear();
@@ -175,6 +244,28 @@ test("says the map cannot be drawn when WebGL is missing", async () => {
   expect(
     await screen.findByText("地圖無法顯示：這台裝置不支援 WebGL2"),
   ).toBeTruthy();
+});
+
+test("is dark when the OS asks for no light scheme", async () => {
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+});
+
+test("follows the OS colour scheme while running", async () => {
+  const os = osScheme(true);
+  render(App);
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+
+  os.flip(false);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
 });
 
 test("credits the basemap on the map", () => {
@@ -372,4 +463,93 @@ test("tapping a route number opens its route in the sheet, and back returns", as
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeTruthy();
   expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
+});
+
+/** The text of each search result row, top to bottom. */
+async function searchFor(query: string): Promise<string[]> {
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.input(box, { target: { value: query } });
+  const results = await screen.findByRole("list", { name: "搜尋結果" });
+  return within(results)
+    .getAllByRole("link")
+    .map((row) => row.textContent?.replace(/\s+/g, " ").trim() ?? "");
+}
+
+test("a route number lists the routes it starts, in number order", async () => {
+  render(App);
+
+  expect(await searchFor("1")).toEqual([
+    "1 中壢 - 桃園",
+    "101 桃園巨蛋 - 果菜市場",
+  ]);
+  expect(await searchFor("t1")).toEqual(["T105 桃園火車站 - 桃園區公所"]);
+});
+
+test("picking a route opens the route view, and back returns to the results", async () => {
+  render(App);
+  await searchFor("T1");
+
+  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+    group: "LHY10501",
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "回到搜尋結果" }));
+  expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
+});
+
+test("a name lists the Stations holding it, those starting with it first", async () => {
+  render(App);
+
+  expect(await searchFor("中正")).toEqual([
+    "中正東山路口",
+    "復興中正路口(桃園火車站)",
+  ]);
+});
+
+test("picking a Station opens the Station view", async () => {
+  render(App);
+  await searchFor("東山");
+
+  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+    stopId: "4856",
+  });
+});
+
+test("a search with no match says so, and clearing it returns to 附近", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "火星" } });
+  expect(await screen.findByText("找不到「火星」")).toBeTruthy();
+  await fireEvent.input(box, { target: { value: "" } });
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("on a desktop the search box sits in the panel", () => {
+  window.innerWidth = 1280;
+  render(App);
+
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+  expect(
+    within(panel).getByRole("searchbox", { name: "搜尋路線或站名" }),
+  ).toBeTruthy();
+});
+
+test("on start the map reads the Stations kept on the device", async () => {
+  render(App);
+
+  await vi.waitFor(() => expect(asked("stations")).toBe(true));
+  expect(asked("routes")).toBe(false);
 });

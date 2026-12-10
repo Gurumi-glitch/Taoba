@@ -83,6 +83,33 @@ history: Array<EtaRead>, };
 export type FailureKind = "offline" | "unavailable" | "formatChanged";
 
 /**
+ * A **Route** in the site's route list.
+ */
+export type ListedRoute = { 
+/**
+ * The **Direction** the route view shows first.
+ */
+routeId: RouteId, routeGroup: RouteGroup, 
+/**
+ * The number riders read, such as `1` or `5057A`.
+ */
+routeNo: string, 
+/**
+ * The site's name for the whole **Route**, such as `中壢 - 桃園`.
+ */
+name: string, };
+
+/**
+ * A **Station** in the site's list of every **Stop**, for search and the
+ * map.
+ */
+export type ListedStation = { name: string, 
+/**
+ * The **Stop** that opens this **Station**.
+ */
+stopId: StopId, at: Point, };
+
+/**
  * The **Stations** around a [`Point`].
  */
 export type Nearby = { 
