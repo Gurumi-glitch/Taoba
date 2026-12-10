@@ -66,11 +66,10 @@ The Rust lints below are set in `Cargo.toml` `[lints]` and `clippy.toml`:
 Work never opens a window on the owner's desktop: no app window, no headed
 browser, no emulator window.
 
-- Desktop app: `scripts/headless-shot.sh OUT.png` makes a debug build with
-  the UI embedded, runs it on a private Xvfb display, saves a 1280×800
-  screenshot, and stops the app. It needs `xvfb-run` and ImageMagick's
-  `import`. Do not screenshot `tauri dev`: its first page load can come
-  back without styles.
+- Desktop app: launch, drive and screenshot it with the `verify-taoba`
+  skill (`.claude/skills/verify-taoba/`). It runs a debug build on a private
+  Xvfb display from `:99` up. Do not screenshot `tauri dev`: its first page
+  load can come back without styles.
 - Browsers: headless mode only.
 - Android: the emulator runs with `-no-window`; take screenshots with
   `adb exec-out screencap -p`. Checks on the real phone are the owner's.

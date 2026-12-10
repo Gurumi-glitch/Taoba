@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+"""Drives a headless Taoba desktop build through tauri-driver.
+
+Usage: taoba-verify COMMAND RUN_DIR [ARGS]
+
+  launch RUN_DIR             build, start Xvfb and tauri-driver, open the app
+  doctor RUN_DIR             check this run's processes, session and build
+  wait RUN_DIR XPATH [SECS]  wait (default 20 s) until XPATH matches
+  text RUN_DIR XPATH         print the text of every element XPATH matches
+  click RUN_DIR XPATH        click the first element XPATH matches
+  snapshot RUN_DIR OUT.txt   save the window title and the visible text
+  shot RUN_DIR OUT.png       save a screenshot of the app's web view
+  stop RUN_DIR               end the session and stop what launch started
+
+stop keeps RUN_DIR/evidence/ and RUN_DIR/logs/ and removes the rest.
+"""
+
+import base64
+import hashlib
+import inspect
+import json
+import os
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+BUILT_APP = REPO / "src-tauri/target/debug/taoba"
+TITLE = "桃吧！"
+DRIVER = Path.home() / ".cargo/bin/tauri-driver"
+NATIVE_DRIVER = "/usr/bin/WebKitWebDriver"
+SCREEN = "1280x800x24"
+# W3C WebDriver key that holds an element reference.
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+
+
+class Failure(Exception):
+    pass
+
+
+def webdriver(state, path, method="GET", body=None):
+    """Sends one WebDriver request and returns its "value"."""
+    url = f"http://127.0.0.1:{state['port']}{path}"
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(
+        url, data, method=method,
+        headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            return json.load(resp)["value"]
+    except urllib.error.HTTPError as err:
+        value = json.load(err)["value"]
+        raise Failure(f"{method} {path}: {value.get('error')}: {value.get('message')}") from err
+
+
+def session(state, path=""):
+    return f"/session/{state['session']}{path}"
+
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def source_fingerprint():
+    """Hashes HEAD plus uncommitted changes, to spot a stale build."""
+    parts = [["rev-parse", "HEAD"], ["status", "--porcelain"], ["diff", "HEAD"]]
+    digest = hashlib.sha256()
+    for args in parts:
+        digest.update(subprocess.run(["git", *args], cwd=REPO, check=True,
+                                     capture_output=True).stdout)
+    return digest.hexdigest()
+
+
+def build(run):
+    """Builds the debug app with the UI embedded and copies it into RUN_DIR."""
+    log = run / "logs/build.log"
+    with log.open("w") as out:
+        done = subprocess.run(
+            ["npm", "run", "tauri", "build", "--", "--debug", "--no-bundle"],
+            cwd=REPO, stdout=out, stderr=subprocess.STDOUT)
+    if done.returncode != 0:
+        raise Failure(f"build failed, see {log}")
+    shutil.copy2(BUILT_APP, run / "taoba")
+
+
+def isolated_env(run):
+    """Returns an env that draws on Xvfb and keeps app data in RUN_DIR.
+
+    The owner's fonts and fontconfig stay linked in, so text renders as it
+    does on the desktop.
+    """
+    env = {k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"}
+    env["GDK_BACKEND"] = "x11"
+    for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
+        path = run / "home" / name.lower()
+        path.mkdir(parents=True, exist_ok=True)
+        env[name] = str(path)
+    link_font_dirs(Path(env["XDG_CONFIG_HOME"]), Path(env["XDG_DATA_HOME"]))
+    return env
+
+
+def link_font_dirs(config, data):
+    for real, fake in ((Path.home() / ".config/fontconfig", config),
+                       (Path.home() / ".local/share/fonts", data)):
+        if real.exists():
+            (fake / real.name).symlink_to(real)
+
+
+def free_display():
+    """Returns the first display from :99 up with no lock or socket file.
+
+    Xvfb's own -displayfd search can pick the desktop's display and unlink
+    its socket, so the search starts high and checks both files.
+    """
+    for number in range(99, 200):
+        taken = (Path(f"/tmp/.X{number}-lock").exists()
+                 or Path(f"/tmp/.X11-unix/X{number}").exists())
+        if not taken:
+            return number
+    raise Failure("no free X display between :99 and :199")
+
+
+def start_xvfb():
+    """Starts Xvfb on a free display; returns (pid, display)."""
+    number = free_display()
+    read_fd, write_fd = os.pipe()
+    proc = subprocess.Popen(
+        ["Xvfb", f":{number}", "-displayfd", str(write_fd),
+         "-screen", "0", SCREEN, "-nolisten", "tcp"],
+        pass_fds=(write_fd,), stderr=subprocess.DEVNULL,
+        start_new_session=True)
+    os.close(write_fd)
+    with os.fdopen(read_fd) as pipe:
+        ready = pipe.readline().strip()
+    if ready != str(number):
+        raise Failure(f"Xvfb did not start on :{number}")
+    return proc.pid, f":{number}"
+
+
+def start_driver(run, state, env):
+    """Starts tauri-driver in its own process group on free ports."""
+    state["port"] = free_port()
+    log = (run / "logs/driver.log").open("w")
+    proc = subprocess.Popen(
+        [DRIVER, "--port", str(state["port"]),
+         "--native-port", str(free_port()),
+         "--native-driver", NATIVE_DRIVER],
+        env=env, stdout=log, stderr=subprocess.STDOUT,
+        start_new_session=True)
+    state["driver_pid"] = proc.pid
+    poll(lambda: driver_ready(state), 30, "tauri-driver did not answer")
+
+
+def driver_ready(state):
+    try:
+        webdriver(state, "/status")
+    except (urllib.error.URLError, ConnectionError, Failure):
+        return False
+    return True
+
+
+def poll(check, seconds, message):
+    deadline = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > deadline:
+            raise Failure(message)
+        time.sleep(0.25)
+
+
+def load_state(run):
+    path = run / "state.json"
+    if not path.exists():
+        raise Failure(f"no running instance in {run}; run launch first")
+    return json.loads(path.read_text())
+
+
+def save_state(run, state):
+    (run / "state.json").write_text(json.dumps(state, indent=2))
+
+
+def launch(run):
+    if (run / "state.json").exists():
+        raise Failure(f"{run} already has an instance; stop it first")
+    for sub in ("logs", "evidence"):
+        (run / sub).mkdir(parents=True, exist_ok=True)
+    state = {"source": source_fingerprint()}
+    build(run)
+    env = isolated_env(run)
+    state["xvfb_pid"], env["DISPLAY"] = start_xvfb()
+    state["display"] = env["DISPLAY"]
+    save_state(run, state)
+    start_driver(run, state, env)
+    save_state(run, state)
+    caps = {"alwaysMatch": {"tauri:options": {
+        "application": str(run / "taoba")}}}
+    created = webdriver(state, "/session", "POST", {"capabilities": caps})
+    state["session"] = created["sessionId"]
+    save_state(run, state)
+    poll(lambda: title(state) == TITLE, 30, f"window title never became {TITLE}")
+    print(f"ready: display {state['display']}, port {state['port']}")
+
+
+def title(state):
+    return webdriver(state, session(state, "/title"))
+
+
+def is_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def doctor(run):
+    state = load_state(run)
+    for name in ("xvfb_pid", "driver_pid"):
+        if not is_alive(state[name]):
+            raise Failure(f"{name} {state[name]} is gone; stop and launch again")
+    if "session" not in state:
+        raise Failure("launch did not finish; stop and launch again")
+    if title(state) != TITLE:
+        raise Failure(f"window title is {title(state)!r}, expected {TITLE}")
+    if state["source"] != source_fingerprint():
+        raise Failure("source changed since launch; stop and launch again")
+    print(f"ok: {TITLE} on {state['display']}, port {state['port']}, "
+          "build matches the working tree")
+
+
+def find(state, xpath):
+    found = webdriver(state, session(state, "/elements"), "POST",
+                      {"using": "xpath", "value": xpath})
+    return [item[ELEMENT] for item in found]
+
+
+def wait(run, xpath, seconds="20"):
+    state = load_state(run)
+    poll(lambda: find(state, xpath), float(seconds), f"no match for {xpath}")
+
+
+def text(run, xpath):
+    state = load_state(run)
+    ids = find(state, xpath)
+    if not ids:
+        raise Failure(f"no match for {xpath}")
+    for element in ids:
+        print(webdriver(state, session(state, f"/element/{element}/text")))
+
+
+def click(run, xpath):
+    state = load_state(run)
+    ids = find(state, xpath)
+    if not ids:
+        raise Failure(f"no match for {xpath}")
+    webdriver(state, session(state, f"/element/{ids[0]}/click"), "POST", {})
+
+
+def snapshot(run, out):
+    state = load_state(run)
+    body = find(state, "//body")[0]
+    visible = webdriver(state, session(state, f"/element/{body}/text"))
+    Path(out).write_text(f"title: {title(state)}\n\n{visible}\n")
+
+
+def shot(run, out):
+    state = load_state(run)
+    png = webdriver(state, session(state, "/screenshot"))
+    Path(out).write_bytes(base64.b64decode(png))
+
+
+def kill_group(pid, sig):
+    try:
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        pass
+
+
+def stop(run):
+    state = load_state(run)
+    if "session" in state:
+        try:
+            webdriver(state, session(state), "DELETE")
+        except (urllib.error.URLError, Failure):
+            pass
+    for name in ("driver_pid", "xvfb_pid"):
+        if name in state:
+            kill_group(state[name], signal.SIGTERM)
+    shutil.rmtree(run / "home", ignore_errors=True)
+    (run / "taoba").unlink(missing_ok=True)
+    (run / "state.json").unlink()
+    print(f"stopped; evidence kept in {run / 'evidence'}")
+
+
+COMMANDS = {"launch": launch, "doctor": doctor, "wait": wait, "text": text,
+            "click": click, "snapshot": snapshot, "shot": shot, "stop": stop}
+
+
+def accepts(command, count):
+    """Tells whether COMMAND takes COUNT arguments."""
+    params = inspect.signature(command).parameters.values()
+    required = sum(p.default is p.empty for p in params)
+    return required <= count <= len(params)
+
+
+def main(argv):
+    command = COMMANDS.get(argv[1] if len(argv) > 1 else "")
+    if command is None or not accepts(command, len(argv) - 2):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        command(Path(argv[2]).resolve(), *argv[3:])
+    except Failure as err:
+        print(f"taoba-verify {argv[1]}: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
