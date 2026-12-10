@@ -22,12 +22,12 @@
           state: "is-live",
           big: `${eta.value} 分`,
           badge: false,
-          sub: "即時",
+          sub: null,
         };
       case "arriving":
-        return { state: "is-live", big: "即將進站", badge: true, sub: "即時" };
+        return { state: "is-live", big: "即將進站", badge: true, sub: null };
       case "atStop":
-        return { state: "is-live", big: "進站中", badge: true, sub: "即時" };
+        return { state: "is-live", big: "進站中", badge: true, sub: null };
       case "scheduled":
         return {
           state: "is-sched",
