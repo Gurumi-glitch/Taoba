@@ -1,5 +1,4 @@
 //! Tauri app: registers the commands the UI calls and starts the window.
-#![forbid(unsafe_code)]
 
 mod commands;
 

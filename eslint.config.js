@@ -8,9 +8,8 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.strict,
   ...svelte.configs.recommended,
-  {
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
-  },
+  { languageOptions: { globals: globals.browser } },
+  { files: ["*.config.*"], languageOptions: { globals: globals.node } },
   {
     files: ["**/*.svelte", "**/*.svelte.ts"],
     languageOptions: { parserOptions: { parser: ts.parser } },

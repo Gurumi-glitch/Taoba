@@ -22,10 +22,10 @@
       {/await}
     </dd>
   </dl>
-  <p class="body-sm">資料來源：桃園市政府公車動態系統</p>
+  <p class="caption">資料來源：桃園市政府公車動態系統</p>
   <h2 class="heading">地圖</h2>
   {#each NLSC_ATTRIBUTION as line (line)}
-    <p class="body-sm muted">{line}</p>
+    <p class="caption muted">{line}</p>
   {/each}
 </section>
 
