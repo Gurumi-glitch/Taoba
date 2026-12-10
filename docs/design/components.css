@@ -60,6 +60,7 @@
 .tb-bus.is-old { background: var(--idle); }
 .tb-stopdot { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-round); background: var(--surface); border: 3px solid var(--ink); }
 .tb-stopdot.is-here { width: 22px; height: 22px; border-width: 5px; border-color: var(--brand); }
+.tb-userdot { display: block; width: 18px; height: 18px; border-radius: var(--radius-round); background: var(--brand); border: 3px solid var(--surface); box-shadow: var(--shadow-float); }
 .tb-attrib { padding: 1px var(--space-1); background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 14px; }
 
 /* Bottom sheet (phone) and side panel (desktop) */
