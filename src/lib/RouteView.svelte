@@ -25,6 +25,7 @@
   import EtaCell, { ago, freshnessOf } from "./EtaCell.svelte";
   import { poll, type Poller } from "./poll";
   import { FRESH_S, routeMap, type RouteMap } from "./routeMap";
+  import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
@@ -33,10 +34,16 @@
     target,
     onback,
     map = $bindable(null),
+    isStarred = () => false,
+    onstar,
   }: {
     target: RouteTarget;
     onback: () => void;
     map?: RouteMap | null;
+    /** Whether the route is a Favorite at a Stop's Station. */
+    isStarred?: (stop: StarTarget) => boolean;
+    /** When given, each Stop ends with a star that calls it. */
+    onstar?: (stop: StarTarget) => void;
   } = $props();
 
   let shown = $state<Route | null>(null);
@@ -106,7 +113,13 @@
   }
 
   type Item =
-    | { kind: "stop"; key: string; stop: RouteStop; aging: string | null }
+    | {
+        kind: "stop";
+        key: string;
+        stop: RouteStop;
+        aging: string | null;
+        star: StarTarget;
+      }
     | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
 
   /** The Stops in order, each followed by the buses that last passed it. */
@@ -124,7 +137,13 @@
           const ageS = vehicle.positionAgeS + elapsedS;
           return { kind: "bus", key: `bus:${vehicle.plate}`, vehicle, ageS };
         });
-      return [{ kind: "stop", key: `stop:${i}`, stop, aging }, ...buses];
+      const star = {
+        routeGroup: target.routeGroup,
+        routeId: direction.routeId,
+        stopId: stop.stopId,
+      };
+      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging, star };
+      return [item, ...buses];
     });
   });
 
@@ -205,7 +224,7 @@
   {#if shown && direction}
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
-        <div class="tb-row stop">
+        <div class="tb-row stop" class:with-star={onstar}>
           <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
           <span class="tb-row-main">
             <span class="body">{item.stop.name}</span>
@@ -217,6 +236,13 @@
             check={item.stop.check}
             aging={item.aging}
           />
+          {#if onstar}
+            <Star
+              routeNo={target.routeNo}
+              starred={isStarred(item.star)}
+              onclick={() => onstar(item.star)}
+            />
+          {/if}
         </div>
       {:else}
         <div class="tb-busline">
@@ -259,6 +285,9 @@
   }
   .stop {
     align-items: center;
+  }
+  .with-star {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
   .message {
     margin: 0;

@@ -14,7 +14,7 @@
   import { ago, freshnessOf } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { busMap, FRESH_S, type RouteMap } from "./routeMap";
-  import StopRow from "./StopRow.svelte";
+  import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
@@ -34,12 +34,14 @@
     shown = $bindable(null),
     selected = $bindable(null),
     bus = $bindable(null),
+    isStarred = () => false,
+    onstar,
   }: {
     stopId: StopId;
     /** When given, adds the 回到 button, named after `backTo`. */
     onback?: () => void;
     backTo?: string;
-    onroute: (row: Row, stationName: string) => void;
+    onroute: (row: RowData, stationName: string) => void;
     /** Centres the map on a bus. */
     onshow?: (at: Point) => void;
     /** The Station on screen, for the map's Pole markers. */
@@ -48,6 +50,10 @@
     selected?: PoleId | null;
     /** The open row's Backing vehicle, for the map. */
     bus?: RouteMap | null;
+    /** Whether a row's route is a Favorite at this Station. */
+    isStarred?: (row: Row) => boolean;
+    /** When given, each row ends with a star that calls it. */
+    onstar?: (row: Row) => void;
   } = $props();
 
   let error = $state<CommandError | null>(null);
@@ -199,6 +205,8 @@
     ontoggle={() => toggle(row)}
     letter={letters.get(row.pole) ?? null}
     selected={row.pole === picked?.id}
+    starred={isStarred(row)}
+    onstar={onstar && (() => onstar(row))}
   />
   {#if open}
     <EvidencePanel

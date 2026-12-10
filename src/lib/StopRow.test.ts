@@ -319,3 +319,40 @@ test("tapping the row toggles its Evidence panel", async () => {
     "is-selected",
   );
 });
+
+test("a row not saved offers 加入最愛 and tapping the star saves it", async () => {
+  const onstar = vi.fn();
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, freshness: "fresh", onroute: () => {}, onstar });
+
+  const star = screen.getByRole("button", {
+    name: `把 ${row.routeNo} 加入最愛`,
+  });
+  expect(star.getAttribute("aria-pressed")).toBe("false");
+  await fireEvent.click(star);
+
+  expect(onstar).toHaveBeenCalledOnce();
+});
+
+test("a saved row's star is pressed and says 從最愛移除", () => {
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, {
+    row,
+    freshness: "fresh",
+    onroute: () => {},
+    starred: true,
+    onstar: () => {},
+  });
+
+  const star = screen.getByRole("button", {
+    name: `從最愛移除 ${row.routeNo}`,
+  });
+  expect(star.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("a row without onstar has no star", () => {
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, freshness: "fresh", onroute: () => {} });
+
+  expect(screen.queryByRole("button", { name: /最愛/ })).toBeNull();
+});

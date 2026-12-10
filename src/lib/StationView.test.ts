@@ -79,6 +79,30 @@ test("rows keep time order, each with its Pole letter", async () => {
   ).toBeTruthy();
 });
 
+test("each row has a star, pressed for the saved routes", async () => {
+  serve(THREE_POLES);
+  const onstar = vi.fn();
+  render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
+    isStarred: (r: Row) => r.routeNo === "5301",
+    onstar,
+  });
+
+  await screen.findByText("復興中正路口(桃園火車站)");
+  const stars = screen.getAllByRole("button", { name: /最愛/ });
+  expect(stars.map((b) => b.getAttribute("aria-label"))).toEqual([
+    "把 9023 加入最愛",
+    "把 T105 加入最愛",
+    "從最愛移除 5301",
+    "把 101 加入最愛",
+  ]);
+  await fireEvent.click(
+    screen.getByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  expect(onstar).toHaveBeenCalledWith(THREE_POLES.rows[1]);
+});
+
 test("a single-Pole Station shows no letters", async () => {
   serve({
     stopId: "4856",
