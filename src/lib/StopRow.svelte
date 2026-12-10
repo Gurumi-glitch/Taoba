@@ -1,0 +1,70 @@
+<script lang="ts">
+  import type { Eta, Row } from "./bindings/ipc";
+
+  let { row }: { row: Row } = $props();
+
+  type EtaView = {
+    state: "is-live" | "is-sched" | "is-idle";
+    big: string;
+    badge: boolean;
+    sub: string | null;
+  };
+
+  function twoDigits(n: number): string {
+    return String(n).padStart(2, "0");
+  }
+
+  /** The big text, small word and colour of each ETA state. */
+  function etaView(eta: Eta): EtaView {
+    switch (eta.kind) {
+      case "minutes":
+        return {
+          state: "is-live",
+          big: `${eta.value} 分`,
+          badge: false,
+          sub: "即時",
+        };
+      case "arriving":
+        return { state: "is-live", big: "即將進站", badge: true, sub: "即時" };
+      case "atStop":
+        return { state: "is-live", big: "進站中", badge: true, sub: "即時" };
+      case "scheduled":
+        return {
+          state: "is-sched",
+          big: `${twoDigits(eta.hour)}:${twoDigits(eta.minute)}`,
+          badge: false,
+          sub: "班表．尚未發車",
+        };
+      case "lastBusGone":
+        return { state: "is-idle", big: "末班已過", badge: false, sub: null };
+      case "suspended":
+        return { state: "is-idle", big: "今日停駛", badge: false, sub: null };
+      case "noData":
+        return { state: "is-idle", big: "無資料", badge: false, sub: null };
+      default: {
+        const _exhaustive: never = eta;
+        return _exhaustive;
+      }
+    }
+  }
+
+  const view = $derived(etaView(row.eta));
+  const destination = $derived(`往 ${row.destination}`);
+</script>
+
+<div class="tb-row">
+  <span class="tb-pill">{row.routeNo}</span>
+  <div class="tb-row-main">
+    <span class="tb-dest">{destination}</span>
+  </div>
+  <div class="tb-eta {view.state}">
+    {#if view.badge}
+      <span class="tb-badge">{view.big}</span>
+    {:else}
+      <span class="tb-eta-big">{view.big}</span>
+    {/if}
+    {#if view.sub}
+      <span class="tb-eta-sub">{view.sub}</span>
+    {/if}
+  </div>
+</div>
