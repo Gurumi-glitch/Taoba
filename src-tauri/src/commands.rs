@@ -29,13 +29,30 @@ pub fn app_info(app: tauri::AppHandle) -> AppInfo {
     }
 }
 
+/// A failed command: why it failed, and the text the UI shows for it.
+#[derive(Debug, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct CommandError {
+    kind: ebus::Error,
+    message: String,
+}
+
+impl From<ebus::Error> for CommandError {
+    fn from(kind: ebus::Error) -> Self {
+        CommandError {
+            kind,
+            message: kind.to_string(),
+        }
+    }
+}
+
 /// Lists the routes at the **Station** that holds `stop_id`.
 #[tauri::command]
 pub async fn station(
     ebus: tauri::State<'_, ebus::Client>,
     stop_id: StopId,
-) -> Result<Station, ebus::Error> {
-    ebus.stop_arrivals(&stop_id).await
+) -> Result<Station, CommandError> {
+    Ok(ebus.stop_arrivals(&stop_id).await?)
 }
 
 #[cfg(test)]
@@ -260,6 +277,26 @@ mod tests {
         assert_eq!(session_loads(&site).await, 2);
     }
 
+    /// The error a command sends the UI.
+    fn failure(kind: &str, message: &str) -> Value {
+        json!({"kind": kind, "message": message})
+    }
+
+    #[tokio::test]
+    async fn a_session_that_cannot_be_renewed_is_unavailable() {
+        let site = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/ibusWeb/"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&site)
+            .await;
+
+        assert_eq!(
+            run_station(&site, "1").await,
+            Err(failure("unavailable", "公車網站暫時沒有回應"))
+        );
+    }
+
     async fn session_loads(site: &MockServer) -> usize {
         let requests = site.received_requests().await.unwrap();
         requests
@@ -279,7 +316,7 @@ mod tests {
 
         assert_eq!(
             run_station(&site, "1").await,
-            Err(json!("公車網站暫時沒有回應"))
+            Err(failure("unavailable", "公車網站暫時沒有回應"))
         );
         assert_eq!(session_loads(&site).await, 2);
     }
@@ -295,7 +332,7 @@ mod tests {
 
         assert_eq!(
             run_station(&site, "1").await,
-            Err(json!("公車網站暫時沒有回應"))
+            Err(failure("unavailable", "公車網站暫時沒有回應"))
         );
     }
 
@@ -309,7 +346,10 @@ mod tests {
         .await;
         assert_eq!(
             run_station(&site, "1").await,
-            Err(json!("公車網站改版了，這個 app 需要更新"))
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
         );
 
         let site = fake_site().await;
@@ -320,7 +360,10 @@ mod tests {
         .await;
         assert_eq!(
             run_station(&site, "1").await,
-            Err(json!("公車網站改版了，這個 app 需要更新"))
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
         );
     }
 
@@ -337,7 +380,10 @@ mod tests {
 
         let result = station(app.state(), StopId("1".to_owned())).await;
 
-        assert_eq!(result.unwrap_err(), ebus::Error::Offline);
+        assert_eq!(
+            serde_json::to_value(result.unwrap_err()).unwrap(),
+            failure("offline", "沒有網路連線")
+        );
     }
 
     #[test]
@@ -346,8 +392,10 @@ mod tests {
         for eta in crate::domain::Eta::iter() {
             serde_json::to_value(&eta).unwrap();
         }
-        for error in ebus::Error::iter() {
-            assert!(serde_json::to_value(&error).unwrap().is_string());
+        for kind in ebus::Error::iter() {
+            let error = serde_json::to_value(CommandError::from(kind)).unwrap();
+            assert_eq!(error["message"], kind.to_string());
+            assert!(error["kind"].is_string());
         }
     }
 }

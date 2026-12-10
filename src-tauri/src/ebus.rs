@@ -25,6 +25,7 @@ use std::{
     sync::Arc,
     time::Duration, //
 };
+use ts_rs::TS;
 
 /// The website's home page, which sets `csrftoken`.
 pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
@@ -32,9 +33,12 @@ pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
 /// How long a request may take; the website's own pages wait as long.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Why a request to the site failed. The text is what the UI shows.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+/// Why a request to the site failed. The text is what the UI shows; the UI
+/// reads the kind to decide whether to retry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error, Serialize, TS)]
 #[cfg_attr(test, derive(strum::EnumIter))]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts", rename = "FailureKind")]
 pub enum Error {
     #[error("沒有網路連線")]
     Offline,
@@ -42,13 +46,6 @@ pub enum Error {
     Unavailable,
     #[error("公車網站改版了，這個 app 需要更新")]
     FormatChanged,
-}
-
-/// Serializes to the message the UI shows.
-impl Serialize for Error {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.collect_str(self)
-    }
 }
 
 /// The site session: a cookie store holding `csrftoken`.
