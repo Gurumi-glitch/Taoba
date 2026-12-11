@@ -934,6 +934,25 @@ test("a fix that lands after the rider opened 附近 asks 附近 again for it", 
   ]);
 });
 
+test("a fix that lands after the rider left 附近 does not poll 附近", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "最愛" }));
+  const before = nearbyAsks().length;
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(nearbyAsks()).toHaveLength(before);
+});
+
 test("搜尋這個區域 shows on 附近 and searches the Map centre", async () => {
   localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
   backend({ permission: "granted" });
