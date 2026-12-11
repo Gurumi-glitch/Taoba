@@ -1,8 +1,9 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
 import type { RasterSourceSpecification } from "maplibre-gl";
 
-// NLSC WMTS REST order is TileMatrix/TileRow/TileCol, so y comes before x.
+const BASEMAP_SCHEME = "basemap";
 const nlscTiles = (layer: string) =>
-  `https://wmts.nlsc.gov.tw/wmts/${layer}/default/GoogleMapsCompatible/{z}/{y}/{x}`;
+  `${convertFileSrc(layer, BASEMAP_SCHEME)}/{z}/{x}/{y}`;
 const NLSC_TILE_PX = 256;
 // EMAP6_OPENDATA past z15 is z15 upscaled.
 export const NLSC_OPEN_MAX_ZOOM = 15;
@@ -15,17 +16,17 @@ const RASTER_ROUNDING_ZOOM = 0.5;
 export const NLSC_DETAIL_LAYER_MIN_ZOOM =
   NLSC_DETAIL_MIN_ZOOM - RASTER_ROUNDING_ZOOM;
 
-export const NLSC_SOURCE: RasterSourceSpecification = {
+export const nlscSource = (): RasterSourceSpecification => ({
   type: "raster",
   tiles: [nlscTiles("EMAP6_OPENDATA")],
   tileSize: NLSC_TILE_PX,
   maxzoom: NLSC_OPEN_MAX_ZOOM,
-};
+});
 
-export const NLSC_DETAIL_SOURCE: RasterSourceSpecification = {
+export const nlscDetailSource = (): RasterSourceSpecification => ({
   type: "raster",
   tiles: [nlscTiles("EMAP16")],
   tileSize: NLSC_TILE_PX,
   minzoom: NLSC_DETAIL_MIN_ZOOM,
   maxzoom: NLSC_DETAIL_MAX_ZOOM,
-};
+});

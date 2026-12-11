@@ -134,6 +134,14 @@ the gate and writes `src-tauri/target/bench/report.md`. On 2026-12-11 one
 request to the live site took 270 to 1440 ms and our own Rust code took under
 2 ms, so a faster Rust path alone does not shorten a rider's wait.
 
+The same script times the Map on the built UI in headless Chromium, with IPC
+answered from the golden files: opening with an empty and with a filled tile
+cache, one zoom step, and frame time while panning with route 1's buses on the
+Map. The `basemap` protocol does not exist in Chromium, so a stand-in answers
+its URLs the way the Rust side does: from a tile folder that starts empty each
+run, fetching a missing tile from the live NLSC site. The open and zoom rows
+also report the tile count and the slowest tile.
+
 The golden test pins each command's output to `src-tauri/golden/`. Rewrite
 those files with `UPDATE_GOLDEN=1 cargo test` only when the output is meant to
 change.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures the ETA path the same way every run.
+# Measures the ETA path and the Map the same way every run.
 #   scripts/bench.sh baseline   on a clean tree, before any speed work
 #   scripts/bench.sh compare    after it; writes src-tauri/target/bench/report.md
 set -euo pipefail
@@ -29,6 +29,11 @@ network() {
 	mv "$out/network.json" "$out/network-$1.json"
 }
 
+map_bench() {
+	npx vite build
+	node scripts/map-bench.mjs "$1"
+}
+
 machine() {
 	printf '%s, %s\n' "$(hostname)" \
 		"$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)"
@@ -44,6 +49,7 @@ baseline() {
 	rust_bench BENCH_SAVE_BASELINE
 	ui_bench base
 	network base
+	map_bench base
 	git rev-parse --short HEAD >"$out/base-commit"
 	machine >"$out/base-machine"
 }
@@ -95,6 +101,16 @@ report() {
 				"$(jq --arg n "$name" ".[\$n].$part" "$out/network-new.json")" ms
 		done
 	done
+	echo
+	echo "| Map, headless Chromium | baseline | now | speed-up |"
+	echo "|---|---|---|---|"
+	jq -r 'keys_unsorted[]' "$out/map-base.json" | while read -r name; do
+		unit=ms
+		[[ $name == *tiles ]] && unit=tiles
+		row "$name" \
+			"$(jq --arg n "$name" '.[$n]' "$out/map-base.json")" \
+			"$(jq --arg n "$name" '.[$n]' "$out/map-new.json")" "$unit"
+	done
 }
 
 compare() {
@@ -110,6 +126,7 @@ compare() {
 	rust_bench BENCH_COMPARE_BASELINE
 	ui_bench new
 	network new
+	map_bench new
 	report >"$out/report.md"
 	cat "$out/report.md"
 }

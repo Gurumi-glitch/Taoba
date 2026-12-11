@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/svelte";
-import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
 import type {
@@ -314,6 +314,7 @@ beforeEach(() => {
   stationFailure = null;
   stationAnswer = STATION_13209;
   backend(null);
+  mockConvertFileSrc("linux");
 });
 afterEach(() => {
   cleanup();

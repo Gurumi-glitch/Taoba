@@ -105,13 +105,8 @@ struct Cached {
 
 impl Client {
     pub fn new(home: Url, clock: Arc<dyn Timer>) -> Result<Self, reqwest::Error> {
-        let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
-            .iter()
-            .map(|cert| reqwest::Certificate::from_der(cert))
-            .collect::<reqwest::Result<Vec<_>>>()?;
         let jar = Arc::new(Jar::default());
-        let http = reqwest::Client::builder()
-            .tls_certs_only(roots)
+        let http = https_client()?
             .cookie_provider(Arc::clone(&jar))
             .timeout(TIMEOUT)
             .build()?;
@@ -429,6 +424,14 @@ impl Client {
             .find_map(|pair| pair.trim().strip_prefix("csrftoken="))
             .map(str::to_owned)
     }
+}
+
+pub fn https_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .map(|cert| reqwest::Certificate::from_der(cert))
+        .collect::<reqwest::Result<Vec<_>>>()?;
+    Ok(reqwest::Client::builder().tls_certs_only(roots))
 }
 
 fn transport_error(err: &reqwest::Error) -> Error {

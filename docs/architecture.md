@@ -20,6 +20,20 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
    any answer that arrives after the stop. 附近 instead numbers each request
    and drops an answer that is not the latest.
 
+Basemap tiles take their own path:
+
+```
+MapLibre ──basemap protocol──> basemap ──HTTPS on a miss──> wmts.nlsc.gov.tw
+                                  │
+                       tiles/ in the app cache folder
+```
+
+The Map asks for every tile through the app's `basemap` protocol. The Rust
+side answers from `tiles/<layer>/<z>/<x>/<y>` in the app cache folder. On a
+miss it fetches the tile from NLSC, keeps it, then answers, so an area seen
+once draws again without the network. Kept tiles never expire and have no
+size cap.
+
 ## Rust side (`src-tauri/src/`)
 
 | Module | Job |
@@ -32,6 +46,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 | `trip_changes` | Shows a cancelled next **Trip** and 今日停駛 on the rows of a **Station**, the **Favorites** and the route view, with the operator's reason. Asks `getSchChange` (12 **Directions** a request) once per 5 min and `ttChange` (2 **Directions** a request; the site answers 400 to more) once per 30 min per **Direction**, only with slots the refreshes leave free; a **Direction** the site refuses is marked unknown. |
 | `commands` | The Tauri commands the UI calls. Each returns `Result<T, CommandError>`. |
 | `favorites` | Keeps the rider's **Favorites** in `favorites.json` in the app data folder. Never changes the file except on the rider's add or remove. |
+| `basemap` | Serves the `basemap` protocol: `basemap://localhost/<layer>/<z>/<x>/<y>` on desktop Linux and macOS, `http://basemap.localhost/...` on Android and Windows. Answers only the layers `EMAP6_OPENDATA` and `EMAP16` with integer tile numbers. Reads a kept tile from `tiles/` in the app cache folder; otherwise fetches it from NLSC's WMTS, writes it through a temporary file, then answers. A failed fetch answers 502 and keeps nothing, so the next request asks NLSC again. NLSC is not the ebus site, so the 12-a-minute budget does not apply. |
 | `device_cache` | Keeps the station list, the route list and route lines as files for 7 days, and serves an older copy when the site fails. |
 
 ## TypeScript side (`src/`)
@@ -39,6 +54,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 | Module | Job |
 |---|---|
 | `lib/api.ts` | Wraps each `invoke` call. Types come from ts-rs in `lib/bindings/`. |
+| `lib/basemap.ts` | The Map's two NLSC raster sources and their zoom limits. Their tile URLs come from `convertFileSrc`, which picks the `basemap` protocol's URL form for the platform. |
 | `lib/poll.ts` | Refresh loop for the visible screen. Backs off while the site fails, stops after a format change until 立即更新. |
 | `lib/liveAnswer.svelte.ts` | One polled answer of the Station view, 最愛, the route view or an open row: keeps the answer, its answer time, the error and 立即更新, and gives the elapsed seconds and freshness from one once-a-second clock that every live answer shares. |
 | `lib/openRow.svelte.ts` | The opened row of the Station view and of 最愛: one at a time. Checks its evidence every 60 s, loads its route line, and gives the Evidence panel's data and the map's line and bus chip. |
