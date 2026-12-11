@@ -125,6 +125,15 @@ list before writing code, and the reviewer checks the diff against it.
 
 ## Performance
 
-No measurements exist yet. A change made for performance states numbers before
-and after, measured on a release build, on desktop and on the Android test
-phone.
+A change made for performance states numbers before and after, measured on a
+release build, on desktop and on the Android test phone.
+
+On desktop, run `scripts/bench.sh baseline` on a clean tree before the work
+and `scripts/bench.sh compare` after it, on the same machine. `compare` runs
+the gate and writes `src-tauri/target/bench/report.md`. On 2026-12-11 one
+request to the live site took 270 to 1440 ms and our own Rust code took under
+2 ms, so a faster Rust path alone does not shorten a rider's wait.
+
+The golden test pins each command's output to `src-tauri/golden/`. Rewrite
+those files with `UPDATE_GOLDEN=1 cargo test` only when the output is meant to
+change.
