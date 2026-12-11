@@ -104,6 +104,14 @@ use crate::{
   Link items with intra-doc links (``[`Eta`]``).
 - When a name feels unclear, rename it or tighten its type.
 - Put `//` comments after `///` docs on the same item.
+- Comment lines (first non-space characters `//`, `/*`, `*` or `<!--`)
+  stay at most 10 % of the non-blank lines of each tracked `src/**/*.ts`,
+  `src/**/*.svelte` and `src-tauri/src/**/*.rs` file, bindings excluded;
+  `scripts/gate.sh` checks it. A comment the name or type could carry is
+  the first to go. Keep comments for the external API first (the ebus
+  site's undocumented endpoints, fields and quirks, and the NLSC tiles),
+  one short line per non-obvious fact, and cut what this file or the code
+  already says.
 
 ### Structure
 
