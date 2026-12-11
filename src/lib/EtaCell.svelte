@@ -163,4 +163,10 @@
   .is-doubt .tb-eta-big {
     color: var(--doubt);
   }
+  .is-cancel .tb-eta-sub {
+    width: min-content;
+    margin-left: auto;
+    white-space: normal;
+    word-break: keep-all;
+  }
 </style>

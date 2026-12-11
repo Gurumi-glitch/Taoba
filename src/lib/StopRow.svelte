@@ -78,7 +78,7 @@
       <span class="tb-dest">{destination}</span>
       <CheckNotes eta={row.eta} {check} />
       {#if cancelNote}
-        <span class="tb-note is-cancel">
+        <span class="tb-note is-cancel cancel-note">
           <svg
             viewBox="0 0 24 24"
             fill="none"
@@ -123,6 +123,10 @@
   .centered,
   .centered .opener {
     align-items: center;
+  }
+  .cancel-note {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
   .pill {
     border: 0;
