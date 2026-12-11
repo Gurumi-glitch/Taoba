@@ -12,7 +12,6 @@ import type {
 import FavoriteList from "./FavoriteList.svelte";
 import type { Rider } from "./location";
 
-/* Two saved Favorites: route 1 at 東山里, 156 at 桃園公車站. */
 const SAVED: Favorite[] = [
   {
     station: "4856",
@@ -70,7 +69,6 @@ const TIMES: FavoriteStation[] = [
   },
 ];
 
-/** Route 1 as `route` answers it, with `check` at 往 桃園's Stop. */
 function route1(check: Check): Route {
   return {
     number: "1",
@@ -111,7 +109,6 @@ const BACKED: Evidence = {
   ageS: 0,
 };
 
-/** The arguments of each `evidence` command sent. */
 let evidenceAsked: unknown[] = [];
 
 beforeEach(() => {
@@ -143,7 +140,6 @@ function show(props: Partial<Record<string, unknown>> = {}) {
   });
 }
 
-/** Each Station header and row of the list, in order, as text. */
 function listed(container: HTMLElement): string[] {
   return [...container.querySelectorAll(".tb-section, .tb-row")].map(
     (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",

@@ -24,7 +24,6 @@ const UNAVAILABLE: CommandError = {
   message: "公車網站暫時沒有回應",
 };
 
-/** Shows FOUND as fetched `ageS` seconds ago, with `error` since. */
 function show(ageS: number, error: CommandError | null, onretry = vi.fn()) {
   return render(NearbyList, {
     found: FOUND,

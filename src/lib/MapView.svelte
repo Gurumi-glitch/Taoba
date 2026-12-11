@@ -1,10 +1,3 @@
-<!--
-  The NLSC basemap in grayscale, inverted in the dark theme, with the nearby
-  Stations, the rider's blue dot, a lettered marker per Pole of the open
-  Station and the open route's line, Stops and buses. Without WebGL2 it shows
-  a message instead. `inset` is the height in px of the sheet covering the
-  map's bottom edge.
--->
 <script lang="ts" module>
   import { setWorkerUrl } from "maplibre-gl";
   import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
@@ -12,7 +5,6 @@
   export type Layout = "phone" | "desktop";
   export type Theme = "light" | "dark";
 
-  /* MapLibre builds its worker URL at run time, which Vite cannot see. */
   setWorkerUrl(workerUrl);
 </script>
 
@@ -26,7 +18,6 @@
     type RasterLayerSpecification,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
-  /* maplibre-gl's own types depend on @types/geojson. */
   import type { Feature, FeatureCollection } from "geojson";
   import { untrack } from "svelte";
   import type {
@@ -37,12 +28,14 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
+  import { NLSC_SOURCE } from "./basemap";
   import { colourRoute, showRoute, token, type RouteMap } from "./routeMap";
+  import { RADIANS_PER_DEGREE } from "./units";
 
   let {
     layout,
     theme,
-    inset,
+    coveredBottomPx,
     poles,
     selected,
     onpick,
@@ -57,33 +50,21 @@
   }: {
     layout: Layout;
     theme: Theme;
-    inset: number;
-    /** The open Station's Poles; only lettered ones get a marker. */
+    coveredBottomPx: number;
     poles: Pole[];
     selected: PoleId | null;
     onpick: (pole: PoleId) => void;
-    /** Where the map looks; a new value moves it there at zoom 16. */
     focus: Point;
     stations: ListedStation[];
     rider: Rider;
     onopen: (stopId: StopId) => void;
-    /** Called with the map centre after each pan or zoom. */
     onmove: (centre: Point) => void;
     onlocate: () => void;
-    /** When given, the map shows 搜尋這個區域. */
     onsearch?: () => void;
     route: RouteMap | null;
   } = $props();
 
-  /* Margin in px around a route line fitted into view. */
-  const FIT_PADDING = 64;
-
-  const NLSC_TILES =
-    "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
-  /*
-   * The basemap in grey; dark also inverts it, brightness-min above max.
-   * Light sets min and max back to MapLibre's defaults.
-   */
+  const ROUTE_FIT_PADDING_PX = 64;
   const BASEMAP_PAINT = {
     light: {
       "raster-saturation": -1,
@@ -96,20 +77,18 @@
       "raster-brightness-max": 0.1,
     },
   } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
-  /* The nearby radius, 300 m, fits a phone screen. */
-  const ZOOM = 16;
-  /* Points on the accuracy circle's outline. */
-  const CIRCLE_STEPS = 64;
-  const METRES_PER_DEGREE = 111_320;
-  /* Room around the Pole markers when the map fits them: 28px marker + gap. */
-  const MARKER_ROOM = 48;
+  const NEARBY_RADIUS_ZOOM = 16;
+  const ACCURACY_CIRCLE_POINTS = 64;
+  const METRES_PER_DEGREE_LATITUDE = 111_320;
+  const POLE_MARKER_PX = 28;
+  const POLE_MARKER_GAP_PX = 20;
+  const POLE_FIT_PADDING_PX = POLE_MARKER_PX + POLE_MARKER_GAP_PX;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
-  /* The bounds last fitted, so a refresh does not move the map. */
-  let fitted: string | null = null;
+  let fittedBoundsKey: string | null = null;
 
   $effect(() => {
     try {
@@ -117,17 +96,12 @@
       const created = new Map({
         container,
         center: [start.lon, start.lat],
-        zoom: ZOOM,
+        zoom: NEARBY_RADIUS_ZOOM,
         attributionControl: false,
         style: {
           version: 8,
           sources: {
-            nlsc: {
-              type: "raster",
-              tiles: [NLSC_TILES],
-              tileSize: 256,
-              maxzoom: 15,
-            },
+            nlsc: NLSC_SOURCE,
           },
           layers: [
             {
@@ -172,17 +146,17 @@
   $effect(() => {
     const bounds = route?.bounds;
     const key = JSON.stringify(bounds ?? null);
-    if (!map || !loaded || !bounds || key === fitted) return;
-    fitted = key;
-    map.fitBounds(bounds, { padding: FIT_PADDING });
+    if (!map || !loaded || !bounds || key === fittedBoundsKey) return;
+    fittedBoundsKey = key;
+    map.fitBounds(bounds, { padding: ROUTE_FIT_PADDING_PX });
   });
 
   $effect(() => {
-    map?.setPadding({ top: 0, right: 0, bottom: inset, left: 0 });
+    map?.setPadding({ top: 0, right: 0, bottom: coveredBottomPx, left: 0 });
   });
 
   $effect(() => {
-    map?.jumpTo({ center: [focus.lon, focus.lat], zoom: ZOOM });
+    map?.jumpTo({ center: [focus.lon, focus.lat], zoom: NEARBY_RADIUS_ZOOM });
   });
 
   $effect(() => {
@@ -206,12 +180,11 @@
     });
   });
 
-  /** A polygon `radius` metres around `at`. */
   function circle(at: Point, radius: number): Feature {
-    const dLat = radius / METRES_PER_DEGREE;
-    const dLon = dLat / Math.cos((at.lat * Math.PI) / 180);
-    const ring = Array.from({ length: CIRCLE_STEPS + 1 }, (_, i) => {
-      const a = (2 * Math.PI * i) / CIRCLE_STEPS;
+    const dLat = radius / METRES_PER_DEGREE_LATITUDE;
+    const dLon = dLat / Math.cos(at.lat * RADIANS_PER_DEGREE);
+    const ring = Array.from({ length: ACCURACY_CIRCLE_POINTS + 1 }, (_, i) => {
+      const a = (2 * Math.PI * i) / ACCURACY_CIRCLE_POINTS;
       return [at.lon + dLon * Math.cos(a), at.lat + dLat * Math.sin(a)];
     });
     return {
@@ -221,7 +194,6 @@
     };
   }
 
-  /** Pins `node` to `at` on the map, centred on the point. */
   function pin(node: HTMLElement, at: Point) {
     if (!map) return;
     const marker = new Marker({ element: node })
@@ -234,14 +206,13 @@
   }
 
   const lettered = $derived(poles.filter((p) => p.letter));
-  /* Changes only when another Station opens, not on every refresh. */
-  const poleKey = $derived(lettered.map((p) => p.id).join(" "));
+  const openStationPoleIds = $derived(lettered.map((p) => p.id).join(" "));
 
   $effect(() => {
-    if (!map || !poleKey) return;
+    if (!map || !openStationPoleIds) return;
     const bounds = new LngLatBounds();
     for (const p of lettered) bounds.extend([p.position.lon, p.position.lat]);
-    map.fitBounds(bounds, { padding: MARKER_ROOM, animate: false });
+    map.fitBounds(bounds, { padding: POLE_FIT_PADDING_PX, animate: false });
   });
 
   $effect(() => {
@@ -349,7 +320,7 @@
       class="tb-mapbtn locate"
       type="button"
       aria-label="回到我的位置"
-      style:bottom="calc({inset}px + var(--space-3))"
+      style:bottom="calc({coveredBottomPx}px + var(--space-3))"
       onclick={onlocate}
     >
       <svg
@@ -369,7 +340,7 @@
       </svg>
     </button>
   {/if}
-  <span class="tb-attrib attrib" style:bottom="{inset}px">
+  <span class="tb-attrib attrib" style:bottom="{coveredBottomPx}px">
     © 內政部國土測繪中心
   </span>
 {/if}
@@ -420,9 +391,9 @@
     transform: translateX(-50%);
     box-shadow: var(--shadow-float);
   }
-  /* 48px: the height of .tb-search, which floats above the phone map. */
   .search-area.below-search {
-    top: calc(var(--space-4) + 48px + var(--space-2));
+    --search-box-height: 48px;
+    top: calc(var(--space-4) + var(--search-box-height) + var(--space-2));
   }
   .locate {
     position: absolute;

@@ -1,7 +1,3 @@
-<!--
-  The routes whose number starts with `query` and the Stations whose name
-  holds it, filtered on the device from the lists kept there.
--->
 <script lang="ts">
   import { isCommandError, routes, stations } from "./api";
   import type { ListedRoute, ListedStation, StopId } from "./bindings/ipc";
@@ -40,7 +36,6 @@
       ),
   );
 
-  /* Names that start with the query first, else the site's order. */
   const foundStations = $derived(
     (allStations ?? [])
       .filter((s) => s.name.toUpperCase().includes(typed))

@@ -1,5 +1,3 @@
-// The route view's map data as GeoJSON, and the MapLibre layers that draw
-// it: the route line, the Stops and the buses.
 import type {
   Feature,
   FeatureCollection,
@@ -10,6 +8,7 @@ import type { GeoJSONSource, Map } from "maplibre-gl";
 import type { Direction, Point, RouteLine } from "./bindings/ipc";
 import { freshnessOf } from "./EtaCell.svelte";
 import type { Theme } from "./MapView.svelte";
+import { MS_PER_SECOND } from "./units";
 
 type BusIcon = `bus:${"fresh" | "old"}:${string}`;
 
@@ -17,8 +16,7 @@ export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint>;
   buses: FeatureCollection<GeoJSONPoint, { plate: string; icon: BusIcon }>;
-  /** South-west and north-east corners of the selected Direction's line. */
-  bounds: [[number, number], [number, number]] | null;
+  bounds: [southWest: [number, number], northEast: [number, number]] | null;
 };
 
 function point(p: Point): [number, number] {
@@ -26,7 +24,7 @@ function point(p: Point): [number, number] {
 }
 
 function busIcon(plate: string, ageS: number): BusIcon | null {
-  const freshness = freshnessOf(ageS * 1000);
+  const freshness = freshnessOf(ageS * MS_PER_SECOND);
   if (freshness === "stale") return null;
   return `bus:${freshness === "fresh" ? "fresh" : "old"}:${plate}`;
 }
@@ -55,7 +53,6 @@ function busFeature(
   };
 }
 
-/** One bus alone, `ageS` seconds after it reported `position`. */
 export function busMap(bus: {
   plate: string;
   position: Point;
@@ -70,10 +67,6 @@ export function busMap(bus: {
   };
 }
 
-/**
- * The map data of `direction`. `elapsedS` is how long ago the data was
- * fetched; it adds to each bus's position age.
- */
 export function routeMap({
   direction,
   lines,
@@ -117,33 +110,37 @@ const LUCIDE_BUS = [
   "M2 12h19.6",
   "M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3",
   "M9 18h5",
+  "M9 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
+  "M18 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
 ];
+const LUCIDE_VIEWBOX = 24;
+const LUCIDE_STROKE = 2;
+const BUS_CHIP_HEIGHT_PX = 26;
+const BUS_ICON_INSET_PX = 3;
+const BUS_ICON_PX = 20;
+const BUS_PLATE_FONT = "700 12px";
+const ROUTE_LINE_PX = 3;
+const SELECTED_ROUTE_LINE_PX = 5;
+const STOP_DOT_ACROSS_PX = 14;
+const STOP_DOT_RING_PX = 3;
 
-/** Reads a design token from the map's page. */
 export function token(map: Map, name: string): string {
   return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
 }
 
-/**
- * Draws the `.tb-bus` mark (bus icon and plate on a round chip) for an icon
- * id made by `busIcon`, with the theme `colourRoute` appends; null when the
- * canvas cannot draw.
- */
 function drawBus(map: Map, icon: string): ImageData | null {
   const [, age, plate] = icon.split(":");
   const ratio = window.devicePixelRatio || 1;
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx || plate === undefined) return null;
-  const font = `700 12px ${token(map, "--font-sans")}`;
+  const font = `${BUS_PLATE_FONT} ${token(map, "--font-sans")}`;
   ctx.font = font;
-  /* .tb-bus: 26 tall, padding 0 space-2 0 3px, 20 px icon, space-1 gap. */
   const gap = parseFloat(token(map, "--space-1"));
-  const textX = 3 + 20 + gap;
+  const textX = BUS_ICON_INSET_PX + BUS_ICON_PX + gap;
   const w = Math.ceil(
     textX + ctx.measureText(plate).width + parseFloat(token(map, "--space-2")),
   );
-  const h = 26;
-  /* --shadow-float: "0 2px 8px rgba(...)". */
+  const h = BUS_CHIP_HEIGHT_PX;
   const [, dy = "0", blur = "0", ...color] = token(map, "--shadow-float").split(
     " ",
   );
@@ -162,18 +159,13 @@ function drawBus(map: Map, icon: string): ImageData | null {
   ctx.shadowColor = "transparent";
   const ink = token(map, "--surface");
   ctx.save();
-  ctx.translate(3, 3);
-  ctx.scale(20 / 24, 20 / 24);
+  ctx.translate(BUS_ICON_INSET_PX, BUS_ICON_INSET_PX);
+  ctx.scale(BUS_ICON_PX / LUCIDE_VIEWBOX, BUS_ICON_PX / LUCIDE_VIEWBOX);
   ctx.strokeStyle = ink;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = LUCIDE_STROKE;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const d of LUCIDE_BUS) ctx.stroke(new Path2D(d));
-  ctx.beginPath();
-  ctx.arc(7, 18, 2, 0, 2 * Math.PI);
-  ctx.moveTo(18, 18);
-  ctx.arc(16, 18, 2, 0, 2 * Math.PI);
-  ctx.stroke();
   ctx.restore();
   ctx.fillStyle = ink;
   ctx.font = font;
@@ -182,7 +174,6 @@ function drawBus(map: Map, icon: string): ImageData | null {
   return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
-/** Each route layer's colour property and the token it takes. */
 const COLOURS = [
   ["route-line-other", "line-color", "--line-strong"],
   ["route-line-selected", "line-color", "--brand"],
@@ -200,7 +191,7 @@ function addLayers(map: Map): void {
     source: "route-lines",
     filter: ["!", ["get", "selected"]],
     layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-width": 3 },
+    paint: { "line-width": ROUTE_LINE_PX },
   });
   map.addLayer({
     id: "route-line-selected",
@@ -208,14 +199,16 @@ function addLayers(map: Map): void {
     source: "route-lines",
     filter: ["get", "selected"],
     layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-width": 5 },
+    paint: { "line-width": SELECTED_ROUTE_LINE_PX },
   });
-  /* .tb-stopdot: 14 px across with a 3 px ring. */
   map.addLayer({
     id: "route-stops",
     type: "circle",
     source: "route-stops",
-    paint: { "circle-radius": 4, "circle-stroke-width": 3 },
+    paint: {
+      "circle-radius": STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
+      "circle-stroke-width": STOP_DOT_RING_PX,
+    },
   });
   map.addLayer({
     id: "route-buses",
@@ -235,10 +228,6 @@ function setData(map: Map, id: string, data: FeatureCollection): void {
   map.getSource<GeoJSONSource>(id)?.setData(data);
 }
 
-/**
- * Colours the route layers with the tokens of `theme`, which the page
- * shows. Bus icons are drawn per theme, so theirs are drawn anew.
- */
 export function colourRoute(map: Map, theme: Theme): void {
   if (!map.getLayer("route-stops")) addLayers(map);
   for (const [layer, property, name] of COLOURS) {
@@ -251,7 +240,6 @@ export function colourRoute(map: Map, theme: Theme): void {
   ]);
 }
 
-/** Draws `route` on `map`, or clears it when null. */
 export function showRoute(map: Map, route: RouteMap | null): void {
   if (!map.getLayer("route-stops")) addLayers(map);
   setData(map, "route-lines", route?.lines ?? EMPTY);

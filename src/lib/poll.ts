@@ -1,26 +1,24 @@
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind } from "./bindings/ipc";
 
-/** Waits between retries of a failing site; the last one repeats. */
-const RETRY_MS = [20_000, 40_000, 80_000, 300_000];
+const FIRST_RETRY_MS = 20_000;
+const DOUBLED_RETRIES = 3;
+const LAST_RETRY_MS = 300_000;
+const RETRY_WAITS_MS = [
+  ...Array.from({ length: DOUBLED_RETRIES }, (_, i) => FIRST_RETRY_MS * 2 ** i),
+  LAST_RETRY_MS,
+];
 
 export type Poller = {
-  /** Refreshes at once and resets the retry interval. */
   now: () => void;
   stop: () => void;
 };
 
-/**
- * Runs `refresh` while the page is visible: again `intervalMs` after a
- * success, per RETRY_MS after failures, never after `formatChanged` until
- * `now()`. `refresh` resolves to the failure kind, or `null` on success.
- */
 export function poll(
   refresh: () => Promise<FailureKind | null>,
   intervalMs: number,
 ): Poller {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // Bumped by every run and pause, so a run that returns late is dropped.
   let generation = 0;
   let failures = 0;
   let halted = false;
@@ -41,7 +39,8 @@ export function poll(
       timer = setTimeout(run, intervalMs);
     } else if (!halted) {
       failures += 1;
-      const wait = RETRY_MS[Math.min(failures, RETRY_MS.length) - 1];
+      const wait =
+        RETRY_WAITS_MS[Math.min(failures, RETRY_WAITS_MS.length) - 1];
       timer = setTimeout(run, wait);
     }
   }

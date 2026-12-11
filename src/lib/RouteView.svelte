@@ -1,18 +1,13 @@
-<!--
-  A Route's Stops with their ETAs and the buses between them, one Direction
-  per tab. `map` is what the map should draw for the shown Direction.
--->
 <script lang="ts" module>
   import type { Row } from "./bindings/ipc";
 
-  /** The route a rider picked, and where 回到 returns, such as a Station. */
   export type RouteTarget = Pick<Row, "routeGroup" | "routeId" | "routeNo"> & {
     backTo: string;
   };
 </script>
 
 <script lang="ts">
-  import { answeredAt, route, routeLine } from "./api";
+  import { answeredAtMs, route, routeLine } from "./api";
   import type {
     CommandError,
     Route,
@@ -27,6 +22,7 @@
   import { routeMap, type RouteMap } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { MS_PER_SECOND } from "./units";
 
   const REFRESH_MS = 20_000;
 
@@ -40,14 +36,13 @@
     target: RouteTarget;
     onback: () => void;
     map?: RouteMap | null;
-    /** Whether the route is a Favorite at a Stop's Station. */
     isStarred?: (stop: StarTarget) => boolean;
-    /** When given, each Stop ends with a star that calls it. */
     onstar?: (stop: StarTarget) => void;
   } = $props();
 
   let shown = $state<Route | null>(null);
   let lines = $state<RouteLine[]>([]);
+  const showListWithoutLine = () => {};
   let error = $state<CommandError | null>(null);
   let updatedAt = $state(0);
   let now = $state(Date.now());
@@ -60,20 +55,15 @@
     poller = pollCommand(() => route(group), REFRESH_MS, {
       answer: (result) => {
         shown = result;
-        updatedAt = answeredAt(result);
+        updatedAt = answeredAtMs(result);
         now = Date.now();
         error = null;
       },
       error: (err) => (error = err),
     });
-    routeLine(group).then(
-      (result) => {
-        if (current) lines = result;
-      },
-      () => {
-        /* The list still works without the line; the poll shows errors. */
-      },
-    );
+    routeLine(group).then((result) => {
+      if (current) lines = result;
+    }, showListWithoutLine);
     return () => {
       current = false;
       poller?.stop();
@@ -81,7 +71,7 @@
   });
 
   $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
+    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
     return () => clearInterval(tick);
   });
 
@@ -90,7 +80,9 @@
     shown?.directions.find((d) => d.routeId === selectedId) ??
       shown?.directions[0],
   );
-  const elapsedS = $derived(Math.max(0, Math.floor((now - updatedAt) / 1000)));
+  const elapsedS = $derived(
+    Math.max(0, Math.floor((now - updatedAt) / MS_PER_SECOND)),
+  );
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 
   $effect(() => {
@@ -107,7 +99,6 @@
       }
     | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
 
-  /** The Stops in order, each followed by the buses that last passed it. */
   const items: Item[] = $derived.by(() => {
     if (!direction) return [];
     const ages = new Map(
@@ -116,7 +107,7 @@
     return direction.stops.flatMap((stop, i): Item[] => {
       const ageS = stop.vehiclePlate ? ages.get(stop.vehiclePlate) : undefined;
       const aging =
-        ageS !== undefined && freshnessOf(ageS * 1000) !== "fresh"
+        ageS !== undefined && freshnessOf(ageS * MS_PER_SECOND) !== "fresh"
           ? positionAge(ageS)
           : null;
       const buses = direction.vehicles
@@ -236,7 +227,7 @@
         <div class="tb-busline">
           <span
             class="tb-bus"
-            class:is-old={freshnessOf(item.ageS * 1000) !== "fresh"}
+            class:is-old={freshnessOf(item.ageS * MS_PER_SECOND) !== "fresh"}
           >
             {@render busIcon()}{item.vehicle.plate} · {positionAge(item.ageS)}
           </span>

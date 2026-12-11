@@ -1,11 +1,6 @@
-<!--
-  One route's next Trip at a Station. The route number opens the route;
-  the rest of the row opens and closes its Evidence panel.
--->
 <script lang="ts" module>
   import type { Row } from "./bindings/ipc";
 
-  /** What a row shows of a Station view row or a 最愛 row. */
   export type RowData = Pick<
     Row,
     "routeGroup" | "routeId" | "routeNo" | "destination" | "eta"
@@ -36,20 +31,13 @@
     freshness: Freshness;
     onroute: (row: RowData) => void;
     check?: Check;
-    /** The Backing vehicle's position age, once over 60 s. */
     aging?: string | null;
-    /** Whether the row's Evidence panel is open. */
     open?: boolean;
     ontoggle?: () => void;
-    /** The row's Pole letter; `null` at a Station with one Pole. */
     letter?: string | null;
-    /** Whether the row's Pole is the one picked on the map. */
     selected?: boolean;
-    /** Whether the row's route is a Favorite at this Station. */
     starred?: boolean;
-    /** When given, the row ends with a star that calls it. */
     onstar?: () => void;
-    /** Centres the cells vertically, as the 最愛 rows do. */
     centered?: boolean;
   } = $props();
 

@@ -5,12 +5,10 @@ import { poll } from "./poll";
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-/** A refresh that answers each call with the next of `results`. */
 function refreshAnswering(...results: (FailureKind | null)[]) {
   return vi.fn(async () => results.shift() ?? null);
 }
 
-/** Advances the clock by `seconds` and returns how many calls it took. */
 async function callsAfter(
   refresh: ReturnType<typeof refreshAnswering>,
   seconds: number,

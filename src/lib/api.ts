@@ -1,4 +1,3 @@
-// The one module that calls Tauri commands; each rejects with a CommandError.
 import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
@@ -18,6 +17,7 @@ import type {
   Station,
   StopId,
 } from "./bindings/ipc";
+import { MS_PER_SECOND } from "./units";
 
 export function appInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("app_info");
@@ -35,7 +35,6 @@ export function route(group: RouteGroup): Promise<Route> {
   return invoke<Route>("route", { group });
 }
 
-/** {@link route}, but waits first when requests run short. */
 export function checkRoute(group: RouteGroup): Promise<Route> {
   return invoke<Route>("check_route", { group });
 }
@@ -64,7 +63,6 @@ export function favorites(): Promise<Favorite[]> {
   return invoke<Favorite[]>("favorites");
 }
 
-/** Resolves to every Favorite, the new one included. */
 export function addFavorite(target: {
   stopId: StopId;
   group: RouteGroup;
@@ -85,9 +83,8 @@ export function favoriteTimes(): Promise<FavoriteTimes> {
   return invoke<FavoriteTimes>("favorite_times");
 }
 
-/** When the site gave `answer`, in ms since the epoch. */
-export function answeredAt(answer: { ageS: number }): number {
-  return Date.now() - answer.ageS * 1000;
+export function answeredAtMs(answer: { ageS: number }): number {
+  return Date.now() - answer.ageS * MS_PER_SECOND;
 }
 
 export function isCommandError(err: unknown): err is CommandError {

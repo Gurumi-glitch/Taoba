@@ -5,11 +5,6 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
-/**
- * Stands in for MapLibre's Map, which needs WebGL. Each one keeps the
- * basemap's paint, the sources added, and the paint and layout of each
- * layer added, as MapLibre would draw them, and ignores the other calls.
- */
 const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   const maps: InstanceType<typeof FakeMap>[] = [];
 
@@ -73,7 +68,6 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     }
   }
 
-  /** Stands in for MapLibre's Marker, which needs a drawn map to place. */
   class FakeMarker {
     setLngLat() {
       return this;
@@ -111,7 +105,7 @@ function showMap(theme: Theme, rider: Rider = { kind: "none" }) {
   return render(MapView, {
     layout: "phone",
     theme,
-    inset: 0,
+    coveredBottomPx: 0,
     poles: [],
     selected: null,
     onpick: () => {},

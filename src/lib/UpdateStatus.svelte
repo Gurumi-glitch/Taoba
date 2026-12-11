@@ -1,7 +1,3 @@
-<!--
-  One line per list: how old the data is and where it comes from or, once
-  updates have failed for over 60 s, why they fail and 立即更新.
--->
 <script lang="ts" module>
   export const SOURCE = "資料來源：桃園市政府公車動態系統";
 </script>
@@ -9,6 +5,7 @@
 <script lang="ts">
   import type { CommandError } from "./bindings/ipc";
   import { freshnessOf } from "./EtaCell.svelte";
+  import { MS_PER_MINUTE, MS_PER_SECOND } from "./units";
 
   let {
     updatedAt,
@@ -16,10 +13,8 @@
     error = null,
     onretry,
   }: {
-    /** When the data last arrived, in ms since the epoch; 0 before that. */
     updatedAt: number;
     now: number;
-    /** Why the last update failed; `null` after a success. */
     error?: CommandError | null;
     onretry?: () => void;
   } = $props();
@@ -28,11 +23,11 @@
   const failed = $derived(
     error !== null && (updatedAt === 0 || freshnessOf(ageMs) !== "fresh"),
   );
-  const age = $derived(`${Math.floor(ageMs / 1000)} 秒前更新`);
+  const age = $derived(`${Math.floor(ageMs / MS_PER_SECOND)} 秒前更新`);
   const shownAge = $derived(
     updatedAt === 0
       ? null
-      : `顯示 ${Math.floor(ageMs / 60_000)} 分鐘前的資料` +
+      : `顯示 ${Math.floor(ageMs / MS_PER_MINUTE)} 分鐘前的資料` +
           (error?.kind === "formatChanged" ? " · 不會自動重試" : ""),
   );
 </script>
