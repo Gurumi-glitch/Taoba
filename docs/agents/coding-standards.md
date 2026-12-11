@@ -49,7 +49,9 @@ The Rust lints below are set in `Cargo.toml` `[lints]` and `clippy.toml`:
 - `unwrap_used`, `expect_used`, `panic`, `todo` and `unimplemented` are
   `deny` outside `#[cfg(test)]`. Return a `Result` and show the error in the
   UI.
-- `clippy::all` and `clippy::pedantic` are `deny`.
+- `clippy::all` and `clippy::pedantic` are `deny`, except
+  `missing_errors_doc`, which asks for the doc comments this file bans.
+- `as_conversions` is `deny`.
 - `print_stdout`, `print_stderr` and `dbg_macro` are `deny`. Log with
   `tracing`.
 - `max-fn-params-bools = 1`. Pass an options struct, a two-variant `enum`, or
@@ -79,13 +81,35 @@ Exception to `~/.claude/coding-style.md`: each language uses its formatter's
 default width. Rust is 100 columns (`rustfmt`). TypeScript and Svelte are 80
 columns (Prettier).
 
+## Comments, numbers and type lies
+
+Exception to `~/.claude/coding-style.md`: its comment rules do not apply.
+
+- Comment only an external API whose behaviour the code cannot show: the
+  ebus site's undocumented endpoints, fields and quirks, and the NLSC
+  basemap. One short line per non-obvious fact.
+- Those comments live only in the modules that talk to the API:
+  `src-tauri/src/ebus.rs` and `src/lib/basemap.ts`. No comment anywhere
+  else, tests included: no `///`, `//!`, `//`, `/* */` or `<!-- -->`.
+- Comment lines stay at or under 5 % of the non-blank lines of all checked
+  files together. `scripts/gate.sh` checks both rules.
+- When code needs explaining, change the code: a name, a type or a named
+  constant carries the meaning.
+- No magic numbers. A literal that carries meaning becomes a constant whose
+  name says what it is. `-1`, `0`, `1`, `2` (halves and doubles), obvious
+  indices and test data are exempt.
+- No shame comments: nothing that excuses or apologises for code.
+- No type-checker lies. TypeScript: no `as`, no `any`, no non-null `!`, no
+  `@ts-ignore`, `@ts-expect-error` or `@ts-nocheck`, no `eslint-disable`.
+  Rust: no `as` casts; convert with `From` or `TryFrom`.
+
 ## Rust
 
 ### Formatting and imports
 
 When a `use` imports several items, put each item on its own line. End the
-last item inside braces with an empty `//` comment, so `rustfmt` keeps the
-vertical layout:
+last item inside braces with an empty `//`, so `rustfmt` keeps the vertical
+layout. It ends a code line and is formatting, not a comment:
 
 ```rust
 use crate::{
@@ -96,22 +120,6 @@ use crate::{
     eta::Eta, //
 };
 ```
-
-### Comments and rustdoc
-
-- Write a `///` doc only for what the signature cannot say: invariants,
-  units, ordering, error meaning, side effects. One sentence when possible.
-  Link items with intra-doc links (``[`Eta`]``).
-- When a name feels unclear, rename it or tighten its type.
-- Put `//` comments after `///` docs on the same item.
-- Comment lines (first non-space characters `//`, `/*`, `*` or `<!--`)
-  stay at most 10 % of the non-blank lines of each tracked `src/**/*.ts`,
-  `src/**/*.svelte` and `src-tauri/src/**/*.rs` file, bindings excluded;
-  `scripts/gate.sh` checks it. A comment the name or type could carry is
-  the first to go. Keep comments for the external API first (the ebus
-  site's undocumented endpoints, fields and quirks, and the NLSC tiles),
-  one short line per non-obvious fact, and cut what this file or the code
-  already says.
 
 ### Structure
 
@@ -201,8 +209,6 @@ diff against it.
   above every item you touched.
 - A `pub use` that gives an item a second path. Import an item by its
   defining module path. Re-export only what an outside caller uses.
-- A module that takes on a new job while its `//!` doc still describes the
-  old one. Update the doc in the same change.
 - A tuple of two or more domain values in a field or return type. Make it a
   named struct. A struct literal repeated at three call sites gets a
   constructor.
