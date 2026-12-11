@@ -1,7 +1,5 @@
-//! The one client for `ebus.tycg.gov.tw`: the `csrftoken` session, one
-//! function per endpoint, the request [`schedule`], the 20 s cache of live
-//! answers shared by every screen, and the site's JSON, which no other
-//! module sees.
+//! The one client for `ebus.tycg.gov.tw`; no other module sees its JSON.
+//! Each fetch errs when the site cannot be reached or answers something else.
 pub mod schedule;
 
 use crate::domain::{
@@ -83,7 +81,6 @@ pub enum Error {
     FormatChanged,
 }
 
-/// How long a live answer is reused instead of asked again.
 const LIVE: Duration = Duration::from_secs(20);
 
 /// The site session: a cookie store holding `csrftoken`.
@@ -93,7 +90,6 @@ pub struct Client {
     /// The page that sets `csrftoken`, also sent as the `Referer`.
     home: Url,
     schedule: Schedule,
-    /// Live answers by endpoint and body, younger than [`LIVE`].
     live: Mutex<HashMap<String, Cached>>,
 }
 
@@ -110,13 +106,8 @@ struct Cached {
 }
 
 impl Client {
-    /// Builds a client for the site whose home page is `home` ([`HOME`]
-    /// outside tests), trusting only the bundled web PKI roots, whose
-    /// schedule and cache run on `clock`.
-    ///
-    /// # Errors
-    ///
-    /// Returns the reqwest error when the TLS setup fails.
+    /// `home` is [`HOME`] outside tests. Trusts only the bundled web PKI roots;
+    /// errs when the TLS setup fails.
     pub fn new(home: Url, clock: Arc<dyn Timer>) -> Result<Self, reqwest::Error> {
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
             .iter()
@@ -137,18 +128,11 @@ impl Client {
         })
     }
 
-    /// Whether a request for `purpose` would go now, without waiting for the
-    /// request cap.
     pub fn is_free(&self, purpose: Purpose) -> bool {
         self.schedule.is_free(purpose)
     }
 
     /// Fetches a **Station** by the `stop_id` of any of its **Stops**.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than arrivals.
     pub async fn stop_arrivals(&self, stop_id: &StopId) -> Result<Station, Error> {
         let body = StopArrivalsRequest {
             stop_id,
@@ -168,14 +152,8 @@ impl Client {
         Ok(station)
     }
 
-    /// Fetches today's **Trip changes** of each **Direction** in `routes`;
-    /// a **Direction** the site leaves out has none.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Refused`] when the site will not tell them, and
-    /// another [`Error`] when it cannot be reached or answers something
-    /// other than trip changes.
+    /// A **Direction** the site leaves out has no changes. Errs with
+    /// [`Error::Refused`] when the site will not tell them.
     pub async fn sch_change(
         &self,
         routes: &[RouteId],
@@ -190,13 +168,7 @@ impl Client {
         })
     }
 
-    /// Fetches the operator's reasons for the cancelled **Trips** of each
-    /// **Direction** in `routes`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than timetable changes.
+    /// The operator's reasons for the cancelled **Trips** of `routes`.
     pub async fn tt_change(
         &self,
         routes: &[RouteId],
@@ -209,11 +181,6 @@ impl Client {
     }
 
     /// The ETA of each of `directions` at its **Stop**, in order.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than one time per **Direction**.
     pub async fn fav_times(
         &self,
         directions: &[&FavoriteDirection],
@@ -254,12 +221,7 @@ impl Client {
         })
     }
 
-    /// Lists the **Stations** within `radius` metres of `at`, nearest first.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than a list of Stations.
+    /// The **Stations** within `radius` metres of `at`, nearest first.
     pub async fn nearby(&self, at: Point, radius: u32) -> Result<Nearby, Error> {
         let body = NearbyRequest {
             lat: at.lat,
@@ -280,13 +242,6 @@ impl Client {
         })
     }
 
-    /// Fetches the **Stops**, ETAs and **Vehicle positions** of every
-    /// **Direction** of one **Route**, for `purpose`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than the route.
     pub async fn route_live(&self, group: &RouteGroup, purpose: Purpose) -> Result<Route, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
@@ -301,12 +256,7 @@ impl Client {
         Ok(route)
     }
 
-    /// Fetches the lines every **Direction** of one **Route** drives along.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or a line is not
-    /// WKT.
+    /// Errs also when a line is not WKT.
     pub async fn route_line(&self, group: &RouteGroup) -> Result<Vec<RouteLine>, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
@@ -327,25 +277,13 @@ impl Client {
             })
     }
 
-    /// Lists every **Station** the site has, merged from its list of every
-    /// **Stop**.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than a list of Stops.
+    /// Every **Station**, merged from the site's list of every **Stop**.
     pub async fn all_stations(&self) -> Result<Vec<ListedStation>, Error> {
         let raw: AllStops = self.get("ibus_gis/getAllStops").await?;
         Ok(raw.into_stations())
     }
 
-    /// Lists every **Route** of every route group the site has, each
-    /// **Route** once.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the site cannot be reached or answers
-    /// something other than route groups and routes.
+    /// Every **Route** of every route group, each once.
     pub async fn all_routes(&self) -> Result<Vec<ListedRoute>, Error> {
         let groups: Vec<RawRouteGroup> = self.get("ibus_gis/getRouteGroup").await?;
         let mut routes: Vec<ListedRoute> = Vec::new();
