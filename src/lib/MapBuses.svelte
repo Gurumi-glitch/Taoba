@@ -18,10 +18,26 @@
   let placed = $state<Placed[]>([]);
   let bubbles = $state<Bubble<Placed>[]>([]);
 
+  type Size = { width: number; height: number };
+
+  let sizes: Size[] = [];
+  let spacing = { gap: 0, padding: 0 };
+
+  function measure(): void {
+    sizes = chips.map((c) => ({
+      width: c?.offsetWidth ?? 0,
+      height: c?.offsetHeight ?? 0,
+    }));
+    const style = getComputedStyle(probe);
+    spacing = {
+      gap: parseFloat(style.rowGap) || 0,
+      padding: parseFloat(style.paddingTop) || 0,
+    };
+  }
+
   function place(bus: MapBus, at: number): Placed {
     const { x, y } = map.project([bus.at.lon, bus.at.lat]);
-    const width = chips[at]?.offsetWidth ?? 0;
-    const height = chips[at]?.offsetHeight ?? 0;
+    const { width = 0, height = 0 } = sizes[at] ?? {};
     const left = bus.anchor === "left" ? x : x - width;
     const top = y - height / 2;
     const box = { left, top, right: left + width, bottom: top + height };
@@ -40,17 +56,9 @@
   }
 
   function layout(shown: MapBus[]): void {
-    const style = getComputedStyle(probe);
     const chipsNow = shown.map(place);
     placed = chipsNow;
-    bubbles = mergeBuses({
-      buses: chipsNow,
-      area: freeArea(),
-      spacing: {
-        gap: parseFloat(style.rowGap) || 0,
-        padding: parseFloat(style.paddingTop) || 0,
-      },
-    });
+    bubbles = mergeBuses({ buses: chipsNow, area: freeArea(), spacing });
   }
 
   const inRouteOrder = $derived(
@@ -66,12 +74,16 @@
   $effect(() => {
     const shown = buses;
     const relayout = () => layout(shown);
-    relayout();
+    const remeasure = () => {
+      measure();
+      relayout();
+    };
+    remeasure();
     map.on("move", relayout);
-    map.on("resize", relayout);
+    map.on("resize", remeasure);
     return () => {
       map.off("move", relayout);
-      map.off("resize", relayout);
+      map.off("resize", remeasure);
     };
   });
 </script>

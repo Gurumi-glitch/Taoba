@@ -473,6 +473,43 @@ test("zooming in splits merged buses back into their own chips", async () => {
   expect(bubbles(view.container)).toEqual([]);
 });
 
+test("panning with buses on the map measures no chip", async () => {
+  const { map } = showRoute({
+    buses: [busAt("EAL-0565", 121.3), busAt("KKA-3519", 121.4)],
+  });
+  await tick();
+  const width = vi.spyOn(HTMLElement.prototype, "offsetWidth", "get");
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get");
+  const style = vi.spyOn(window, "getComputedStyle");
+  onTestFinished(() => style.mockRestore());
+  width.mockClear();
+  height.mockClear();
+
+  for (let i = 0; i < 3; i++) {
+    map?.fire("move");
+    await tick();
+  }
+
+  expect([width, height, style].map((s) => s.mock.calls.length)).toEqual([
+    0, 0, 0,
+  ]);
+});
+
+test("buses that arrive later merge when their chips overlap", async () => {
+  const { view, props } = showRoute({ buses: [busAt("EAL-0565", 121.3)] });
+  await tick();
+
+  if (props.route) {
+    props.route = {
+      ...props.route,
+      buses: [busAt("EAL-0565", 121.3), busAt("698-U7", 121.3002)],
+    };
+  }
+  await tick();
+
+  expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
 test("a map move between closing a route and the next frame does not throw", async () => {
   const props = $state(
     mapProps(
