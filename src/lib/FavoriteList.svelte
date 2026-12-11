@@ -17,7 +17,7 @@
   } from "./bindings/ipc";
   import { ago, freshnessOf } from "./EtaCell.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
-  import { poll, type Poller } from "./poll";
+  import { poll, pollCommand, type Poller } from "./poll";
   import { FRESH_S } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -57,27 +57,16 @@
 
   $effect(() => {
     if (favorites.length === 0) return;
-    let current = true;
-    poller = poll(async () => {
-      try {
-        const result = await favoriteTimes();
-        if (current) {
-          shown = result.stations;
-          updatedAt = answeredAt(result);
-          now = Date.now();
-          error = null;
-        }
-        return null;
-      } catch (err) {
-        if (!isCommandError(err)) throw err;
-        if (current) error = err;
-        return err.kind;
-      }
-    }, REFRESH_MS);
-    return () => {
-      current = false;
-      poller?.stop();
-    };
+    poller = pollCommand(favoriteTimes, REFRESH_MS, {
+      answer: (result) => {
+        shown = result.stations;
+        updatedAt = answeredAt(result);
+        now = Date.now();
+        error = null;
+      },
+      error: (err) => (error = err),
+    });
+    return () => poller?.stop();
   });
 
   $effect(() => {

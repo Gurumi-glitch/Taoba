@@ -1,7 +1,8 @@
 // Refreshes the visible screen on an interval, backs off while the site
 // fails, and pauses while the page is hidden (app in the background, screen
 // off, window minimized).
-import type { FailureKind } from "./bindings/ipc";
+import { isCommandError } from "./api";
+import type { CommandError, FailureKind } from "./bindings/ipc";
 
 /** Waits between retries of a failing site; the last one repeats. */
 const RETRY_MS = [20_000, 40_000, 80_000, 300_000];
@@ -75,6 +76,36 @@ export function poll(
     stop: () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       pause();
+    },
+  };
+}
+
+/**
+ * Polls `command` as {@link poll} does, handing each answer and each
+ * failure to `on` until stopped.
+ */
+export function pollCommand<T>(
+  command: () => Promise<T>,
+  intervalMs: number,
+  on: { answer: (answer: T) => void; error: (err: CommandError) => void },
+): Poller {
+  let stopped = false;
+  const poller = poll(async () => {
+    try {
+      const answer = await command();
+      if (!stopped) on.answer(answer);
+      return null;
+    } catch (err) {
+      if (!isCommandError(err)) throw err;
+      if (!stopped) on.error(err);
+      return err.kind;
+    }
+  }, intervalMs);
+  return {
+    now: poller.now,
+    stop: () => {
+      stopped = true;
+      poller.stop();
     },
   };
 }

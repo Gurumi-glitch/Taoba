@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    answeredAt,
-    evidence as evidenceOf,
-    isCommandError,
-    station,
-  } from "./api";
+  import { answeredAt, evidence as evidenceOf, station } from "./api";
   import type {
     Check,
     CommandError,
@@ -15,7 +10,7 @@
     Station,
     StopId,
   } from "./bindings/ipc";
-  import { poll, type Poller } from "./poll";
+  import { pollCommand, type Poller } from "./poll";
   import { ago, freshnessOf } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { busMap, FRESH_S, type RouteMap } from "./routeMap";
@@ -72,32 +67,17 @@
 
   $effect(() => {
     const id = stopId;
-    let current = true;
     opened = null;
-    poller = poll(async () => {
-      try {
-        const result = await station(id);
-        if (current) {
-          shown = result;
-          updatedAt = answeredAt(result);
-          now = Date.now();
-          error = null;
-        }
-        return null;
-      } catch (err) {
-        if (!isCommandError(err)) {
-          throw err;
-        }
-        if (current) {
-          error = err;
-        }
-        return err.kind;
-      }
-    }, REFRESH_MS);
-    return () => {
-      current = false;
-      poller?.stop();
-    };
+    poller = pollCommand(() => station(id), REFRESH_MS, {
+      answer: (result) => {
+        shown = result;
+        updatedAt = answeredAt(result);
+        now = Date.now();
+        error = null;
+      },
+      error: (err) => (error = err),
+    });
+    return () => poller?.stop();
   });
 
   $effect(() => {
@@ -110,34 +90,24 @@
     evidence = null;
     evidenceError = null;
     if (!target) return;
-    let current = true;
-    const checker = poll(async () => {
-      try {
-        const result = await evidenceOf({
+    const checker = pollCommand(
+      () =>
+        evidenceOf({
           group: target.routeGroup,
           routeId: target.routeId,
           stopId: target.stopId,
-        });
-        if (current) {
+        }),
+      CHECK_MS,
+      {
+        answer: (result) => {
           evidence = result;
           checkedAt = answeredAt(result);
           evidenceError = null;
-        }
-        return null;
-      } catch (err) {
-        if (!isCommandError(err)) {
-          throw err;
-        }
-        if (current) {
-          evidenceError = err;
-        }
-        return err.kind;
-      }
-    }, CHECK_MS);
-    return () => {
-      current = false;
-      checker.stop();
-    };
+        },
+        error: (err) => (evidenceError = err),
+      },
+    );
+    return () => checker.stop();
   });
 
   function toggle(row: Row): void {

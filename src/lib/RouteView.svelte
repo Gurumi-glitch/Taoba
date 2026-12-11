@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { answeredAt, isCommandError, route, routeLine } from "./api";
+  import { answeredAt, route, routeLine } from "./api";
   import type {
     CommandError,
     Route,
@@ -23,7 +23,7 @@
   } from "./bindings/ipc";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { ago, freshnessOf } from "./EtaCell.svelte";
-  import { poll, type Poller } from "./poll";
+  import { pollCommand, type Poller } from "./poll";
   import { FRESH_S, routeMap, type RouteMap } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -57,26 +57,15 @@
   $effect(() => {
     const group = target.routeGroup;
     let current = true;
-    poller = poll(async () => {
-      try {
-        const result = await route(group);
-        if (current) {
-          shown = result;
-          updatedAt = answeredAt(result);
-          now = Date.now();
-          error = null;
-        }
-        return null;
-      } catch (err) {
-        if (!isCommandError(err)) {
-          throw err;
-        }
-        if (current) {
-          error = err;
-        }
-        return err.kind;
-      }
-    }, REFRESH_MS);
+    poller = pollCommand(() => route(group), REFRESH_MS, {
+      answer: (result) => {
+        shown = result;
+        updatedAt = answeredAt(result);
+        now = Date.now();
+        error = null;
+      },
+      error: (err) => (error = err),
+    });
     routeLine(group).then(
       (result) => {
         if (current) lines = result;
