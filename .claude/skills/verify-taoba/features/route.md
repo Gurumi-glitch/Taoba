@@ -98,8 +98,8 @@ dark.
 - The map basemap, lines and Stop dots are WebGL. A shot of them under Xvfb
   may come out blank. Bus chips, the merged icon and the bubble are HTML
   and show either way, and so do the Stop names.
-- A bus chip draws over Stop names, so a bus at the picked Stop can cover
-  its name.
+- A bus chip draws over Stop names, except the picked Stop's name, which
+  draws over the chips.
 - The row's click scrolls the list in WebDriver; the first shot after a
   pick can show basemap tiles still loading.
 - Ages tick each second between refreshes, so a chip can turn grey or
