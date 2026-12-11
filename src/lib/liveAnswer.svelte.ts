@@ -16,24 +16,34 @@ export function now(): number {
   return Date.now();
 }
 
-type Answered = { ageS: number };
+type Answered = Parameters<typeof answeredAtMs>[0];
 
-export type Kept<T> = { answer: T | null; answeredAtMs: number };
+type Kept<T> = { answer: T | null; answeredAtMs: number };
 
 export class LiveAnswer<T extends Answered> {
-  answer = $state<T | null>(null);
-  error = $state<CommandError | null>(null);
-  answeredAtMs = $state(0);
+  #answer = $state<T | null>(null);
+  #error = $state<CommandError | null>(null);
+  #answeredAtMs = $state(0);
   #poller: Poller | undefined;
 
-  #ageMs = $derived(Math.max(0, now() - this.answeredAtMs));
+  #ageMs = $derived(Math.max(0, now() - this.#answeredAtMs));
   elapsedS = $derived(Math.floor(this.#ageMs / MS_PER_SECOND));
   freshness = $derived(freshnessOf(this.#ageMs));
 
   constructor(kept?: Kept<T>) {
     if (!kept) return;
-    this.answer = kept.answer;
-    this.answeredAtMs = kept.answeredAtMs;
+    this.#answer = kept.answer;
+    this.#answeredAtMs = kept.answeredAtMs;
+  }
+
+  get answer(): T | null {
+    return this.#answer;
+  }
+  get error(): CommandError | null {
+    return this.#error;
+  }
+  get answeredAtMs(): number {
+    return this.#answeredAtMs;
   }
 
   start(
@@ -43,11 +53,11 @@ export class LiveAnswer<T extends Answered> {
     const poller = untrack(() =>
       pollCommand(command, intervalMs, {
         answer: (answer) => {
-          this.answer = answer;
-          this.answeredAtMs = answeredAtMs(answer);
-          this.error = null;
+          this.#answer = answer;
+          this.#answeredAtMs = answeredAtMs(answer);
+          this.#error = null;
         },
-        error: (err) => (this.error = err),
+        error: (err) => (this.#error = err),
       }),
     );
     this.#poller = poller;

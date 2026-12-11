@@ -75,6 +75,7 @@
   const rest: Row[] = $derived(
     live.answer?.rows.filter((r) => !picked || r.pole !== picked.id) ?? [],
   );
+  const label = $derived(live.answer ? `${live.answer.name} 到站` : "到站");
   const caption = $derived.by(() => {
     if (!live.answer) return "";
     if (picked)
@@ -116,10 +117,7 @@
   {/if}
 {/snippet}
 
-<section
-  class="station"
-  aria-label={live.answer ? `${live.answer.name} 到站` : "到站"}
->
+<section class="station" aria-label={label}>
   <header class="head" class:with-back={onback}>
     {#if onback}
       <button
