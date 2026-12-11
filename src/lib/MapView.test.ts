@@ -80,15 +80,24 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   }
 
   class FakeMarker {
+    element: HTMLElement | undefined;
+
+    constructor(options?: { element?: HTMLElement }) {
+      this.element = options?.element;
+    }
+
     setLngLat() {
       return this;
     }
 
-    addTo() {
+    addTo(map: FakeMap) {
+      if (this.element) map.container?.append(this.element);
       return this;
     }
 
-    remove() {}
+    remove() {
+      this.element?.remove();
+    }
   }
 
   return { FakeMap, FakeMarker, maps };
@@ -262,4 +271,14 @@ test("a single-Pole Station stays within the basemap's sharp zooms", () => {
   );
 
   expect(maps.at(-1)?.framedMaxZoom).toBe(16);
+});
+
+test("the selected Pole's letter is drawn above the others", async () => {
+  const view = showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+
+  await view.rerender({ selected: "1340" });
+
+  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
+  expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
+  expect(letters.at(-1)?.ariaPressed).toBe("true");
 });

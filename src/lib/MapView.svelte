@@ -253,7 +253,11 @@
   $effect(() => {
     const onMap = map;
     if (!onMap) return;
-    const markers = lettered.map((p) =>
+    const selectedLast = [
+      ...lettered.filter((p) => p.id !== selected),
+      ...lettered.filter((p) => p.id === selected),
+    ];
+    const markers = selectedLast.map((p) =>
       new Marker({ element: poleButton(p) })
         .setLngLat([p.position.lon, p.position.lat])
         .addTo(onMap),
