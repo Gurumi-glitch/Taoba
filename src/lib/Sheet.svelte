@@ -25,13 +25,36 @@
   };
 
   const current = $derived(STOPS[stop]);
+  let section: HTMLElement;
+  let sliding = 0;
+
+  function isOwnSlide(e: TransitionEvent): boolean {
+    return e.target === section && e.propertyName === "height";
+  }
+
+  function settle(e: TransitionEvent): void {
+    if (!isOwnSlide(e)) return;
+    sliding -= 1;
+    if (sliding === 0) height = section.offsetHeight;
+  }
 </script>
 
 <section
   class="tb-sheet sheet"
   aria-label={label}
   style:height={current.css}
-  bind:offsetHeight={height}
+  bind:this={section}
+  bind:offsetHeight={
+    null,
+    (h) => {
+      if (sliding === 0 && typeof h === "number") height = h;
+    }
+  }
+  ontransitionrun={(e) => {
+    if (isOwnSlide(e)) sliding += 1;
+  }}
+  ontransitionend={settle}
+  ontransitioncancel={settle}
 >
   <button
     class="grip"
