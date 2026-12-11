@@ -26,7 +26,7 @@
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   import type { Feature, FeatureCollection } from "geojson";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type {
     ListedStation,
     Point,
@@ -81,7 +81,7 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
-    onlocate: () => void;
+    onlocate: () => Promise<void>;
     onsearch?: () => void;
     route: RouteMap | null;
     open: Opened;
@@ -126,6 +126,7 @@
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
   let riderMovedRow: string | null = null;
+  let locating = false;
   let movedTo: {
     stop: PickedStop;
     coveredBottomPx: number;
@@ -273,13 +274,22 @@
       center: [focus.lon, focus.lat] satisfies LngLatLike,
       zoom: NEARBY_RADIUS_ZOOM,
     };
-    if (beforeFrame) beforeFrame = camera;
-    else map?.jumpTo(camera);
+    if (beforeFrame && !locating) {
+      beforeFrame = camera;
+      return;
+    }
+    map?.jumpTo(camera);
+    if (!locating) return;
+    beforeFrame = null;
+    if (untrack(() => framesRow))
+      riderMovedRow = untrack(() => route?.row) ?? null;
   });
 
-  function locateRider(): void {
-    beforeFrame = null;
-    onlocate();
+  async function locateRider(): Promise<void> {
+    locating = true;
+    await onlocate();
+    await tick();
+    locating = false;
   }
 
   function hasRoomForMark(): boolean {

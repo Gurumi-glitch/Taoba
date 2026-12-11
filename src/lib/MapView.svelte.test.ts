@@ -195,7 +195,7 @@ function mapProps(
     rider,
     onopen: () => {},
     onmove: () => {},
-    onlocate: () => {},
+    onlocate: async () => {},
     route: null,
     open: { kind: "none" },
     picked: null,
@@ -864,7 +864,9 @@ test("回到我的位置 leaves the frame for the rider's position", async () =>
       { open: STATION_OPEN },
     ),
   );
-  props.onlocate = () => (props.focus = FIX);
+  props.onlocate = async () => {
+    props.focus = FIX;
+  };
   render(MapView, props);
   await tick();
 
@@ -971,6 +973,50 @@ test("after the rider pans, a check without the bus keeps the rider's camera", a
   props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
   await tick();
   expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("after 回到我的位置, an open row's moved bus keeps the rider's position", async () => {
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" } },
+  );
+  props.rider = { kind: "found", at: FIX, accuracy: 10 };
+  props.onlocate = async () => {
+    props.focus = FIX;
+  };
+  await tick();
+
+  screen.getByRole("button", { name: "回到我的位置" }).click();
+  await vi.waitFor(() =>
+    expect(map?.camera).toEqual({ center: [FIX.lon, FIX.lat], zoom: 16 }),
+  );
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera).toEqual({ center: [FIX.lon, FIX.lat], zoom: 16 });
+});
+
+test("回到我的位置 without a fix still returns to the camera before the frame", async () => {
+  const props = $state(
+    mapProps(
+      "dark",
+      { kind: "found", at: FIX, accuracy: 10 },
+      { onlocate: async () => {} },
+    ),
+  );
+  render(MapView, props);
+  await tick();
+  const before = maps.at(-1)?.camera;
+  props.open = STATION_OPEN;
+  await tick();
+
+  screen.getByRole("button", { name: "回到我的位置" }).click();
+  await tick();
+  await tick();
+  props.open = { kind: "none" };
+  await tick();
+
+  expect(maps.at(-1)?.camera).toEqual(before);
 });
 
 test("after the rider pans a route, a Direction switch frames the new Direction", async () => {
