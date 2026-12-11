@@ -5,7 +5,13 @@ import type {
   Point as GeoJSONPoint,
 } from "geojson";
 import type { GeoJSONSource, Map } from "maplibre-gl";
-import type { Direction, Point, RouteId, RouteLine } from "./bindings/ipc";
+import type {
+  Direction,
+  Point,
+  RouteId,
+  RouteLine,
+  RouteStop,
+} from "./bindings/ipc";
 import { freshnessOf } from "./EtaCell.svelte";
 import { MS_PER_SECOND } from "./units";
 
@@ -20,9 +26,11 @@ export type MapBus = {
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
+export type StopName = Pick<RouteStop, "stopId" | "name">;
+
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
-  stops: FeatureCollection<GeoJSONPoint>;
+  stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
   bounds: [southWest: [number, number], northEast: [number, number]] | null;
 };
@@ -138,10 +146,10 @@ export function routeMap({
     },
     stops: {
       type: "FeatureCollection",
-      features: direction.stops.map((s): Feature<GeoJSONPoint> => ({
+      features: direction.stops.map((s): Feature<GeoJSONPoint, StopName> => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: point(s.position) },
-        properties: {},
+        properties: { stopId: s.stopId, name: s.name },
       })),
     },
     buses,
@@ -153,7 +161,7 @@ const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
-const STOP_DOT_ACROSS_PX = 14;
+export const STOP_DOT_ACROSS_PX = 14;
 const STOP_DOT_RING_PX = 3;
 
 export function token(map: Map, name: string): string {
@@ -219,6 +227,21 @@ function overlaps(a: Box, b: Box): boolean {
   return (
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
   );
+}
+
+export function clearOfEarlier({
+  boxes,
+  blocked,
+}: {
+  boxes: Box[];
+  blocked: Box[];
+}): boolean[] {
+  const kept: Box[] = [...blocked];
+  return boxes.map((box) => {
+    if (kept.some((k) => overlaps(k, box))) return false;
+    kept.push(box);
+    return true;
+  });
 }
 
 export function overlapGroups<T extends { box: Box }>(chips: T[]): T[][] {

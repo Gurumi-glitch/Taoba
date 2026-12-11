@@ -273,3 +273,23 @@ test("each Stop has a star, pressed where the route is a Favorite", async () => 
     stopId: "中壢工業區",
   });
 });
+
+test("tapping a Stop row picks that Stop, its star only stars", async () => {
+  const onstop = vi.fn();
+  const onstar = vi.fn();
+  render(RouteView, {
+    props: { target, onback: () => {}, onstar, onstop },
+  });
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /內壢國中/ }),
+  );
+  expect(onstop).toHaveBeenCalledWith(go.stops[2]);
+
+  onstop.mockClear();
+  const stars = screen.getAllByRole("button", { name: "把 1 加入最愛" });
+  if (!stars[2]) throw new Error("no third star");
+  await fireEvent.click(stars[2]);
+  expect(onstar).toHaveBeenCalledOnce();
+  expect(onstop).not.toHaveBeenCalled();
+});

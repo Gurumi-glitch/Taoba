@@ -5,7 +5,7 @@ import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { ComponentProps } from "svelte";
 import type { ListedStation } from "./bindings/ipc";
-import type { MapBus } from "./routeMap";
+import type { MapBus, RouteMap } from "./routeMap";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -194,6 +194,7 @@ function mapProps(
     onlocate: () => {},
     route: null,
     open: { kind: "none" },
+    picked: null,
     ...more,
   };
 }
@@ -402,30 +403,35 @@ function busAt(chip: string, lon: number): MapBus {
   return { chip, old: false, at: { lat: 24.99, lon }, anchor: "left" };
 }
 
-function showBuses(buses: MapBus[], pxPerDegree: number) {
+function showRoute(
+  parts: Partial<RouteMap>,
+  more: Partial<ComponentProps<typeof MapView>> = {},
+) {
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
     CHIP_PX.width,
   );
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
     CHIP_PX.height,
   );
-  const view = showMap(
-    "dark",
-    { kind: "none" },
-    {
-      route: {
-        lines: { type: "FeatureCollection", features: [] },
-        stops: { type: "FeatureCollection", features: [] },
-        buses,
-        bounds: null,
-      },
-      open: { kind: "route" },
-    },
+  const route: RouteMap = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: null,
+    ...parts,
+  };
+  const props = $state(
+    mapProps(
+      "dark",
+      { kind: "none" },
+      { route, open: { kind: "route" }, ...more },
+    ),
   );
+  const view = render(MapView, props);
   const map = maps.at(-1);
-  if (map) map.pxPerDegree = pxPerDegree;
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
   map?.load();
-  return { view, map };
+  return { view, map, props };
 }
 
 function chipsShown(container: HTMLElement): string[] {
@@ -441,14 +447,13 @@ function bubbles(container: HTMLElement): string[][] {
 }
 
 test("buses whose chips would overlap merge into one icon and a bubble", async () => {
-  const { view } = showBuses(
-    [
+  const { view } = showRoute({
+    buses: [
       busAt("EAL-0565", 121.3),
       busAt("698-U7", 121.3002),
       busAt("KKA-3519", 121.4),
     ],
-    PX_PER_DEGREE_AT_ZOOM.z13,
-  );
+  });
   await tick();
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
@@ -456,10 +461,9 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 });
 
 test("zooming in splits merged buses back into their own chips", async () => {
-  const { view, map } = showBuses(
-    [busAt("EAL-0565", 121.3), busAt("698-U7", 121.3002)],
-    PX_PER_DEGREE_AT_ZOOM.z13,
-  );
+  const { view, map } = showRoute({
+    buses: [busAt("EAL-0565", 121.3), busAt("698-U7", 121.3002)],
+  });
   await tick();
   if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z17;
   map?.fire("move");
@@ -499,8 +503,137 @@ test("a map move between closing a route and the next frame does not throw", asy
 test("showing buses raises no Svelte warning", async () => {
   const warn = vi.spyOn(console, "warn");
   onTestFinished(() => warn.mockRestore());
-  showBuses([busAt("EAL-0565", 121.3)], PX_PER_DEGREE_AT_ZOOM.z13);
+  showRoute({ buses: [busAt("EAL-0565", 121.3)] });
   await tick();
 
   expect(warn).not.toHaveBeenCalled();
+});
+
+function stopsAt(lons: number[]): RouteMap["stops"] {
+  return {
+    type: "FeatureCollection",
+    features: lons.map((lon, i) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [lon, 24.99] },
+      properties: { stopId: `s${i}`, name: `站${i}` },
+    })),
+  };
+}
+
+function namesShown(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".name:not(.hidden)")].map(
+    (n) => n.textContent?.trim() ?? "",
+  );
+}
+
+test("each Stop of the route has its name beside its dot", async () => {
+  const { view } = showRoute({ stops: stopsAt([121.3, 121.31]) });
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站0", "站1"]);
+});
+
+test("names that would overlap hide, and zooming in shows them", async () => {
+  const { view, map } = showRoute({
+    stops: stopsAt([121.3, 121.3002, 121.31]),
+  });
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站1", "站2"]);
+
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z17;
+  map?.fire("move");
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站0", "站1", "站2"]);
+});
+
+test("switching Direction swaps the names", async () => {
+  const { view, props } = showRoute({ stops: stopsAt([121.3]) });
+  await tick();
+
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [121.4, 24.99] },
+          properties: { stopId: "x", name: "桃園巨蛋" },
+        },
+      ],
+    },
+    buses: [],
+    bounds: null,
+  };
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["桃園巨蛋"]);
+});
+
+test("a picked Stop centres the map at z16 or closer, its name shows above the buses", async () => {
+  const { view, map, props } = showRoute({ stops: stopsAt([121.3, 121.3002]) });
+  await tick();
+
+  props.picked = { stopId: "s1", position: { lat: 24.99, lon: 121.3002 } };
+  await tick();
+
+  expect(map?.camera).toEqual({ center: [121.3002, 24.99], zoom: 16 });
+  expect(namesShown(view.container)).toEqual(["站1"]);
+  const above = view.container.querySelectorAll(".name.picked");
+  expect([...above].map((n) => n.textContent?.trim())).toEqual(["站1"]);
+});
+
+test("picking the same Stop again after a pan centres it again", async () => {
+  const { map, props } = showRoute({ stops: stopsAt([121.3]) });
+  const at = { lat: 24.99, lon: 121.3 };
+  props.picked = { stopId: "s0", position: at };
+  await tick();
+  map?.jumpTo({ center: [121.5, 25], zoom: 18 });
+
+  props.picked = { stopId: "s0", position: at };
+  await tick();
+
+  expect(map?.camera).toEqual({ center: [121.3, 24.99], zoom: 18 });
+});
+
+test("a sheet that leaves no room keeps the map until it lowers", async () => {
+  const { map, props } = showRoute(
+    { stops: stopsAt([121.3]) },
+    {
+      coveredBottomPx: PHONE_HEIGHT_PX - 20,
+    },
+  );
+  props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
+  await tick();
+
+  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
+
+  props.coveredBottomPx = 452;
+  await tick();
+
+  expect(map?.camera.center).toEqual([121.3, 24.99]);
+  expect(map?.padding).toMatchObject({ top: 64, bottom: 452 });
+});
+
+test("after a Direction switch, a sheet move frames the new Direction", async () => {
+  const go: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.4, 25],
+  ];
+  const back: RouteMap["bounds"] = [
+    [121.2, 24.8],
+    [121.3, 24.9],
+  ];
+  const { map, props } = showRoute({ stops: stopsAt([121.3]), bounds: go });
+  props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
+  await tick();
+
+  props.route = props.route && { ...props.route, bounds: back };
+  await tick();
+  props.coveredBottomPx = 100;
+  await tick();
+
+  expect(map?.camera.center).toEqual(back);
 });

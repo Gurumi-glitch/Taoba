@@ -112,7 +112,16 @@ const ROUTE_T105: Route = {
     {
       routeId: "LHY10501",
       destination: "桃園區公所",
-      stops: [],
+      stops: [
+        {
+          stopId: "13209",
+          name: "桃園火車站",
+          position: { lat: 24.990577, lon: 121.313636 },
+          eta: { kind: "minutes", value: 4 },
+          vehiclePlate: null,
+          check: { kind: "noVehicle" },
+        },
+      ],
       vehicles: [],
     },
   ],
@@ -391,6 +400,23 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
   );
   expect(sheet.style.height).toBe("var(--sheet-station)");
   await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("picking a Stop from a full sheet lowers it to half", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  const sheet = screen.getByRole("region", { name: "路線 T105" });
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /^桃園火車站/ }),
+  );
+
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 

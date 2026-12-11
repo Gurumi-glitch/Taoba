@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
 import {
   bubbleRows,
+  clearOfEarlier,
   mergeBuses,
   overlapGroups,
   routeMap,
@@ -95,6 +96,25 @@ test("the Stops of the selected Direction are points", () => {
   expect(map.stops.features.map((f) => f.geometry.coordinates)).toEqual([
     [121.22, 24.95],
   ]);
+});
+
+test("each Stop point carries its id and name", () => {
+  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+
+  expect(map.stops.features.map((f) => f.properties)).toEqual([
+    { stopId: "5176", name: "中壢分局" },
+  ]);
+});
+
+test("a name that overlaps an earlier kept name or a blocked box is dropped", () => {
+  const box = (left: number) => ({ left, top: 0, right: left + 10, bottom: 5 });
+
+  expect(
+    clearOfEarlier({
+      boxes: [box(0), box(5), box(10), box(12), box(30)],
+      blocked: [box(32)],
+    }),
+  ).toEqual([true, false, true, false, false]);
 });
 
 test("buses are normal up to 60 s of position age, grey to 5 min, hidden after", () => {
