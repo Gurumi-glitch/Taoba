@@ -35,8 +35,8 @@
   } from "./bindings/ipc";
   import type { Rider } from "./location";
   import {
+    NLSC_DETAIL_LAYER_MIN_ZOOM,
     NLSC_DETAIL_MAX_ZOOM,
-    NLSC_DETAIL_MIN_ZOOM,
     NLSC_DETAIL_SOURCE,
     NLSC_SOURCE,
   } from "./basemap";
@@ -147,7 +147,7 @@
               id: "nlsc-detail",
               type: "raster",
               source: "nlsc-detail",
-              minzoom: NLSC_DETAIL_MIN_ZOOM,
+              minzoom: NLSC_DETAIL_LAYER_MIN_ZOOM,
               paint,
             },
           ],

@@ -10,6 +10,10 @@ export const NLSC_OPEN_MAX_ZOOM = 15;
 // EMAP16 is EMAP6 without house numbers, which EMAP6 draws at z19.
 export const NLSC_DETAIL_MIN_ZOOM = NLSC_OPEN_MAX_ZOOM + 1;
 export const NLSC_DETAIL_MAX_ZOOM = 19;
+// MapLibre picks raster tiles by the rounded zoom, so z16 tiles serve from 15.5.
+const RASTER_ROUNDING_ZOOM = 0.5;
+export const NLSC_DETAIL_LAYER_MIN_ZOOM =
+  NLSC_DETAIL_MIN_ZOOM - RASTER_ROUNDING_ZOOM;
 
 export const NLSC_SOURCE: RasterSourceSpecification = {
   type: "raster",
