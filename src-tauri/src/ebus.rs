@@ -73,6 +73,8 @@ pub enum Error {
     Unavailable,
     #[error("{}", Error::Unavailable)]
     Refused,
+    #[error("{}", Error::Unavailable)]
+    Busy,
     #[error("公車網站改版了，這個 app 需要更新")]
     FormatChanged,
 }
@@ -121,10 +123,6 @@ impl Client {
         })
     }
 
-    pub fn is_free(&self, purpose: Purpose) -> bool {
-        self.schedule.is_free(purpose)
-    }
-
     /// Any `stop_id` of the **Station** returns all of it.
     pub async fn stop_arrivals(
         &self,
@@ -163,6 +161,9 @@ impl Client {
             Error::FormatChanged
         })
     }
+
+    /// The site answers 400 to a `ttChange` for more **Directions**.
+    pub const TT_CHANGE_MAX_DIRECTIONS: usize = 2;
 
     pub async fn tt_change(
         &self,
@@ -358,7 +359,7 @@ impl Client {
 
     /// GET endpoints need no session.
     async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, Error> {
-        self.schedule.slot(Purpose::Refresh).await;
+        self.schedule.slot(Purpose::Refresh).await?;
         let response = self
             .http
             .get(format!("{}{endpoint}/", self.home))
@@ -375,7 +376,7 @@ impl Client {
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<reqwest::Response, Error> {
-        self.schedule.slot(purpose).await;
+        self.schedule.slot(purpose).await?;
         tracing::debug!("{purpose:?} POST {endpoint}");
         self.http
             .post(format!("{}{endpoint}/", self.home))
@@ -400,7 +401,8 @@ impl Client {
     }
 
     async fn load_session(&self, purpose: Purpose) -> Result<(), Error> {
-        self.schedule.slot(purpose).await;
+        self.schedule.slot(purpose).await?;
+        tracing::debug!("{purpose:?} GET session");
         let response = self
             .http
             .get(self.home.clone())

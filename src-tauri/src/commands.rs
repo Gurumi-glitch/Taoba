@@ -73,7 +73,9 @@ impl From<ebus::Error> for CommandError {
     fn from(err: ebus::Error) -> Self {
         let kind = match err {
             ebus::Error::Offline => FailureKind::Offline,
-            ebus::Error::Unavailable | ebus::Error::Refused => FailureKind::Unavailable,
+            ebus::Error::Unavailable | ebus::Error::Refused | ebus::Error::Busy => {
+                FailureKind::Unavailable
+            }
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
         };
         CommandError {
@@ -2372,6 +2374,7 @@ mod tests {
     struct Recording {
         clock: Arc<FakeClock>,
         sent: Arc<std::sync::Mutex<Vec<Sent>>>,
+        sch_change: ResponseTemplate,
     }
 
     impl wiremock::Respond for Recording {
@@ -2383,9 +2386,11 @@ mod tests {
                 at,
             });
             let ok = ResponseTemplate::new(200);
-            let with_shape = request
-                .body_json::<Value>()
-                .is_ok_and(|b| b["withShape"] == json!(true));
+            let body = request.body_json::<Value>().unwrap_or_default();
+            let with_shape = body["withShape"] == json!(true);
+            let directions = body["routeIds"]
+                .as_str()
+                .map_or(0, |ids| ids.split(',').count());
             match path.as_str() {
                 "/ibusWeb/" => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
                 FAV_TIMES => every_fav_in_5_minutes(request),
@@ -2396,7 +2401,10 @@ mod tests {
                 ROUTE_GROUP => ok.set_body_json(sample("routeGroup.json")),
                 ROUTES_BY_CLASS => ok.set_body_json(sample("rbc.json")),
                 STOP_ARRIVALS => ok.set_body_json(sample("stopArrivals_spot_13209.json")),
-                SCH_CHANGE => ok.set_body_json(sample("schChange.json")),
+                SCH_CHANGE => self.sch_change.clone(),
+                TT_CHANGE if directions > 2 => {
+                    ResponseTemplate::new(400).set_body_json(json!({"error": "bad_request"}))
+                }
                 TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
                 _ => ResponseTemplate::new(404),
             }
@@ -2412,12 +2420,22 @@ mod tests {
 
     impl Rig {
         async fn new(dir: &TempDir, saved: &Value) -> Self {
+            let sch_change = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+            Rig::with_sch_change(dir, saved, sch_change).await
+        }
+
+        async fn with_sch_change(
+            dir: &TempDir,
+            saved: &Value,
+            sch_change: ResponseTemplate,
+        ) -> Self {
             let site = MockServer::start().await;
             let clock = Arc::<FakeClock>::default();
             let sent = Arc::default();
             let recording = Recording {
                 clock: Arc::clone(&clock),
                 sent: Arc::clone(&sent),
+                sch_change,
             };
             Mock::given(wiremock::matchers::any())
                 .respond_with(recording)
@@ -2545,8 +2563,11 @@ mod tests {
         assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0]);
     }
 
+    const TAP_ANSWERED_WITHIN: Duration = Duration::from_secs(3);
+
     async fn open_13209_after_1_s(rig: &Rig) {
         rig.sleep_s(1).await;
+        let tapped = rig.clock.now();
         let opened = station(
             rig.app.state(),
             rig.app.state(),
@@ -2555,6 +2576,8 @@ mod tests {
         )
         .await;
         to_ui(opened).unwrap();
+        let took = rig.clock.now().saturating_sub(tapped);
+        assert!(took < TAP_ANSWERED_WITHIN, "the Station took {took:?}");
     }
 
     #[tokio::test]
@@ -2604,10 +2627,49 @@ mod tests {
         };
         nearby(rig.app.state(), at, TAP).await.unwrap();
         stations(rig.app.state(), rig.app.state()).await.unwrap();
+    }
+
+    async fn launch_and_load_the_catalogue(rig: &Rig) {
+        launch_on_nearby(rig).await;
         routes(rig.app.state(), rig.app.state()).await.unwrap();
     }
 
-    const ROUTE_ANSWERED_WITHIN: Duration = Duration::from_secs(3);
+    fn three_directions_at_13209_suspended() -> ResponseTemplate {
+        let day = json!({"whole_day": true, "items": []});
+        let routes = json!({"LHY102": day, "LHY220101": day, "LHY50571": day});
+        ResponseTemplate::new(200).set_body_json(json!({"routes": routes}))
+    }
+
+    #[tokio::test]
+    async fn a_station_opened_after_launch_asks_reasons_2_directions_at_a_time() {
+        let dir = TempDir::new().unwrap();
+        let sch_change = three_directions_at_13209_suspended();
+        let rig = Rig::with_sch_change(&dir, &json!([]), sch_change).await;
+
+        side_by_side(
+            &rig.clock,
+            launch_on_nearby(&rig),
+            open_13209_after_1_s(&rig),
+        )
+        .await;
+
+        assert_eq!(rig.times_at(TT_CHANGE), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_station_opened_after_launch_does_not_wait_to_renew_the_session_for_trip_changes() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::with_sch_change(&dir, &json!([]), ResponseTemplate::new(403)).await;
+
+        side_by_side(
+            &rig.clock,
+            launch_on_nearby(&rig),
+            open_13209_after_1_s(&rig),
+        )
+        .await;
+
+        assert!(rig.busiest_minute() <= 12);
+    }
 
     async fn open_13209_then_a_route(rig: &Rig) {
         open_13209_after_1_s(rig).await;
@@ -2620,7 +2682,7 @@ mod tests {
             .unwrap();
         route_line(app.state(), app.state(), group()).await.unwrap();
         let took = rig.clock.now().saturating_sub(tapped);
-        assert!(took < ROUTE_ANSWERED_WITHIN, "the route took {took:?}");
+        assert!(took < TAP_ANSWERED_WITHIN, "the route took {took:?}");
     }
 
     #[tokio::test]
@@ -2630,7 +2692,7 @@ mod tests {
 
         side_by_side(
             &rig.clock,
-            launch_on_nearby(&rig),
+            launch_and_load_the_catalogue(&rig),
             open_13209_then_a_route(&rig),
         )
         .await;

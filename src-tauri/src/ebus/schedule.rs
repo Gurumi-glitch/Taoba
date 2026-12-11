@@ -1,3 +1,4 @@
+use super::Error;
 use crate::domain::Priority;
 use std::{
     collections::VecDeque,
@@ -92,18 +93,16 @@ impl Schedule {
         self.clock.now()
     }
 
-    pub async fn slot(&self, purpose: Purpose) {
+    pub async fn slot(&self, purpose: Purpose) -> Result<(), Error> {
         while let Some(free_at) = self.take(purpose) {
+            if matches!(purpose, Purpose::TripChange) {
+                tracing::debug!("{purpose:?} request skipped: no slot until {free_at:?}");
+                return Err(Error::Busy);
+            }
             tracing::debug!("{purpose:?} request waits until {free_at:?}");
             self.clock.sleep_until(free_at).await;
         }
-    }
-
-    pub fn is_free(&self, purpose: Purpose) -> bool {
-        let now = self.clock.now();
-        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        let recent = sent.iter().filter(|at| now < **at + WINDOW).count();
-        recent < purpose.limit()
+        Ok(())
     }
 
     fn take(&self, purpose: Purpose) -> Option<Duration> {

@@ -11,10 +11,7 @@ use crate::{
         SiteTime,
         Station, //
     },
-    ebus::{
-        self,
-        schedule::Purpose, //
-    },
+    ebus, //
 };
 use std::{
     collections::{
@@ -139,16 +136,17 @@ impl TripChanges {
                 .collect()
         };
         for chunk in stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS) {
-            if !ebus.is_free(Purpose::TripChange) {
-                break;
-            }
             let found = ebus.sch_change(chunk).await;
+            if matches!(found, Err(ebus::Error::Busy)) {
+                return;
+            }
             self.memory().keep_days(chunk, found, now);
         }
         let wanting = self.memory().wanting_reasons(rows, now);
-        if !wanting.is_empty() && ebus.is_free(Purpose::TripChange) {
-            match ebus.tt_change(&wanting).await {
-                Ok(found) => self.memory().keep_reasons(&wanting, found, now),
+        for chunk in wanting.chunks(ebus::Client::TT_CHANGE_MAX_DIRECTIONS) {
+            match ebus.tt_change(chunk).await {
+                Ok(found) => self.memory().keep_reasons(chunk, found, now),
+                Err(ebus::Error::Busy) => return,
                 Err(err) => tracing::debug!("ttChange: {err}"),
             }
         }
