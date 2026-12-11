@@ -55,7 +55,11 @@ impl DeviceCache {
             .await
             .ok()
             .flatten();
-        if let Some((value, false)) = kept {
+        if let Some(KeptFile {
+            value,
+            stale: false,
+        }) = kept
+        {
             return Ok(value);
         }
         match fetch.await {
@@ -63,20 +67,26 @@ impl DeviceCache {
                 write(path, &value).await;
                 Ok(value)
             }
-            Err(err) => kept.map(|(value, _)| value).ok_or(err),
+            Err(err) => kept.map(|k| k.value).ok_or(err),
         }
     }
 }
 
 /// Reads the value kept at `path` and whether it is older than [`MAX_AGE`].
-fn read<T: DeserializeOwned>(path: &Path) -> Option<(T, bool)> {
+/// A kept file's value, and whether it is older than [`MAX_AGE`].
+struct KeptFile<T> {
+    value: T,
+    stale: bool,
+}
+
+fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     let bytes = std::fs::read(path).ok()?;
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
     let stale = SystemTime::now()
         .duration_since(modified)
         .is_ok_and(|age| age > MAX_AGE);
     match serde_json::from_slice(&bytes) {
-        Ok(value) => Some((value, stale)),
+        Ok(value) => Some(KeptFile { value, stale }),
         Err(err) => {
             tracing::warn!("{}: unreadable kept file: {err}", path.display());
             None

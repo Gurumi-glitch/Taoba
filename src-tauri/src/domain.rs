@@ -719,8 +719,8 @@ impl Eta {
 
     /// The list order: countdowns ascending, then **Scheduled times** and
     /// cancelled **Trips** ascending, then 末班已過 and 今日停駛, then 無資料.
-    pub fn order(&self) -> (u8, u32) {
-        match self {
+    pub fn order(&self) -> EtaOrder {
+        let (group, minutes) = match self {
             Eta::AtStop => (0, 0),
             Eta::Arriving => (1, 0),
             Eta::Minutes { value } => (2, *value),
@@ -731,8 +731,16 @@ impl Eta {
             } => (3, hour * 60 + minute),
             Eta::LastBusGone | Eta::Suspended { .. } => (4, 0),
             Eta::NoData => (5, 0),
-        }
+        };
+        EtaOrder { group, minutes }
     }
+}
+
+/// Where an [`Eta`] sorts: by `group`, then by `minutes` within it.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+pub struct EtaOrder {
+    group: u8,
+    minutes: u32,
 }
 
 /// Parses `H:MM` or `HH:MM` into [`Eta::Scheduled`].
