@@ -1,8 +1,12 @@
 // Measures how fast the built UI draws the Map in headless Chromium.
 //   node scripts/map-bench.mjs base|new
 // It writes src-tauri/target/bench/map-<label>.json. Tauri IPC is answered
-// from src-tauri/golden/; NLSC tiles come from the live site.
-import { readFile, writeFile } from "node:fs/promises";
+// from src-tauri/golden/. The app's basemap protocol is stood in for by a
+// route that, like the Rust handler, answers from a tile folder that starts
+// empty each run and fetches a missing tile from the live NLSC site.
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -15,7 +19,9 @@ const MEDIAN = 0.5;
 const P95 = 0.95;
 const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 };
 const SWIFTSHADER = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
-const NLSC_HOST = "wmts.nlsc.gov.tw";
+const BASEMAP_HOST = "basemap.localhost";
+const NLSC_WMTS = "https://wmts.nlsc.gov.tw/wmts/";
+const ANY_ORIGIN = { "access-control-allow-origin": "*" };
 const STATION_13209_ROW = 'a[href="#13209"]';
 const DRAG_FROM = { x: 300, y: 250 };
 const DRAG_STEPS = 120;
@@ -34,6 +40,8 @@ function instrument(answers) {
       if (cmd in answers) return answers[cmd];
       throw { kind: "unavailable", message: cmd };
     },
+    convertFileSrc: (path, protocol) =>
+      `http://${protocol}.localhost/${encodeURIComponent(path)}`,
   };
   const bench = { lastDrawAt: 0, frames: [], framing: false };
   const gl = WebGL2RenderingContext.prototype;
@@ -56,7 +64,7 @@ function instrument(answers) {
 function watchTiles(page) {
   const tiles = { pending: new Set(), done: [] };
   page.on("request", (r) => {
-    if (new URL(r.url()).host === NLSC_HOST) tiles.pending.add(r);
+    if (new URL(r.url()).host === BASEMAP_HOST) tiles.pending.add(r);
   });
   page.on("requestfinished", (r) => {
     if (!tiles.pending.delete(r)) return;
@@ -64,6 +72,21 @@ function watchTiles(page) {
   });
   page.on("requestfailed", (r) => tiles.pending.delete(r));
   return tiles;
+}
+
+async function answerTile(route, dir) {
+  const { pathname } = new URL(route.request().url());
+  const [layer, z, x, y] = pathname.slice(1).split("/");
+  const file = join(dir, layer, z, x, y);
+  const kept = await readFile(file).catch(() => null);
+  if (kept) return route.fulfill({ body: kept, headers: ANY_ORIGIN });
+  const url = `${NLSC_WMTS}${layer}/default/GoogleMapsCompatible/${z}/${y}/${x}`;
+  const nlsc = await route.fetch({ url }).catch(() => null);
+  if (!nlsc?.ok()) return route.fulfill({ status: 502, headers: ANY_ORIGIN });
+  const body = await nlsc.body();
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, body);
+  return route.fulfill({ body, headers: ANY_ORIGIN });
 }
 
 async function settle({ page, tiles }, since) {
@@ -139,6 +162,8 @@ async function pan({ page }) {
 async function run(browser, answers, url) {
   const context = await browser.newContext(PHONE);
   await context.addInitScript(instrument, answers);
+  const dir = await mkdtemp(join(tmpdir(), "map-bench-tiles-"));
+  await context.route(`http://${BASEMAP_HOST}/**`, (r) => answerTile(r, dir));
   const first = await open(context, url);
   const zoom = await zoomIn(first);
   await first.page.close();
@@ -146,6 +171,7 @@ async function run(browser, answers, url) {
   await openRoute1(again);
   const frames = await pan(again);
   await context.close();
+  await rm(dir, { recursive: true });
   return { cold: first.drawn, warm: again.drawn, zoom, frames };
 }
 

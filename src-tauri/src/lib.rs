@@ -1,3 +1,4 @@
+mod basemap;
 mod checks;
 mod commands;
 mod device_cache;
@@ -23,9 +24,19 @@ pub fn run() -> tauri::Result<()> {
             app.manage(checks::Checks::default());
             app.manage(trip_changes::TripChanges::default());
             let cache_dir = app.path().app_cache_dir()?;
+            let nlsc = basemap::NLSC_WMTS.to_owned();
+            app.manage(basemap::Tiles::new(nlsc, &cache_dir)?);
             app.manage(device_cache::DeviceCache::new(cache_dir));
             app.manage(favorites::Favorites::new(&app.path().app_data_dir()?));
             Ok(())
+        })
+        .register_asynchronous_uri_scheme_protocol(basemap::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            let path = request.uri().path().to_owned();
+            tauri::async_runtime::spawn(async move {
+                let tiles = app.state::<basemap::Tiles>();
+                responder.respond(tiles.respond(&path).await);
+            });
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,

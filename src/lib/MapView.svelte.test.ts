@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/svelte";
+import { mockConvertFileSrc } from "@tauri-apps/api/mocks";
 import type { LayerSpecification, MapOptions } from "maplibre-gl";
 import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
@@ -17,6 +18,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     paint: Record<string, Record<string, unknown>> = {};
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
+    tiles: Record<string, unknown> = {};
     container: HTMLElement | undefined;
     listeners: Record<string, (() => void)[]> = {};
     pxPerDegree = 1;
@@ -30,6 +32,11 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       this.maxZoom = maxZoom;
       for (const layer of typeof style === "object" ? style.layers : []) {
         if ("paint" in layer) this.paint[layer.id] = { ...layer.paint };
+      }
+      for (const [id, source] of Object.entries(
+        typeof style === "object" ? style.sources : {},
+      )) {
+        if ("tiles" in source) this.tiles[id] = source.tiles;
       }
       if (container instanceof HTMLElement) {
         Object.defineProperty(container, "clientHeight", {
@@ -153,6 +160,8 @@ vi.mock("maplibre-gl", async (original) => ({
   Marker: FakeMarker,
 }));
 
+mockConvertFileSrc("linux");
+
 const GREY = { "raster-saturation": -1 };
 const LIGHT = {
   ...GREY,
@@ -268,6 +277,15 @@ test("the basemap follows a theme change while the map is open", async () => {
 
   await view.rerender({ theme: "dark" });
   expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK));
+});
+
+test("both basemap layers ask the app's basemap protocol for tiles", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.tiles).toEqual({
+    nlsc: ["basemap://localhost/EMAP6_OPENDATA/{z}/{x}/{y}"],
+    "nlsc-detail": ["basemap://localhost/EMAP16/{z}/{x}/{y}"],
+  });
 });
 
 test("the map cannot zoom in past z19", () => {

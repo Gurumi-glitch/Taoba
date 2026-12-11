@@ -37,8 +37,8 @@
   import {
     NLSC_DETAIL_LAYER_MIN_ZOOM,
     NLSC_DETAIL_MAX_ZOOM,
-    NLSC_DETAIL_SOURCE,
-    NLSC_SOURCE,
+    nlscDetailSource,
+    nlscSource,
   } from "./basemap";
   import {
     boundsOf,
@@ -138,8 +138,8 @@
         style: {
           version: 8,
           sources: {
-            nlsc: NLSC_SOURCE,
-            "nlsc-detail": NLSC_DETAIL_SOURCE,
+            nlsc: nlscSource(),
+            "nlsc-detail": nlscDetailSource(),
           },
           layers: [
             {
