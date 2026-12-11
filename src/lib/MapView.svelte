@@ -315,6 +315,8 @@
     };
   }
 
+  let letterMarkers: Record<string, Marker> = {};
+
   $effect(() => {
     const onMap = map;
     if (!onMap) return;
@@ -322,12 +324,24 @@
       ...lettered.filter((p) => p.id !== selected),
       ...lettered.filter((p) => p.id === selected),
     ];
-    const markers = selectedLast.map((p) =>
-      new Marker({ element: poleButton(p) })
-        .setLngLat([p.position.lon, p.position.lat])
-        .addTo(onMap),
-    );
-    return () => markers.forEach((m) => m.remove());
+    const kept: Record<string, Marker> = {};
+    for (const p of selectedLast) {
+      const key = JSON.stringify([
+        p.id,
+        p.letter,
+        p.position,
+        p.id === selected,
+      ]);
+      kept[key] =
+        letterMarkers[key] ??
+        new Marker({ element: poleButton(p) })
+          .setLngLat([p.position.lon, p.position.lat])
+          .addTo(onMap);
+    }
+    for (const [key, marker] of Object.entries(letterMarkers)) {
+      if (!(key in kept)) marker.remove();
+    }
+    letterMarkers = kept;
   });
 
   function poleButton(pole: Pole): HTMLButtonElement {
