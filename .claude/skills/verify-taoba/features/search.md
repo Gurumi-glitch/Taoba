@@ -5,8 +5,11 @@ its name. Any text that is not blank replaces the tab content with the
 results. The app filters the route list and the Station list it keeps on the
 device and refetches after 7 days, so a keystroke sends no request. The app
 trims the text before matching. Picking a route opens the route view, with a
-回到搜尋結果 back button. Picking a Station opens the Station view. Emptying
-the box returns to the tab that was open.
+回到搜尋結果 back button. Picking a Station opens the Station view. Each section shows at most 50 rows. When more match, a
+line under the list says 還有 N 筆，請輸入更多字, N counting both sections.
+Typing keeps the sheet where the rider left it; a search started from an
+open Station closes it and puts the sheet at half. Emptying the box returns
+to the tab that was open.
 
 ## Sub-features
 
@@ -23,6 +26,8 @@ the box returns to the tab that was open.
 - `search-loading` `…` while the lists load, or the error text if they
   fail.
 - `search-clear` emptying the box returns to 附近 or 最愛.
+- `search-cap` a short text such as 路 shows 50 rows per section and
+  還有 N 筆，請輸入更多字.
 
 ## How to get to it (user POV)
 
@@ -68,6 +73,11 @@ not been run yet.
   `//ul[@aria-label="搜尋結果"]`.
 - **Empty.** Clear the box, type `火星`, then
   `$H wait $RUN '//p[.="找不到「火星」"]'`.
+- **Cap.** Clear the box, type `路`, wait for `//li[.="站牌"]`, then
+  `$H text $RUN '//ul[@aria-label="搜尋結果"]//a'` gives 50 rows and
+  `$H text $RUN '//p[contains(.,"請輸入更多字")]'`
+  gives the line. The line sits under the last row, and taoba-verify
+  cannot scroll, so read its text rather than shoot it.
 - **Clear.** Clear the box, then
   `$H wait $RUN '//button[@role="tab" and @aria-selected="true"]'`.
 
