@@ -57,8 +57,8 @@ export function stations(): Promise<ListedStation[]> {
   return invoke<ListedStation[]>("stations");
 }
 
-export function routes(): Promise<ListedRoute[]> {
-  return invoke<ListedRoute[]>("routes");
+export function routes(priority: Priority): Promise<ListedRoute[]> {
+  return invoke<ListedRoute[]>("routes", { priority });
 }
 
 export function favorites(): Promise<Favorite[]> {

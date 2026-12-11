@@ -272,12 +272,12 @@ impl Client {
     }
 
     pub async fn all_stations(&self) -> Result<Vec<ListedStation>, Error> {
-        let raw: AllStops = self.get("ibus_gis/getAllStops").await?;
+        let raw: AllStops = self.get(Purpose::Refresh, "ibus_gis/getAllStops").await?;
         Ok(raw.into_stations())
     }
 
-    pub async fn all_routes(&self) -> Result<Vec<ListedRoute>, Error> {
-        let groups: Vec<RawRouteGroup> = self.get("ibus_gis/getRouteGroup").await?;
+    pub async fn all_routes(&self, purpose: Purpose) -> Result<Vec<ListedRoute>, Error> {
+        let groups: Vec<RawRouteGroup> = self.get(purpose, "ibus_gis/getRouteGroup").await?;
         let mut routes: Vec<ListedRoute> = Vec::new();
         let mut seen = HashSet::new();
         for group in groups {
@@ -286,7 +286,7 @@ impl Client {
                 text: "",
             };
             let raw: RoutesByClass = self
-                .post(Purpose::Refresh, "ibus_gis/getRoutesByClass", &body)
+                .post(purpose, "ibus_gis/getRoutesByClass", &body)
                 .await?;
             for route in raw.routes {
                 if seen.insert(route.route_ids.clone()) {
@@ -358,8 +358,9 @@ impl Client {
     }
 
     /// GET endpoints need no session.
-    async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, Error> {
-        self.schedule.slot(Purpose::Refresh).await?;
+    async fn get<T: DeserializeOwned>(&self, purpose: Purpose, endpoint: &str) -> Result<T, Error> {
+        self.schedule.slot(purpose).await?;
+        tracing::debug!("{purpose:?} GET {endpoint}");
         let response = self
             .http
             .get(format!("{}{endpoint}/", self.home))

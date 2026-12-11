@@ -645,6 +645,9 @@ test("a route number lists the routes it starts, in number order", async () => {
     "101 桃園巨蛋 - 果菜市場",
   ]);
   expect(await searchFor("t1")).toEqual(["T105 桃園火車站 - 桃園區公所"]);
+  expect(sent.find((s) => s.cmd === "routes")?.args).toEqual({
+    priority: "tap",
+  });
 });
 
 test("picking a route opens the route view, and back returns to the results", async () => {

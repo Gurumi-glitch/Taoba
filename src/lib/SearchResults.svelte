@@ -22,7 +22,7 @@
   }
 
   $effect(() => {
-    routes().then((r) => (allRoutes = r), failed);
+    routes("tap").then((r) => (allRoutes = r), failed);
     stations().then((s) => (allStations = s), failed);
   });
 

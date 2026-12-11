@@ -248,9 +248,10 @@ pub async fn stations(
 pub async fn routes(
     ebus: tauri::State<'_, ebus::Client>,
     cache: tauri::State<'_, DeviceCache>,
+    priority: Priority,
 ) -> Result<Vec<ListedRoute>, CommandError> {
     Ok(cache
-        .kept_or_fetch("routes.json", ebus.all_routes())
+        .kept_or_fetch("routes.json", ebus.all_routes(priority.into()))
         .await?)
 }
 
@@ -1931,7 +1932,7 @@ mod tests {
     async fn run_routes(site: &MockServer, dir: &TempDir) -> Result<Value, Value> {
         let app = app_for(site);
         app.manage(DeviceCache::new(dir.path().to_owned()));
-        to_ui(routes(app.state(), app.state()).await)
+        to_ui(routes(app.state(), app.state(), TAP).await)
     }
 
     #[tokio::test]
@@ -2631,7 +2632,9 @@ mod tests {
 
     async fn launch_and_load_the_catalogue(rig: &Rig) {
         launch_on_nearby(rig).await;
-        routes(rig.app.state(), rig.app.state()).await.unwrap();
+        routes(rig.app.state(), rig.app.state(), POLL)
+            .await
+            .unwrap();
     }
 
     fn three_directions_at_13209_suspended() -> ResponseTemplate {
@@ -2668,6 +2671,25 @@ mod tests {
         )
         .await;
 
+        assert!(rig.busiest_minute() <= 12);
+    }
+
+    async fn search_after_1_s(rig: &Rig) {
+        rig.sleep_s(1).await;
+        let typed = rig.clock.now();
+        routes(rig.app.state(), rig.app.state(), TAP).await.unwrap();
+        let took = rig.clock.now().saturating_sub(typed);
+        assert!(took < TAP_ANSWERED_WITHIN, "the route list took {took:?}");
+    }
+
+    #[tokio::test]
+    async fn a_route_search_after_launch_lists_the_routes_at_once() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        side_by_side(&rig.clock, launch_on_nearby(&rig), search_after_1_s(&rig)).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS), [1; 6]);
         assert!(rig.busiest_minute() <= 12);
     }
 
