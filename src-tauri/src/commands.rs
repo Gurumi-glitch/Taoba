@@ -467,27 +467,39 @@ mod tests {
         assert_eq!(go_check(&route, 15), &backed());
     }
 
-    fn stop_16_shows(server_time: &str, minutes: u32) -> Value {
+    fn stop_16_shows(server_time: &str, eta: &str) -> Value {
         route_1_at(server_time, |live| {
-            live["go"][15]["time"] = json!([format!("{minutes}分"), ""]);
+            live["go"][15]["time"] = json!([eta, ""]);
         })
     }
 
-    async fn check_after_reads(reads: &[(&str, u32)]) -> Value {
+    async fn read_stop_16(
+        site: &MockServer,
+        app: &tauri::App<tauri::test::MockRuntime>,
+        reads: &[(&str, &str)],
+    ) -> Value {
+        let mut route = Value::Null;
+        for (server_time, eta) in reads {
+            answer_route(site, &stop_16_shows(server_time, eta)).await;
+            route = to_route(app, ROUTE_1).await.unwrap();
+        }
+        route
+    }
+
+    async fn check_after_reads(reads: &[(&str, &str)]) -> Value {
         let site = fake_site().await;
         let app = app_for(&site);
-        let mut route = Value::Null;
-        for (server_time, minutes) in reads {
-            answer_route(&site, &stop_16_shows(server_time, *minutes)).await;
-            route = to_route(&app, ROUTE_1).await.unwrap();
-        }
+        let route = read_stop_16(&site, &app, reads).await;
         go_check(&route, 15).clone()
     }
 
     #[tokio::test]
     async fn a_trip_whose_predicted_time_moved_2_minutes_later_has_slipped() {
-        let check =
-            check_after_reads(&[("2026-12-10T16:40:14", 7), ("2026-12-10T16:41:14", 8)]).await;
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T16:41:14", "8分"),
+        ])
+        .await;
 
         assert_eq!(
             check,
@@ -497,8 +509,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_trip_whose_predicted_time_moved_1_minute_later_has_not_slipped() {
-        let check =
-            check_after_reads(&[("2026-12-10T16:40:14", 7), ("2026-12-10T16:41:14", 7)]).await;
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T16:41:14", "7分"),
+        ])
+        .await;
 
         assert_eq!(check, backed());
     }
@@ -506,11 +521,11 @@ mod tests {
     #[tokio::test]
     async fn a_slip_counts_each_read_later_than_all_before_it() {
         let check = check_after_reads(&[
-            ("2026-12-10T16:40:14", 7),
-            ("2026-12-10T16:41:14", 8),
-            ("2026-12-10T16:42:14", 6),
-            ("2026-12-10T16:43:14", 7),
-            ("2026-12-10T16:44:14", 7),
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T16:41:14", "8分"),
+            ("2026-12-10T16:42:14", "6分"),
+            ("2026-12-10T16:43:14", "7分"),
+            ("2026-12-10T16:44:14", "7分"),
         ])
         .await;
 
@@ -520,9 +535,9 @@ mod tests {
     #[tokio::test]
     async fn a_trip_that_slipped_and_came_back_has_not_slipped() {
         let check = check_after_reads(&[
-            ("2026-12-10T16:40:14", 7),
-            ("2026-12-10T16:41:14", 9),
-            ("2026-12-10T16:42:14", 6),
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T16:41:14", "9分"),
+            ("2026-12-10T16:42:14", "6分"),
         ])
         .await;
 
@@ -533,7 +548,7 @@ mod tests {
     async fn another_vehicle_tied_to_a_stop_starts_a_new_trip() {
         let site = fake_site().await;
         let app = app_for(&site);
-        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", 7)).await;
+        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", "7分")).await;
         to_route(&app, ROUTE_1).await.unwrap();
         let other_bus = route_1_at("2026-12-10T16:41:14", |live| {
             live["go"][15]["time"] = json!(["12分", ""]);
@@ -552,29 +567,11 @@ mod tests {
         ("2026-12-10T16:48:14", "58分"),
     ];
 
-    async fn read_next_loop(
-        site: &MockServer,
-        app: &tauri::App<tauri::test::MockRuntime>,
-    ) -> Value {
-        let mut route = Value::Null;
-        for (server_time, time) in NEXT_LOOP {
-            let live = route_1_at(server_time, |live| {
-                live["go"][15]["time"] = json!([time, ""]);
-            });
-            answer_route(site, &live).await;
-            route = to_route(app, ROUTE_1).await.unwrap();
-        }
-        route
-    }
-
     #[tokio::test]
     async fn the_same_vehicle_on_its_next_loop_has_not_slipped() {
-        let site = fake_site().await;
-        let app = app_for(&site);
+        let check = check_after_reads(&NEXT_LOOP).await;
 
-        let route = read_next_loop(&site, &app).await;
-
-        assert_eq!(go_check(&route, 15)["slip"], Value::Null);
+        assert_eq!(check["slip"], Value::Null);
     }
 
     fn eal_0575(live: &mut Value) -> &mut Value {
@@ -726,9 +723,9 @@ mod tests {
     async fn evidence_shows_the_backing_vehicle_and_the_etas_read() {
         let site = fake_site().await;
         let app = app_for(&site);
-        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", 7)).await;
+        answer_route(&site, &stop_16_shows("2026-12-10T16:40:14", "7分")).await;
         to_evidence(&app, STOP_16).await.unwrap();
-        answer_route(&site, &stop_16_shows("2026-12-10T16:41:14", 8)).await;
+        answer_route(&site, &stop_16_shows("2026-12-10T16:41:14", "8分")).await;
 
         let found = to_evidence(&app, STOP_16).await.unwrap();
 
@@ -756,15 +753,17 @@ mod tests {
     async fn evidence_of_the_next_loop_shows_only_its_own_etas() {
         let site = fake_site().await;
         let app = app_for(&site);
-        read_next_loop(&site, &app).await;
+        read_stop_16(&site, &app, &NEXT_LOOP).await;
 
         let found = to_evidence(&app, STOP_16).await.unwrap();
 
         assert_eq!(
             found["history"],
-            json!([
-                {"hour": 16, "minute": 48, "eta": {"kind": "minutes", "value": 58}},
-            ])
+            json!([{
+                "hour": 16,
+                "minute": 48,
+                "eta": {"kind": "minutes", "value": 58},
+            }])
         );
     }
 
