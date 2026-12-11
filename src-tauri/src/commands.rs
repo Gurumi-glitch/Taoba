@@ -207,7 +207,7 @@ pub async fn evidence(
     route_id: RouteId,
     stop_id: StopId,
 ) -> Result<Evidence, CommandError> {
-    let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
+    let mut route = ebus.route_live(&group, Purpose::Refresh).await?;
     checks.check(&mut route);
     checks.evidence(&route, &route_id, &stop_id).ok_or_else(|| {
         tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
@@ -2541,6 +2541,28 @@ mod tests {
 
         assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 60]);
         assert_eq!(rig.times_at(SCH_CHANGE)[0], 1);
+    }
+
+    async fn tap_a_row_after_1_s(rig: &Rig) {
+        rig.sleep_s(1).await;
+        let group = RouteGroup(ROUTE_1.to_owned());
+        let direction = RouteId("LHY30101".to_owned());
+        let stop = StopId(STOP_16.to_owned());
+        let app = &rig.app;
+        evidence(app.state(), app.state(), group, direction, stop)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_tapped_row_does_not_wait_for_the_cross_check_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        side_by_side(&rig.clock, rig.check_routes(5), tap_a_row_after_1_s(&rig)).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 1]);
+        assert!(rig.busiest_minute() <= 12);
     }
 
     #[tokio::test]
