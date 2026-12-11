@@ -72,20 +72,23 @@
   );
 
   const shape = $derived(direction ? routeShape({ direction, lines }) : null);
-  const drawnBuses = $derived(
-    JSON.stringify(
+  let drawnBuses: MapBus[] = [];
+  const buses = $derived.by(() => {
+    const next =
       direction && shape
         ? routeBuses({
             vehicles: direction.vehicles,
             elapsedS: live.elapsedS,
             bounds: shape.bounds,
           })
-        : [],
-    ),
-  );
+        : [];
+    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
+      drawnBuses = next;
+    }
+    return drawnBuses;
+  });
 
   $effect(() => {
-    const buses: MapBus[] = JSON.parse(drawnBuses);
     map = shape ? { ...shape, buses } : null;
   });
 
