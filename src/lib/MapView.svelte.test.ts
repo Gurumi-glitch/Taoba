@@ -14,7 +14,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   const maps: InstanceType<typeof FakeMap>[] = [];
 
   class FakeMap {
-    paint: Record<string, unknown> = {};
+    paint: Record<string, Record<string, unknown>> = {};
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
     container: HTMLElement | undefined;
@@ -23,12 +23,14 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     framedMaxZoom: number | undefined;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
+    maxZoom: number | null | undefined;
 
-    constructor({ style, container, center, zoom }: MapOptions) {
+    constructor({ style, container, center, zoom, maxZoom }: MapOptions) {
       this.camera = { center, zoom };
-      const layer =
-        typeof style === "object" && style.layers.find((l) => l.id === "nlsc");
-      if (layer && "paint" in layer) this.paint = { ...layer.paint };
+      this.maxZoom = maxZoom;
+      for (const layer of typeof style === "object" ? style.layers : []) {
+        if ("paint" in layer) this.paint[layer.id] = { ...layer.paint };
+      }
       if (container instanceof HTMLElement) {
         Object.defineProperty(container, "clientHeight", {
           value: PHONE_HEIGHT_PX,
@@ -110,7 +112,8 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     }
 
     setPaintProperty(layer: string, name: string, value: unknown) {
-      if (layer === "nlsc") this.paint[name] = value;
+      const basemap = this.paint[layer];
+      if (basemap) basemap[name] = value;
       else this.setLayoutProperty(layer, name, value);
     }
 
@@ -239,16 +242,20 @@ test("an open route hides the Stations", () => {
   expect(stationMarkers()).toEqual([]);
 });
 
+function bothLayers(paint: Record<string, unknown>) {
+  return { nlsc: paint, "nlsc-detail": paint };
+}
+
 test("the dark theme draws the grey basemap inverted", () => {
   showMap("dark");
 
-  expect(maps.at(-1)?.paint).toEqual(DARK);
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK));
 });
 
 test("the light theme draws the basemap plain grey", () => {
   showMap("light");
 
-  expect(maps.at(-1)?.paint).toEqual(LIGHT);
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(LIGHT));
 });
 
 test("the basemap follows a theme change while the map is open", async () => {
@@ -256,10 +263,16 @@ test("the basemap follows a theme change while the map is open", async () => {
   maps.at(-1)?.load();
 
   await view.rerender({ theme: "light" });
-  expect(maps.at(-1)?.paint).toEqual(LIGHT);
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(LIGHT));
 
   await view.rerender({ theme: "dark" });
-  expect(maps.at(-1)?.paint).toEqual(DARK);
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK));
+});
+
+test("the map cannot zoom in past z19", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.maxZoom).toBe(19);
 });
 
 test("the map's own layers take the theme's colours when it changes", async () => {
@@ -304,7 +317,7 @@ test("an open multi-Pole Station frames its Poles up to z18", () => {
   expect(maps.at(-1)?.framedMaxZoom).toBe(18);
 });
 
-test("a single-Pole Station stays within the basemap's sharp zooms", () => {
+test("a single-Pole Station frames up to z16", () => {
   showMap(
     "dark",
     { kind: "none" },
