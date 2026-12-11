@@ -1,0 +1,60 @@
+import { untrack } from "svelte";
+import { createSubscriber } from "svelte/reactivity";
+import type { CommandError, Priority } from "./bindings/ipc";
+import { answeredAtMs } from "./api";
+import { freshnessOf } from "./EtaCell.svelte";
+import { pollCommand, type Poller } from "./poll";
+import { MS_PER_SECOND } from "./units";
+
+const tickEverySecond = createSubscriber((update) => {
+  const tick = setInterval(update, MS_PER_SECOND);
+  return () => clearInterval(tick);
+});
+
+export function now(): number {
+  tickEverySecond();
+  return Date.now();
+}
+
+type Answered = { ageS: number };
+
+export type Kept<T> = { answer: T | null; answeredAtMs: number };
+
+export class LiveAnswer<T extends Answered> {
+  answer = $state<T | null>(null);
+  error = $state<CommandError | null>(null);
+  answeredAtMs = $state(0);
+  #poller: Poller | undefined;
+
+  #ageMs = $derived(Math.max(0, now() - this.answeredAtMs));
+  elapsedS = $derived(Math.floor(this.#ageMs / MS_PER_SECOND));
+  freshness = $derived(freshnessOf(this.#ageMs));
+
+  constructor(kept?: Kept<T>) {
+    if (!kept) return;
+    this.answer = kept.answer;
+    this.answeredAtMs = kept.answeredAtMs;
+  }
+
+  start(
+    command: (priority: Priority) => Promise<T>,
+    intervalMs: number,
+  ): () => void {
+    const poller = untrack(() =>
+      pollCommand(command, intervalMs, {
+        answer: (answer) => {
+          this.answer = answer;
+          this.answeredAtMs = answeredAtMs(answer);
+          this.error = null;
+        },
+        error: (err) => (this.error = err),
+      }),
+    );
+    this.#poller = poller;
+    return poller.stop;
+  }
+
+  retry(): void {
+    this.#poller?.now();
+  }
+}

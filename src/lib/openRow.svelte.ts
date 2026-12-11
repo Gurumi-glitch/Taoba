@@ -1,4 +1,4 @@
-import { answeredAtMs, evidence as evidenceOf, routeLine } from "./api";
+import { evidence as evidenceOf, routeLine } from "./api";
 import type {
   CommandError,
   Evidence,
@@ -8,7 +8,7 @@ import type {
   RouteLine,
 } from "./bindings/ipc";
 import { freshnessOf, positionAge } from "./EtaCell.svelte";
-import { pollCommand } from "./poll";
+import { LiveAnswer } from "./liveAnswer.svelte";
 import { rowMap, type RouteMap } from "./routeMap";
 import { MS_PER_SECOND } from "./units";
 
@@ -19,15 +19,18 @@ type Opened = Target & { here: Point };
 
 export class OpenRow {
   opened = $state<Opened | null>(null);
-  evidence = $state<Evidence | null>(null);
-  error = $state<CommandError | null>(null);
-  #checkedAtMs = $state(0);
-  #now = $state(Date.now());
+  #check = $state(new LiveAnswer<Evidence>());
   #lines = $state<RouteLine[]>([]);
 
-  elapsedS = $derived(
-    Math.max(0, Math.floor((this.#now - this.#checkedAtMs) / MS_PER_SECOND)),
-  );
+  get evidence(): Evidence | null {
+    return this.#check.answer;
+  }
+  get error(): CommandError | null {
+    return this.#check.error;
+  }
+  get elapsedS(): number {
+    return this.#check.elapsedS;
+  }
   #busAgeS = $derived(
     this.evidence?.vehicle
       ? this.evidence.vehicle.positionAgeS + this.elapsedS
@@ -42,12 +45,8 @@ export class OpenRow {
   map: RouteMap | null = $derived.by(() => this.#mapOf(this.opened));
 
   constructor() {
-    $effect(() => this.#check(this.opened));
+    $effect(() => this.#checkEvidence(this.opened));
     $effect(() => this.#loadLine(this.opened?.routeGroup));
-    $effect(() => {
-      const tick = setInterval(() => (this.#now = Date.now()), MS_PER_SECOND);
-      return () => clearInterval(tick);
-    });
   }
 
   isOpen(row: Target): boolean {
@@ -68,11 +67,11 @@ export class OpenRow {
         };
   }
 
-  #check(target: Opened | null): (() => void) | undefined {
-    this.evidence = null;
-    this.error = null;
+  #checkEvidence(target: Opened | null): (() => void) | undefined {
+    const check = new LiveAnswer<Evidence>();
+    this.#check = check;
     if (!target) return;
-    const checker = pollCommand(
+    return check.start(
       (priority) =>
         evidenceOf({
           group: target.routeGroup,
@@ -81,16 +80,7 @@ export class OpenRow {
           priority,
         }),
       CHECK_MS,
-      {
-        answer: (result) => {
-          this.evidence = result;
-          this.#checkedAtMs = answeredAtMs(result);
-          this.error = null;
-        },
-        error: (err) => (this.error = err),
-      },
     );
-    return () => checker.stop();
   }
 
   #loadLine(group: RouteGroup | undefined): (() => void) | undefined {
