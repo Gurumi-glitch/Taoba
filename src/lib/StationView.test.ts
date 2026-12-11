@@ -560,3 +560,22 @@ describe("the Evidence panel", () => {
     expect(screen.queryByText("這條路線查不到班次異動")).toBeNull();
   });
 });
+
+test("another stop clears the old Station until its own answer comes", async () => {
+  mockIPC((_cmd, args) =>
+    typeof args === "object" &&
+    args !== null &&
+    "stopId" in args &&
+    args.stopId === "13209"
+      ? THREE_POLES
+      : new Promise(() => {}),
+  );
+  const view = render(StationView, { onroute: () => {}, stopId: "13209" });
+  expect(
+    await screen.findByRole("heading", { name: THREE_POLES.name }),
+  ).toBeTruthy();
+
+  await view.rerender({ stopId: "4856", shown: null, updatedAt: 0 });
+
+  expect(screen.queryByRole("heading", { name: THREE_POLES.name })).toBeNull();
+});

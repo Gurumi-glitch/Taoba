@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { station } from "./api";
   import type { Check, PoleId, Row, Station, StopId } from "./bindings/ipc";
   import EvidencePanel from "./EvidencePanel.svelte";
@@ -35,16 +36,16 @@
     onstar?: (row: Row) => void;
   } = $props();
 
-  const live = new LiveAnswer<Station>({
-    answer: shown,
-    answeredAtMs: updatedAt,
-  });
+  const kept = () => ({ answer: shown, answeredAtMs: updatedAt });
+  let live = $state(new LiveAnswer<Station>(kept()));
   const openRow = new OpenRow();
 
   $effect(() => {
     const id = stopId;
     openRow.opened = null;
-    return live.start((priority) => station(id, priority), REFRESH_MS);
+    const next = new LiveAnswer<Station>(untrack(kept));
+    live = next;
+    return next.start((priority) => station(id, priority), REFRESH_MS);
   });
 
   $effect(() => {
