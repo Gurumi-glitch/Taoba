@@ -50,6 +50,11 @@ pub fn app_info(app: tauri::AppHandle) -> AppInfo {
     }
 }
 
+#[tauri::command]
+pub fn log_warning(message: &str) {
+    tracing::warn!("ui: {message}");
+}
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct CommandError {

@@ -91,6 +91,10 @@ export function answeredAtMs(answer: { ageS: number }): number {
 
 const APP_FAILURE_MESSAGE = "這個 app 出錯了，無法更新";
 
+export function logWarning(message: string): Promise<void> {
+  return invoke("log_warning", { message });
+}
+
 export function commandErrorOf(err: unknown): CommandError {
   if (isCommandError(err)) return err;
   return { kind: "unavailable", message: APP_FAILURE_MESSAGE };

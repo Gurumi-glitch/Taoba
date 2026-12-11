@@ -1,9 +1,18 @@
+import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 import { poll, pollCommand } from "./poll";
 
-beforeEach(() => vi.useFakeTimers());
+let logged: unknown[] = [];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  logged = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "log_warning") logged.push(args);
+  });
+});
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
@@ -213,5 +222,36 @@ test("pollCommand shows an error for any rejection and keeps refreshing", async 
   expect(errors.every(isCommandError)).toBe(true);
   expect(await callsAfter(command, 20)).toBe(1);
   expect(errors).toHaveLength(2);
+  poller.stop();
+});
+
+test("logs an unexpected rejection once per failure streak", async () => {
+  const outcomes = ["fail", "fail", "ok", "fail"];
+  const command = vi.fn(async () => {
+    if (outcomes.shift() === "ok") return "answer";
+    throw new Error("panicked at src/commands.rs");
+  });
+  const poller = pollCommand(command, 20_000, {
+    answer: () => {},
+    error: () => {},
+  });
+
+  await vi.advanceTimersByTimeAsync(0);
+  expect(logged).toEqual([{ message: "Error: panicked at src/commands.rs" }]);
+  await vi.advanceTimersByTimeAsync(20_000 + 40_000 + 20_000);
+  expect(command).toHaveBeenCalledTimes(4);
+  expect(logged).toHaveLength(2);
+  poller.stop();
+});
+
+test("logs no failure the site or the app explains", async () => {
+  const refusal: CommandError = { kind: "offline", message: "沒有網路連線" };
+  const poller = pollCommand(() => Promise.reject(refusal), 20_000, {
+    answer: () => {},
+    error: () => {},
+  });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(logged).toEqual([]);
   poller.stop();
 });

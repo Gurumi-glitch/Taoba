@@ -1,4 +1,4 @@
-import { commandErrorOf } from "./api";
+import { commandErrorOf, isCommandError, logWarning } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 
 const FIRST_RETRY_MS = 20_000;
@@ -18,6 +18,7 @@ export function poll(
   refresh: (
     priority: Priority,
     isLatest: () => boolean,
+    failureOf: (err: unknown) => CommandError,
   ) => Promise<FailureKind | null>,
   intervalMs: number,
 ): Poller {
@@ -27,6 +28,15 @@ export function poll(
   let stopped = false;
   let failures = 0;
   let halted = false;
+  let streakLogged = false;
+
+  function failureOf(err: unknown): CommandError {
+    if (!isCommandError(err) && !streakLogged) {
+      streakLogged = true;
+      void logWarning(String(err));
+    }
+    return commandErrorOf(err);
+  }
 
   async function run(priority: Priority): Promise<void> {
     if (stopped) return;
@@ -36,10 +46,11 @@ export function poll(
     inFlight = true;
     let failure: FailureKind | null;
     try {
-      failure = await refresh(priority, isLatest);
+      failure = await refresh(priority, isLatest, failureOf);
     } catch (err) {
-      failure = commandErrorOf(err).kind;
+      failure = failureOf(err).kind;
     }
+    if (failure === null) streakLogged = false;
     if (!isLatest()) return;
     inFlight = false;
     if (document.visibilityState === "visible") schedule(failure);
@@ -88,13 +99,13 @@ export function pollCommand<T>(
   intervalMs: number,
   on: { answer: (answer: T) => void; error: (err: CommandError) => void },
 ): Poller {
-  return poll(async (priority, isLatest) => {
+  return poll(async (priority, isLatest, failureOf) => {
     try {
       const answer = await command(priority);
       if (isLatest()) on.answer(answer);
       return null;
     } catch (err) {
-      const failure = commandErrorOf(err);
+      const failure = failureOf(err);
       if (isLatest()) on.error(failure);
       return failure.kind;
     }
