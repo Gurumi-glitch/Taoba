@@ -22,7 +22,7 @@ Every commit message follows `docs/agents/commit-format.md` (Conventional Commit
 
 ## Before a push
 
-Before pushing changes outside `docs/` and `*.md`, the orchestrator runs actionlint, zizmor and gitleaks with `scripts/check-ci-security.sh`. The pre-push hook (installed by `npm ci`) runs it; never push with `--no-verify`. CI runs it again, with `scripts/gate.sh` and the PR body check, on every push to `main` and every pull request into `main`.
+Before pushing changes outside `docs/` and `*.md`, the orchestrator runs actionlint, zizmor and gitleaks with `scripts/check-ci-security.sh`. The pre-push hook (installed by `npm ci`) runs it; never push with `--no-verify`. On every push to `main` and every pull request into `main`, `secret-scan.yml` runs it again, `ci.yml` runs `scripts/gate.sh` and `pr-body.yml` checks the PR body.
 
 ## Reviews under implement-spec
 
