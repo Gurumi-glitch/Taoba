@@ -7,6 +7,16 @@
 .tb-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 48px; height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--ink); font-size: 15px; line-height: 20px; font-weight: 700; white-space: nowrap; }
 .tb-pill.is-selected { background: var(--brand); color: var(--on-brand); }
 
+/* Pole chip after the route pill: the letter of the Pole a row stops at */
+.tb-pole { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: var(--radius-round); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; line-height: 16px; font-weight: 700; }
+.tb-pole.is-selected { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+
+/* Star at the end of a row: adds or removes the Favorite; aria-pressed when saved */
+.tb-star { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin: -6px -8px -6px 0; padding: 0; border: 0; background: none; color: var(--ink-muted); cursor: pointer; }
+.tb-star[aria-pressed="true"] { color: var(--brand); }
+.tb-star svg { width: 20px; height: 20px; }
+.tb-star[aria-pressed="true"] svg { fill: currentColor; }
+
 /* Stop row: pill | route + destination + notes | ETA */
 .tb-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: start; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface); }
 .tb-row-main { min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
@@ -38,6 +48,7 @@
 /* Update status line and the failed bar */
 .tb-status { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) var(--space-4); font-size: 12px; line-height: 16px; color: var(--ink-muted); }
 .tb-status.is-failed { background: var(--doubt-tint); color: var(--doubt); font-size: 14px; line-height: 20px; font-weight: 500; }
+.tb-status .tb-btn { min-height: 36px; }
 
 /* Buttons */
 .tb-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; font-weight: 500; text-decoration: none; cursor: pointer; }
@@ -58,8 +69,13 @@
 .tb-bus { display: inline-flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 var(--space-2) 0 3px; border-radius: var(--radius-round); background: var(--live); color: var(--surface); box-shadow: var(--shadow-float); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
 .tb-bus svg { width: 20px; height: 20px; }
 .tb-bus.is-old { background: var(--idle); }
+.tb-bus.is-merged { padding: 0 3px; }
+.tb-busbubble { display: grid; grid-auto-flow: column; justify-items: start; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); }
 .tb-stopdot { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-round); background: var(--surface); border: 3px solid var(--ink); }
 .tb-stopdot.is-here { width: 22px; height: 22px; border-width: 5px; border-color: var(--brand); }
+.tb-polemark { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-round); border: 2px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); font-family: inherit; font-size: 13px; line-height: 16px; font-weight: 700; cursor: pointer; }
+.tb-polemark[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--on-brand); }
+.tb-userdot { display: block; width: 18px; height: 18px; border-radius: var(--radius-round); background: var(--brand); border: 3px solid var(--surface); box-shadow: var(--shadow-float); }
 .tb-attrib { padding: 1px var(--space-1); background: var(--surface); color: var(--ink-muted); font-size: 11px; line-height: 14px; }
 
 /* Bottom sheet (phone) and side panel (desktop) */
@@ -74,3 +90,7 @@
 
 /* Section header inside the sheet */
 .tb-section { padding: var(--space-2) var(--space-4); background: var(--surface-sunken); color: var(--ink-muted); font-size: 14px; line-height: 20px; font-weight: 500; }
+
+/* Route view: a Stop's dot column and the bus line between two Stops */
+.tb-stopcol { display: flex; justify-content: center; width: 22px; }
+.tb-busline { padding: var(--space-1) var(--space-4) var(--space-1) 44px; border-bottom: 1px solid var(--line); }

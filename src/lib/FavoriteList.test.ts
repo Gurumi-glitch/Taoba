@@ -1,0 +1,257 @@
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type {
+  Check,
+  Evidence,
+  Favorite,
+  FavoriteRow,
+  FavoriteStation,
+  Route,
+} from "./bindings/ipc";
+import FavoriteList from "./FavoriteList.svelte";
+import type { Rider } from "./location";
+import type { RouteMap } from "./routeMap";
+
+const SAVED: Favorite[] = [
+  {
+    station: "4856",
+    stationName: "東山里",
+    at: { lat: 24.97, lon: 121.26 },
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    directions: [],
+  },
+  {
+    station: "7036",
+    stationName: "桃園公車站",
+    at: { lat: 24.9893, lon: 121.3155 },
+    routeGroup: "LHY15601",
+    routeNo: "156",
+    directions: [],
+  },
+];
+
+function row(
+  routeId: string,
+  letter: string | null,
+  destination: string,
+  eta: FavoriteRow["eta"],
+): FavoriteRow {
+  return {
+    routeId,
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    destination,
+    stopId: `${routeId}-stop`,
+    letter,
+    eta,
+    tripChangesKnown: true,
+  };
+}
+
+const TIMES: FavoriteStation[] = [
+  {
+    stopId: "4856",
+    name: "東山里",
+    at: { lat: 24.97, lon: 121.26 },
+    rows: [
+      row("LHY30101", "A", "中壢分局", { kind: "minutes", value: 6 }),
+      row("LHY30102", "B", "桃園", { kind: "minutes", value: 12 }),
+    ],
+    missing: [],
+  },
+  {
+    stopId: "7036",
+    name: "桃園公車站",
+    at: { lat: 24.9893, lon: 121.3155 },
+    rows: [],
+    missing: [{ routeGroup: "LHY15601", routeNo: "156" }],
+  },
+];
+
+function route1(check: Check): Route {
+  return {
+    number: "1",
+    name: "中壢 - 桃園",
+    directions: [
+      {
+        routeId: "LHY30102",
+        destination: "桃園",
+        stops: [
+          {
+            stopId: "LHY30102-stop",
+            name: "東山里",
+            position: { lat: 24.97, lon: 121.26 },
+            eta: { kind: "minutes", value: 12 },
+            vehiclePlate: null,
+            check,
+          },
+        ],
+        vehicles: [],
+      },
+    ],
+    ageS: 0,
+  };
+}
+
+let routeAnswer: Promise<Route>;
+
+const BACKED: Evidence = {
+  check: { kind: "backed", slip: null, stalledMinutes: null },
+  vehicle: {
+    plate: "EAL-0573",
+    position: { lat: 24.96, lon: 121.24 },
+    positionAgeS: 9,
+    speedKmh: 18.2,
+    passed: { name: "桃園公車站", stopsAway: 5 },
+  },
+  history: [],
+  ageS: 0,
+};
+
+let evidenceAsked: unknown[] = [];
+
+beforeEach(() => {
+  routeAnswer = new Promise(() => {});
+  evidenceAsked = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
+    if (cmd === "check_route") return routeAnswer;
+    if (cmd === "route_line") return [];
+    if (cmd === "evidence") {
+      evidenceAsked.push(args);
+      return BACKED;
+    }
+    return undefined;
+  });
+});
+afterEach(clearMocks);
+
+const NOWHERE: Rider = { kind: "none" };
+
+function show(props: Partial<Record<string, unknown>> = {}) {
+  return render(FavoriteList, {
+    favorites: SAVED,
+    rider: NOWHERE,
+    onopen: () => {},
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    ...props,
+  });
+}
+
+function listed(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".tb-section, .tb-row")].map(
+    (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",
+  );
+}
+
+test("lists each Station in the order added, rows in time order with Pole letters", async () => {
+  const { container } = show();
+
+  await screen.findByText("東山里");
+  expect(listed(container)).toEqual([
+    "東山里",
+    "1 A 往 中壢分局 6 分 未核對",
+    "1 B 往 桃園 12 分 未核對",
+    "桃園公車站",
+    "156 這站找不到 156，可能已改線 移除",
+  ]);
+  expect(screen.queryByRole("button", { name: /加入最愛/ })).toBeNull();
+});
+
+test("Stations sort by distance when the location is known", async () => {
+  const atBusStation: Rider = {
+    kind: "found",
+    at: { lat: 24.9893, lon: 121.3155 },
+    accuracy: 10,
+  };
+  const { container } = show({ rider: atBusStation });
+
+  await screen.findByText("東山里");
+  const headers = [...container.querySelectorAll(".tb-section")].map((h) =>
+    h.textContent?.replace(/\s+/g, " ").trim(),
+  );
+  expect(headers).toEqual(["桃園公車站 0 公尺", "東山里 6.0 公里"]);
+});
+
+test("a row shows what checking it against the buses found", async () => {
+  routeAnswer = Promise.resolve(route1({ kind: "noVehicle" }));
+  const { container } = show();
+
+  await screen.findByText("沒有車在路上");
+  expect(listed(container)[2]).toBe("1 B 往 桃園 沒有車在路上 12 分 網站預估");
+});
+
+test("tapping a row opens it in place, with its bus for the map", async () => {
+  const onopen = vi.fn();
+  const seen: { bus: RouteMap | null } = { bus: null };
+  const { container } = render(FavoriteList, {
+    favorites: SAVED,
+    rider: NOWHERE,
+    onopen,
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    get bus() {
+      return seen.bus;
+    },
+    set bus(next) {
+      seen.bus = next;
+    },
+  });
+  const opener = await screen.findByRole("button", { name: /往 中壢分局/ });
+
+  await fireEvent.click(opener);
+
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  expect(evidenceAsked).toEqual([
+    {
+      group: "LHY30101,LHY30102",
+      routeId: "LHY30101",
+      stopId: "LHY30101-stop",
+      priority: "tap",
+    },
+  ]);
+  expect(seen.bus?.buses.map((b) => b.chip)).toEqual(["1 · EAL-0573"]);
+  expect(onopen).not.toHaveBeenCalled();
+
+  await fireEvent.click(opener);
+
+  expect(container.querySelector(".tb-evidence")).toBeNull();
+  expect(seen.bus).toBeNull();
+});
+
+test("移除 removes the Favorite the site no longer finds", async () => {
+  const onremove = vi.fn();
+  show({ onremove });
+
+  await fireEvent.click(await screen.findByRole("button", { name: "移除" }));
+
+  expect(onremove).toHaveBeenCalledWith({
+    station: "7036",
+    routeGroup: "LHY15601",
+  });
+});
+
+test("tapping a Station header opens the Station", async () => {
+  const onopen = vi.fn();
+  show({ onopen });
+
+  await fireEvent.click(await screen.findByText("東山里"));
+
+  expect(onopen).toHaveBeenCalledWith("4856");
+});
+
+test("an empty 最愛 tab explains how to add one and offers 看附近站牌", async () => {
+  const onnearby = vi.fn();
+  show({ favorites: [], onnearby });
+
+  expect(screen.getByRole("heading", { name: "還沒有最愛" })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
+
+  expect(onnearby).toHaveBeenCalledOnce();
+});

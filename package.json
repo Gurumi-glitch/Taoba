@@ -12,10 +12,13 @@
     "tauri": "tauri",
     "test": "vitest run",
     "gate": "bash scripts/gate.sh",
+    "prepare": "git config core.hooksPath scripts/hooks",
     "version": "cargo set-version --manifest-path src-tauri/Cargo.toml $npm_package_version && git add src-tauri/Cargo.toml src-tauri/Cargo.lock"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.13.0"
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-geolocation": "^2.5.0",
+    "maplibre-gl": "~6.21.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

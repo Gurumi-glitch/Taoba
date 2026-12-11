@@ -1,0 +1,376 @@
+import type {
+  Feature,
+  FeatureCollection,
+  LineString,
+  Point as GeoJSONPoint,
+} from "geojson";
+import type { GeoJSONSource, Map } from "maplibre-gl";
+import type { Direction, Point, RouteId, RouteLine } from "./bindings/ipc";
+import { freshnessOf } from "./EtaCell.svelte";
+import { MS_PER_SECOND } from "./units";
+
+type ChipAnchor = "left" | "right";
+
+export type MapBus = {
+  chip: string;
+  old: boolean;
+  at: Point;
+  anchor: ChipAnchor;
+};
+
+export type Box = { left: number; top: number; right: number; bottom: number };
+
+export type RouteMap = {
+  lines: FeatureCollection<LineString, { selected: boolean }>;
+  stops: FeatureCollection<GeoJSONPoint>;
+  buses: MapBus[];
+  bounds: [southWest: [number, number], northEast: [number, number]] | null;
+};
+
+function point(p: Point): [number, number] {
+  return [p.lon, p.lat];
+}
+
+export function boundsOf(points: Point[]): RouteMap["bounds"] {
+  if (points.length === 0) return null;
+  const lons = points.map((p) => p.lon);
+  const lats = points.map((p) => p.lat);
+  return [
+    [Math.min(...lons), Math.min(...lats)],
+    [Math.max(...lons), Math.max(...lats)],
+  ];
+}
+
+function chipAnchor(at: Point, bounds: RouteMap["bounds"]): ChipAnchor {
+  if (!bounds) return "left";
+  const [[west], [east]] = bounds;
+  return at.lon > (west + east) / 2 ? "right" : "left";
+}
+
+function mapBus({
+  chip,
+  position,
+  ageS,
+  bounds,
+}: {
+  chip: string;
+  position: Point;
+  ageS: number;
+  bounds: RouteMap["bounds"];
+}): MapBus | null {
+  const freshness = freshnessOf(ageS * MS_PER_SECOND);
+  if (freshness === "stale") return null;
+  return {
+    chip,
+    old: freshness !== "fresh",
+    at: position,
+    anchor: chipAnchor(position, bounds),
+  };
+}
+
+export function rowMap({
+  lines,
+  routeId,
+  routeNo,
+  here,
+  bus,
+}: {
+  lines: RouteLine[];
+  routeId: RouteId;
+  routeNo: string;
+  here: Point;
+  bus: { plate: string; position: Point; ageS: number } | null;
+}): RouteMap {
+  const bounds = bus ? boundsOf([here, bus.position]) : null;
+  const shown =
+    bus &&
+    mapBus({
+      chip: `${routeNo} · ${bus.plate}`,
+      position: bus.position,
+      ageS: bus.ageS,
+      bounds,
+    });
+  return {
+    lines: {
+      type: "FeatureCollection",
+      features: lines
+        .filter((l) => l.routeId === routeId)
+        .map((l) => ({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: l.points.map(point) },
+          properties: { selected: true },
+        })),
+    },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: shown ? [shown] : [],
+    bounds,
+  };
+}
+
+export function routeMap({
+  direction,
+  lines,
+  elapsedS,
+}: {
+  direction: Direction;
+  lines: RouteLine[];
+  elapsedS: number;
+}): RouteMap {
+  const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const bounds = boundsOf(selected.flatMap((l) => l.points));
+  const buses = direction.vehicles.flatMap(
+    (v) =>
+      mapBus({
+        chip: v.plate,
+        position: v.position,
+        ageS: v.positionAgeS + elapsedS,
+        bounds,
+      }) ?? [],
+  );
+  return {
+    lines: {
+      type: "FeatureCollection",
+      features: lines.map((l) => ({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: l.points.map(point) },
+        properties: { selected: l.routeId === direction.routeId },
+      })),
+    },
+    stops: {
+      type: "FeatureCollection",
+      features: direction.stops.map((s): Feature<GeoJSONPoint> => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: point(s.position) },
+        properties: {},
+      })),
+    },
+    buses,
+    bounds,
+  };
+}
+
+const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+const ROUTE_LINE_PX = 3;
+const SELECTED_ROUTE_LINE_PX = 5;
+const STOP_DOT_ACROSS_PX = 14;
+const STOP_DOT_RING_PX = 3;
+
+export function token(map: Map, name: string): string {
+  return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
+}
+
+const COLOURS = [
+  ["route-line-other", "line-color", "--line-strong"],
+  ["route-line-selected", "line-color", "--brand"],
+  ["route-stops", "circle-color", "--surface"],
+  ["route-stops", "circle-stroke-color", "--ink"],
+] as const;
+
+function addLayers(map: Map): void {
+  for (const id of ["route-lines", "route-stops"]) {
+    map.addSource(id, { type: "geojson", data: EMPTY });
+  }
+  map.addLayer({
+    id: "route-line-other",
+    type: "line",
+    source: "route-lines",
+    filter: ["!", ["get", "selected"]],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: { "line-width": ROUTE_LINE_PX },
+  });
+  map.addLayer({
+    id: "route-line-selected",
+    type: "line",
+    source: "route-lines",
+    filter: ["get", "selected"],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: { "line-width": SELECTED_ROUTE_LINE_PX },
+  });
+  map.addLayer({
+    id: "route-stops",
+    type: "circle",
+    source: "route-stops",
+    paint: {
+      "circle-radius": STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
+      "circle-stroke-width": STOP_DOT_RING_PX,
+    },
+  });
+}
+
+function setData(map: Map, id: string, data: FeatureCollection): void {
+  map.getSource<GeoJSONSource>(id)?.setData(data);
+}
+
+export function colourRoute(map: Map): void {
+  if (!map.getLayer("route-stops")) addLayers(map);
+  for (const [layer, property, name] of COLOURS) {
+    map.setPaintProperty(layer, property, token(map, name));
+  }
+}
+
+export function showRoute(map: Map, route: RouteMap | null): void {
+  if (!map.getLayer("route-stops")) addLayers(map);
+  setData(map, "route-lines", route?.lines ?? EMPTY);
+  setData(map, "route-stops", route?.stops ?? EMPTY);
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
+}
+
+export function overlapGroups<T extends { box: Box }>(chips: T[]): T[][] {
+  let groups: T[][] = [];
+  for (const chip of chips) {
+    const touching = groups.filter((g) =>
+      g.some((other) => overlaps(other.box, chip.box)),
+    );
+    groups = [
+      ...groups.filter((g) => !touching.includes(g)),
+      [...touching.flat(), chip],
+    ];
+  }
+  return groups;
+}
+
+export function shiftInside(box: Box, area: Box): { x: number; y: number } {
+  return {
+    x: Math.max(area.left - box.left, Math.min(0, area.right - box.right)),
+    y: Math.max(area.top - box.top, Math.min(0, area.bottom - box.bottom)),
+  };
+}
+
+export function bubbleRows({
+  room,
+  chip,
+  gap,
+  padding,
+}: {
+  room: number;
+  chip: number;
+  gap: number;
+  padding: number;
+}): number {
+  return Math.max(1, Math.floor((room - 2 * padding + gap) / (chip + gap)));
+}
+
+type Spacing = { gap: number; padding: number };
+export type PlacedChip = { box: Box; x: number; y: number };
+export type Bubble<T> = { buses: T[]; icon: Box; box: Box; rows: number };
+
+function widthOf(box: Box): number {
+  return box.right - box.left;
+}
+
+function heightOf(box: Box): number {
+  return box.bottom - box.top;
+}
+
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function bubbleSize(
+  chips: Box[],
+  rows: number,
+  { gap, padding }: Spacing,
+): { across: number; down: number } {
+  const columns = Array.from(
+    { length: Math.ceil(chips.length / rows) },
+    (_, c) => chips.slice(c * rows, (c + 1) * rows),
+  );
+  const widths = columns.map((col) => Math.max(...col.map(widthOf)));
+  const shown = Math.min(rows, chips.length);
+  const chip = Math.max(...chips.map(heightOf));
+  return {
+    across:
+      widths.reduce((sum, w) => sum + w, 0) +
+      (widths.length - 1) * gap +
+      2 * padding,
+    down: shown * chip + (shown - 1) * gap + 2 * padding,
+  };
+}
+
+function squareAround(x: number, y: number, side: number): Box {
+  const half = side / 2;
+  return { left: x - half, top: y - half, right: x + half, bottom: y + half };
+}
+
+function keptInside(box: Box, area: Box): Box {
+  const { x, y } = shiftInside(box, area);
+  return {
+    left: box.left + x,
+    top: box.top + y,
+    right: box.right + x,
+    bottom: box.bottom + y,
+  };
+}
+
+function placeBubble<T extends PlacedChip>(
+  buses: T[],
+  area: Box,
+  spacing: Spacing,
+): Bubble<T> {
+  const { gap, padding } = spacing;
+  const chip = Math.max(...buses.map((b) => heightOf(b.box)));
+  const y = mean(buses.map((b) => b.y));
+  const icon = squareAround(mean(buses.map((b) => b.x)), y, chip);
+  const rows = Math.min(
+    buses.length,
+    bubbleRows({ room: heightOf(area), chip, gap, padding }),
+  );
+  const { across, down } = bubbleSize(
+    buses.map((b) => b.box),
+    rows,
+    spacing,
+  );
+  const fitsRight = icon.right + gap + across <= area.right;
+  const left = fitsRight ? icon.right + gap : icon.left - gap - across;
+  const top = y - down / 2;
+  const box = { left, top, right: left + across, bottom: top + down };
+  return { buses, icon, box: keptInside(box, area), rows };
+}
+
+function footprint<T extends PlacedChip>(
+  buses: T[],
+  area: Box,
+  spacing: Spacing,
+): { buses: T[]; box: Box; bubble: Bubble<T> | null } {
+  const boxes = buses.map((b) => b.box);
+  const bubble = buses.length > 1 ? placeBubble(buses, area, spacing) : null;
+  const all = bubble ? [bubble.icon, bubble.box] : boxes;
+  const box = {
+    left: Math.min(...all.map((b) => b.left)),
+    top: Math.min(...all.map((b) => b.top)),
+    right: Math.max(...all.map((b) => b.right)),
+    bottom: Math.max(...all.map((b) => b.bottom)),
+  };
+  return { buses, box, bubble };
+}
+
+export function mergeBuses<T extends PlacedChip>({
+  buses,
+  area,
+  spacing,
+}: {
+  buses: T[];
+  area: Box;
+  spacing: Spacing;
+}): Bubble<T>[] {
+  let marks = buses.map((b) => footprint([b], area, spacing));
+  for (;;) {
+    const joined = overlapGroups(marks);
+    if (joined.length === marks.length) {
+      return marks.flatMap((m) => (m.bubble ? [m.bubble] : []));
+    }
+    marks = joined.map((j) =>
+      footprint(
+        j.flatMap((m) => m.buses),
+        area,
+        spacing,
+      ),
+    );
+  }
+}

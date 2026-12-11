@@ -1,5 +1,6 @@
 <script lang="ts">
   import { appInfo } from "./api";
+  import { SOURCE } from "./UpdateStatus.svelte";
 
   const NLSC_ATTRIBUTION = [
     "內政部國土測繪中心 2025 臺灣通用電子地圖(不含等高線，比例尺小於一萬八千分之一)",
@@ -22,7 +23,7 @@
       {/await}
     </dd>
   </dl>
-  <p class="caption">資料來源：桃園市政府公車動態系統</p>
+  <p class="caption">{SOURCE}</p>
   <h2 class="heading">地圖</h2>
   {#each NLSC_ATTRIBUTION as line (line)}
     <p class="caption muted">{line}</p>

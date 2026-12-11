@@ -1,0 +1,172 @@
+<script lang="ts" module>
+  import type { Check, Clock, Eta } from "./bindings/ipc";
+  import { SECONDS_PER_MINUTE } from "./units";
+
+  export type Freshness = "fresh" | "aging" | "stale";
+
+  const AGING_MS = 60_000;
+  const STALE_MS = 300_000;
+  const AGO_IN_SECONDS_UNDER_S = 2 * SECONDS_PER_MINUTE;
+
+  export function ago(seconds: number): string {
+    return seconds < AGO_IN_SECONDS_UNDER_S
+      ? `${seconds} 秒前`
+      : `${Math.floor(seconds / SECONDS_PER_MINUTE)} 分鐘前`;
+  }
+
+  export function positionAge(ageS: number): string {
+    return `位置 ${ago(ageS)}`;
+  }
+
+  export function freshnessOf(ageMs: number): Freshness {
+    if (ageMs > STALE_MS) {
+      return "stale";
+    }
+    return ageMs > AGING_MS ? "aging" : "fresh";
+  }
+
+  type EtaView = {
+    state:
+      | "is-live"
+      | "is-doubt"
+      | "is-aging"
+      | "is-sched"
+      | "is-cancel"
+      | "is-idle";
+    big: string;
+    badge: boolean;
+    sub: string | null;
+  };
+
+  function twoDigits(n: number): string {
+    return String(n).padStart(2, "0");
+  }
+
+  export function clockText(clock: Clock): string {
+    return `${twoDigits(clock.hour)}:${twoDigits(clock.minute)}`;
+  }
+
+  export function etaView(eta: Eta): EtaView {
+    switch (eta.kind) {
+      case "minutes":
+        return {
+          state: "is-live",
+          big: `${eta.value} 分`,
+          badge: false,
+          sub: null,
+        };
+      case "arriving":
+        return { state: "is-live", big: "即將進站", badge: true, sub: null };
+      case "atStop":
+        return { state: "is-live", big: "進站中", badge: true, sub: null };
+      case "scheduled":
+        return {
+          state: "is-sched",
+          big: clockText(eta),
+          badge: false,
+          sub: "班表．尚未發車",
+        };
+      case "cancelled":
+        return {
+          state: "is-cancel",
+          big: clockText(eta.at),
+          badge: false,
+          sub: "取消．首站發車",
+        };
+      case "lastBusGone":
+        return { state: "is-idle", big: "末班已過", badge: false, sub: null };
+      case "suspended":
+        return {
+          state: "is-idle",
+          big: "今日停駛",
+          badge: false,
+          sub: eta.reason,
+        };
+      case "noData":
+        return { state: "is-idle", big: "無資料", badge: false, sub: null };
+      default: {
+        const _exhaustive: never = eta;
+        return _exhaustive;
+      }
+    }
+  }
+
+  export function agedView(
+    view: EtaView,
+    freshness: Freshness,
+    aging: string | null,
+  ): EtaView {
+    if (view.state !== "is-live" && view.state !== "is-doubt") {
+      return view;
+    }
+    if (freshness === "stale") {
+      return { state: "is-aging", big: "—", badge: false, sub: "資料過舊" };
+    }
+    if (freshness === "aging" || aging) {
+      return {
+        ...view,
+        state: "is-aging",
+        badge: false,
+        sub: aging ?? view.sub,
+      };
+    }
+    return view;
+  }
+</script>
+
+<script lang="ts">
+  let {
+    eta,
+    freshness,
+    check,
+    aging = null,
+  }: {
+    eta: Eta;
+    freshness: Freshness;
+    check: Check;
+    aging?: string | null;
+  } = $props();
+
+  function checked(view: EtaView): EtaView {
+    if (view.state !== "is-live") {
+      return view;
+    }
+    switch (check.kind) {
+      case "unchecked":
+        return { ...view, sub: "未核對" };
+      case "noVehicle":
+        return { ...view, state: "is-doubt", badge: false, sub: "網站預估" };
+      case "backed":
+        return view;
+      default: {
+        const _exhaustive: never = check;
+        return _exhaustive;
+      }
+    }
+  }
+
+  const view = $derived(agedView(checked(etaView(eta)), freshness, aging));
+</script>
+
+<span class="tb-eta {view.state}">
+  {#if view.badge}
+    <span class="tb-badge">{view.big}</span>
+  {:else}
+    <span class="tb-eta-big">{view.big}</span>
+  {/if}
+  {#if view.sub}
+    <span class="tb-eta-sub">{view.sub}</span>
+  {/if}
+</span>
+
+<style>
+  .is-doubt .tb-eta-big {
+    color: var(--doubt);
+  }
+  .is-cancel .tb-eta-sub {
+    width: min-content;
+    margin-left: auto;
+    white-space: normal;
+    word-break: keep-all;
+  }
+</style>

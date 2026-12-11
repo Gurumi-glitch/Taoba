@@ -1,0 +1,117 @@
+use crate::{
+    device_cache,
+    domain::{
+        Favorite,
+        RouteGroup,
+        StopId, //
+    }, //
+};
+use std::{
+    io::ErrorKind,
+    path::{
+        Path,
+        PathBuf, //
+    },
+    sync::{
+        Arc,
+        Mutex,
+        PoisonError, //
+    },
+};
+
+const FILE: &str = "favorites.json";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[cfg_attr(test, derive(strum::EnumIter))]
+pub enum Error {
+    #[error("讀不到最愛的檔案")]
+    Unreadable,
+    #[error("最愛沒有存成功")]
+    NotSaved,
+    #[error("這個站沒有這條路線")]
+    NotAtStation,
+}
+
+pub struct Favorites {
+    file: Arc<Mutex<PathBuf>>,
+}
+
+impl Favorites {
+    pub fn new(dir: &Path) -> Self {
+        Favorites {
+            file: Arc::new(Mutex::new(dir.join(FILE))),
+        }
+    }
+
+    pub async fn list(&self) -> Result<Vec<Favorite>, Error> {
+        self.change(|_| false).await
+    }
+
+    pub async fn add(&self, favorite: Favorite) -> Result<Vec<Favorite>, Error> {
+        self.change(move |list| {
+            let found = list
+                .iter()
+                .any(|f| f.station == favorite.station && f.route_group == favorite.route_group);
+            if !found {
+                list.push(favorite);
+            }
+            !found
+        })
+        .await
+    }
+
+    pub async fn remove(&self, station: StopId, group: RouteGroup) -> Result<Vec<Favorite>, Error> {
+        self.change(move |list| {
+            let before = list.len();
+            list.retain(|f| f.station != station || f.route_group != group);
+            list.len() != before
+        })
+        .await
+    }
+
+    async fn change(
+        &self,
+        edit: impl FnOnce(&mut Vec<Favorite>) -> bool + Send + 'static,
+    ) -> Result<Vec<Favorite>, Error> {
+        let file = Arc::clone(&self.file);
+        let job = move || {
+            let path = file.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut list = read(&path)?;
+            if edit(&mut list) {
+                write(&path, &list)?;
+            }
+            Ok(list)
+        };
+        tauri::async_runtime::spawn_blocking(job)
+            .await
+            .unwrap_or_else(|err| {
+                tracing::warn!("favorites: job failed: {err}");
+                Err(Error::NotSaved)
+            })
+    }
+}
+
+fn read(path: &Path) -> Result<Vec<Favorite>, Error> {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => {
+            tracing::warn!("{}: {err}", path.display());
+            return Err(Error::Unreadable);
+        }
+    };
+    serde_json::from_slice(&bytes).map_err(|err| {
+        tracing::warn!("{}: {err}", path.display());
+        Error::Unreadable
+    })
+}
+
+fn write(path: &Path, list: &[Favorite]) -> Result<(), Error> {
+    let result = serde_json::to_vec_pretty(list)
+        .map_err(std::io::Error::other)
+        .and_then(|bytes| device_cache::replace(path, &bytes));
+    result.map_err(|err| {
+        tracing::warn!("{}: {err}", path.display());
+        Error::NotSaved
+    })
+}

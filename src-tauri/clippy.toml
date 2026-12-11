@@ -2,3 +2,8 @@ max-fn-params-bools = 1
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
+excessive-nesting-threshold = 5
+disallowed-methods = [
+  { path = "tauri::async_runtime::block_on", reason = "run blocking work in spawn_blocking" },
+  { path = "tokio::runtime::Handle::block_on", reason = "run blocking work in spawn_blocking" },
+]

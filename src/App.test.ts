@@ -1,0 +1,830 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import App from "./App.svelte";
+import type {
+  CommandError,
+  Evidence,
+  Favorite,
+  ListedRoute,
+  ListedStation,
+  Nearby,
+  Point,
+  Route,
+  Station,
+} from "./lib/bindings/ipc";
+
+const AROUND_STATION: Nearby = {
+  radiusM: 300,
+  widenedFromM: null,
+  ageS: 0,
+  stations: [
+    {
+      name: "大林延平路口",
+      stopId: "3674",
+      at: { lat: 24.98759, lon: 121.31372 },
+      distanceM: 162,
+      next: { routeNo: "168", eta: { kind: "minutes", value: 4 } },
+    },
+    {
+      name: "復興中正路口(桃園火車站)",
+      stopId: "13209",
+      at: { lat: 24.990577, lon: 121.313636 },
+      distanceM: 178,
+      next: { routeNo: "9023", eta: { kind: "arriving" } },
+    },
+    {
+      name: "復興中正路口",
+      stopId: "9572",
+      at: { lat: 24.9907, lon: 121.3138 },
+      distanceM: 190,
+      next: {
+        routeNo: "129",
+        eta: { kind: "scheduled", hour: 17, minute: 46 },
+      },
+    },
+    {
+      name: "桃園客運桃園總站",
+      stopId: "7036",
+      at: { lat: 24.9893, lon: 121.3155 },
+      distanceM: 282,
+      next: null,
+    },
+  ],
+};
+
+const STATION_13209: Station = {
+  stopId: "13209",
+  name: "復興中正路口(桃園火車站)",
+  position: { lat: 24.990577, lon: 121.313636 },
+  poles: [
+    {
+      id: "1340",
+      letter: null,
+      position: { lat: 24.990577, lon: 121.313636 },
+      stopIds: ["13209"],
+    },
+  ],
+  rows: [
+    {
+      routeId: "LHY10501",
+      routeGroup: "LHY10501",
+      routeNo: "T105",
+      destination: "桃園區公所",
+      stopId: "13209",
+      pole: "1340",
+      eta: { kind: "arriving" },
+      tripChangesKnown: true,
+    },
+  ],
+  ageS: 0,
+};
+
+const STATION_WITH_POLES: Station = {
+  ...STATION_13209,
+  poles: [
+    {
+      id: "1340",
+      letter: "A",
+      position: { lat: 24.990577, lon: 121.313636 },
+      stopIds: ["13209"],
+    },
+    {
+      id: "1341",
+      letter: "B",
+      position: { lat: 24.990713, lon: 121.313449 },
+      stopIds: ["3501"],
+    },
+  ],
+};
+
+const ROUTE_T105: Route = {
+  number: "T105",
+  name: "桃園火車站 - 桃園區公所",
+  directions: [
+    {
+      routeId: "LHY10501",
+      destination: "桃園區公所",
+      stops: [],
+      vehicles: [],
+    },
+  ],
+  ageS: 0,
+};
+
+const ROUTES: ListedRoute[] = [
+  {
+    routeId: "LHY34201",
+    routeGroup: "LHY34201",
+    routeNo: "101",
+    name: "桃園巨蛋 - 果菜市場",
+  },
+  {
+    routeId: "LHY10501",
+    routeGroup: "LHY10501",
+    routeNo: "T105",
+    name: "桃園火車站 - 桃園區公所",
+  },
+  {
+    routeId: "LHY30101",
+    routeGroup: "LHY30101,LHY30102",
+    routeNo: "1",
+    name: "中壢 - 桃園",
+  },
+];
+
+const STATIONS: ListedStation[] = [
+  { name: "東山里", stopId: "4856", at: { lat: 24.96, lon: 121.3 } },
+  {
+    name: "復興中正路口(桃園火車站)",
+    stopId: "13209",
+    at: { lat: 24.990577, lon: 121.313636 },
+  },
+  { name: "中正東山路口", stopId: "777", at: { lat: 24.97, lon: 121.3 } },
+];
+
+const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
+
+type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
+
+type Phone = {
+  permission: Permission;
+  answer?: Permission;
+  accuracy?: number;
+} | null;
+
+let sent: { cmd: string; args: unknown }[] = [];
+
+const T105_AT_13209: Favorite = {
+  station: "13209",
+  stationName: "復興中正路口(桃園火車站)",
+  at: { lat: 24.990577, lon: 121.313636 },
+  routeGroup: "LHY10501",
+  routeNo: "T105",
+  directions: [
+    {
+      routeId: "LHY10501",
+      stopId: "13209",
+      letter: null,
+      destination: "桃園區公所",
+    },
+  ],
+};
+
+const EVIDENCE_T105: Evidence = {
+  check: { kind: "backed", slip: null, stalledMinutes: null },
+  vehicle: {
+    plate: "EAL-0573",
+    position: { lat: 24.99, lon: 121.31 },
+    positionAgeS: 9,
+    speedKmh: 18.2,
+    passed: { name: "桃園火車站", stopsAway: 1 },
+  },
+  history: [],
+  ageS: 0,
+};
+
+let saved: Favorite[] = [];
+let stationFailure: CommandError | null = null;
+let stationAnswer: Station = STATION_13209;
+
+function favoritesAnswer(cmd: string): unknown {
+  switch (cmd) {
+    case "favorites":
+      return saved;
+    case "add_favorite":
+      saved = [T105_AT_13209];
+      return saved;
+    case "remove_favorite":
+      saved = [];
+      return saved;
+    case "favorite_times":
+      return {
+        stations: saved.map((f) => ({
+          stopId: f.station,
+          name: f.stationName,
+          at: f.at,
+          rows: f.directions.map((d) => ({
+            ...d,
+            routeGroup: f.routeGroup,
+            routeNo: f.routeNo,
+            eta: { kind: "arriving" },
+            tripChangesKnown: true,
+          })),
+          missing: [],
+        })),
+        ageS: 0,
+      };
+  }
+  return undefined;
+}
+
+function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
+  sent = [];
+  let permission = phone?.permission;
+  mockIPC((cmd, args) => {
+    sent.push({ cmd, args });
+    switch (cmd) {
+      case "app_info":
+        return { version: "1.2.3" };
+      case "nearby":
+        return found;
+      case "station":
+        return stationFailure ? Promise.reject(stationFailure) : stationAnswer;
+      case "route":
+      case "check_route":
+        return ROUTE_T105;
+      case "route_line":
+        return [];
+      case "evidence":
+        return EVIDENCE_T105;
+      case "routes":
+        return ROUTES;
+      case "stations":
+        return STATIONS;
+      case "favorites":
+      case "add_favorite":
+      case "remove_favorite":
+      case "favorite_times":
+        return favoritesAnswer(cmd);
+    }
+    if (!phone) throw new Error(`plugin geolocation not found`);
+    switch (cmd) {
+      case "plugin:geolocation|check_permissions":
+        return { location: permission, coarseLocation: permission };
+      case "plugin:geolocation|request_permissions":
+        permission = phone.answer ?? permission;
+        return { location: permission, coarseLocation: permission };
+      case "plugin:geolocation|get_current_position":
+        return {
+          timestamp: 0,
+          coords: {
+            latitude: 24.9885,
+            longitude: 121.3121,
+            accuracy: phone.accuracy ?? 20,
+          },
+        };
+    }
+  });
+}
+
+function nearbyAsks(): unknown[] {
+  return sent.filter((s) => s.cmd === "nearby").map((s) => s.args);
+}
+
+function asked(cmd: string): boolean {
+  return sent.some((s) => s.cmd === cmd);
+}
+
+class NoResizeObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+function osScheme(light: boolean) {
+  const list = Object.assign(new EventTarget(), { matches: light });
+  const other = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", (query: string) =>
+    query.includes("prefers-color-scheme: light") ? list : other,
+  );
+  return {
+    flip(next: boolean) {
+      list.matches = next;
+      list.dispatchEvent(new Event("change"));
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  osScheme(false);
+  delete document.documentElement.dataset.theme;
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  localStorage.clear();
+  window.innerWidth = 390;
+  saved = [];
+  stationFailure = null;
+  stationAnswer = STATION_13209;
+  backend(null);
+});
+afterEach(() => {
+  cleanup();
+  clearMocks();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+test("says the map cannot be drawn when WebGL is missing", async () => {
+  render(App);
+
+  expect(
+    await screen.findByText("地圖無法顯示：這台裝置不支援 WebGL2"),
+  ).toBeTruthy();
+});
+
+test("is dark when the OS asks for no light scheme", async () => {
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+});
+
+test("follows the OS colour scheme while running", async () => {
+  const os = osScheme(true);
+  render(App);
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+
+  os.flip(false);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+});
+
+test("credits the basemap on the map", () => {
+  render(App);
+
+  expect(screen.getByText("© 內政部國土測繪中心")).toBeTruthy();
+});
+
+test("on a phone the handle cycles the sheet half, full, peek", async () => {
+  window.innerWidth = 390;
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  await fireEvent.click(screen.getByRole("button", { name: "收起面板" }));
+  expect(sheet.style.height).toBe("var(--sheet-peek)");
+  await fireEvent.click(screen.getByRole("button", { name: "拉高面板" }));
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a Station raises the sheet, a route lowers it to half", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a Station with Pole letters keeps the sheet at half", async () => {
+  stationAnswer = STATION_WITH_POLES;
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByText(/2 支站牌柱/);
+
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("on a desktop a side panel replaces the sheet", () => {
+  window.innerWidth = 1280;
+  render(App);
+
+  expect(
+    screen.getByRole("complementary", { name: "站牌與路線" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "展開面板" })).toBeNull();
+  expect(screen.getByRole("button", { name: "放大" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "縮小" })).toBeTruthy();
+});
+
+test("opens on the Stations near 桃園火車站 when there is no location", async () => {
+  render(App);
+
+  const row = await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(row.textContent).toContain("162 公尺");
+  expect(row.textContent).not.toContain("條路線");
+  expect(within(row).getByText("168").className).toContain("tb-pill");
+  expect(within(row).getByText("4 分")).toBeTruthy();
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+test("lists every Station by distance, with or without a next bus", async () => {
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  const names = screen
+    .getAllByRole("link")
+    .map((row) => row.querySelector(".body")?.textContent);
+  expect(names).toEqual([
+    "大林延平路口",
+    "復興中正路口(桃園火車站)",
+    "復興中正路口",
+    "桃園客運桃園總站",
+  ]);
+  const last = screen.getByRole("link", { name: /桃園客運桃園總站/ });
+  expect(last.querySelector(".tb-pill")).toBeNull();
+});
+
+test("opens on the last map centre stored on the device", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify({ lat: 25, lon: 121.2 }));
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(nearbyAsks()).toEqual([
+    { at: { lat: 25, lon: 121.2 }, priority: "tap" },
+  ]);
+});
+
+test("tapping a row opens its Station, and back returns to 附近", async () => {
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+    stopId: "13209",
+    priority: "tap",
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("says when 300 m held no Station and 1000 m is listed", async () => {
+  backend(null, { ...AROUND_STATION, radiusM: 1000, widenedFromM: 300 });
+  render(App);
+
+  expect(
+    await screen.findByText("300 公尺內沒有站牌，改列 1000 公尺內的站牌"),
+  ).toBeTruthy();
+});
+
+test("refreshes the next buses every 60 s while 附近 shows", async () => {
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toHaveLength(1);
+
+  await vi.advanceTimersByTimeAsync(59_000);
+  expect(nearbyAsks()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(nearbyAsks()).toHaveLength(2);
+});
+
+test("with location, lists the Stations around the rider", async () => {
+  backend({ permission: "granted" });
+  render(App);
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(nearbyAsks()).toEqual([
+    { at: { lat: 24.9885, lon: 121.3121 }, priority: "tap" },
+  ]);
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});
+
+test("shows the system prompt on first open, then never by itself", async () => {
+  backend({ permission: "prompt", answer: "denied" });
+  render(App);
+
+  expect(await screen.findByRole("button", { name: "開啟定位" })).toBeTruthy();
+  expect(asked("plugin:geolocation|request_permissions")).toBe(true);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+});
+
+test("after a denial the app waits for 開啟定位", async () => {
+  backend({ permission: "prompt-with-rationale", answer: "granted" });
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "開啟定位" }),
+  );
+
+  await vi.waitFor(() =>
+    expect(nearbyAsks()).toContainEqual({
+      at: { lat: 24.9885, lon: 121.3121 },
+      priority: "tap",
+    }),
+  );
+  expect(
+    sent.filter((s) => s.cmd.includes("request_permissions")),
+  ).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+test("a fix worse than 500 m counts as no location", async () => {
+  backend({ permission: "granted", accuracy: 800 });
+  render(App);
+
+  expect(
+    await screen.findByText("只有大約位置，附近站牌可能不準"),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "開啟精確位置" })).toBeTruthy();
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+});
+
+test("on a desktop the 附近 tab closes the Station", async () => {
+  window.innerWidth = 1280;
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  expect(screen.queryByRole("button", { name: "回到附近" })).toBeNull();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("on a desktop the 附近 tab shows the panel from its top", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+  panel.scrollTop = 300;
+
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+
+  expect(panel.scrollTop).toBe(0);
+});
+
+test("tapping a route number opens its route in the sheet, and back returns", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+
+  expect(screen.getByRole("region", { name: "路線 T105" })).toBeTruthy();
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+    group: "LHY10501",
+    priority: "tap",
+  });
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
+});
+
+test("back from a route while offline, the Station keeps its data age", async () => {
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  stationFailure = { kind: "offline", message: "沒有網路連線" };
+  await fireEvent.click(screen.getByRole("button", { name: "T105" }));
+  await vi.advanceTimersByTimeAsync(180_000);
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(screen.getByText("顯示 3 分鐘前的資料")).toBeTruthy();
+  expect(screen.queryByText("資料過舊")).toBeNull();
+});
+
+async function searchFor(query: string): Promise<string[]> {
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.input(box, { target: { value: query } });
+  const results = await screen.findByRole("list", { name: "搜尋結果" });
+  return within(results)
+    .getAllByRole("link")
+    .map((row) => row.textContent?.replace(/\s+/g, " ").trim() ?? "");
+}
+
+test("a route number lists the routes it starts, in number order", async () => {
+  render(App);
+
+  expect(await searchFor("1")).toEqual([
+    "1 中壢 - 桃園",
+    "101 桃園巨蛋 - 果菜市場",
+  ]);
+  expect(await searchFor("t1")).toEqual(["T105 桃園火車站 - 桃園區公所"]);
+  expect(sent.find((s) => s.cmd === "routes")?.args).toEqual({
+    priority: "tap",
+  });
+});
+
+test("picking a route opens the route view, and back returns to the results", async () => {
+  render(App);
+  await searchFor("T1");
+
+  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+    group: "LHY10501",
+    priority: "tap",
+  });
+  await fireEvent.click(screen.getByRole("button", { name: "回到搜尋結果" }));
+  expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
+});
+
+test("a name lists the Stations holding it, those starting with it first", async () => {
+  render(App);
+
+  expect(await searchFor("中正")).toEqual([
+    "中正東山路口",
+    "復興中正路口(桃園火車站)",
+  ]);
+});
+
+test("picking a Station opens the Station view", async () => {
+  render(App);
+  await searchFor("東山");
+
+  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+    stopId: "4856",
+    priority: "tap",
+  });
+});
+
+test("on a desktop a Station picked from search keeps the tabs, no back", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await searchFor("東山");
+
+  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  expect(screen.getByRole("tab", { name: "附近" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "回到搜尋結果" })).toBeNull();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("a search with no match says so, and clearing it returns to 附近", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "火星" } });
+  expect(await screen.findByText("找不到「火星」")).toBeTruthy();
+  await fireEvent.input(box, { target: { value: "" } });
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("on a desktop the search box sits in the panel", () => {
+  window.innerWidth = 1280;
+  render(App);
+
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+  expect(
+    within(panel).getByRole("searchbox", { name: "搜尋路線或站名" }),
+  ).toBeTruthy();
+});
+
+test("on start the map reads the Stations kept on the device", async () => {
+  render(App);
+
+  await vi.waitFor(() => expect(asked("stations")).toBe(true));
+  expect(asked("routes")).toBe(false);
+});
+
+test("opens on 最愛 when a Favorite is saved", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+
+  expect(await screen.findByText("復興中正路口(桃園火車站)")).toBeTruthy();
+  const tab = screen.getByRole("tab", { name: "最愛" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(asked("nearby")).toBe(false);
+});
+
+test("tapping a 最愛 row opens it in place on 最愛, and again closes it", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+  const opener = await screen.findByRole("button", { name: /往 桃園區公所/ });
+
+  await fireEvent.click(opener);
+
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  const tab = screen.getByRole("tab", { name: "最愛" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  expect(document.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+  expect(asked("station")).toBe(false);
+  expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
+    group: "LHY10501",
+  });
+
+  await fireEvent.click(opener);
+
+  expect(opener.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText("EAL-0573")).toBeNull();
+});
+
+function backgroundThenForeground(): void {
+  for (const state of ["hidden", "visible"]) {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(
+      state === "hidden" ? "hidden" : "visible",
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+}
+
+test("finds the rider again when 最愛 returns to the foreground", async () => {
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByText("復興中正路口(桃園火車站)");
+  const fixes = () =>
+    sent.filter((s) => s.cmd.endsWith("get_current_position"));
+  await waitFor(() => expect(fixes()).toHaveLength(1));
+
+  backgroundThenForeground();
+
+  await waitFor(() => expect(fixes()).toHaveLength(2));
+});
+
+test("opens on 附近 with no Favorite; an empty 最愛 offers 看附近站牌", async () => {
+  render(App);
+
+  await screen.findByText("大林延平路口");
+  const nearbyTab = screen.getByRole("tab", { name: "附近" });
+  expect(nearbyTab.getAttribute("aria-selected")).toBe("true");
+  await fireEvent.click(screen.getByRole("tab", { name: "最愛" }));
+  expect(screen.getByRole("heading", { name: "還沒有最愛" })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
+  expect(await screen.findByText("大林延平路口")).toBeTruthy();
+});
+
+test("a Station row's star saves its route there, and tapping again removes it", async () => {
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
+  expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
+    stopId: "13209",
+    group: "LHY10501",
+  });
+  await fireEvent.click(star);
+
+  expect(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  ).toBeTruthy();
+  expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
+    station: "13209",
+    group: "LHY10501",
+  });
+});

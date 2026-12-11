@@ -15,7 +15,10 @@ export default defineConfig({
     hmr: host ? { protocol: "ws", host, port: 1421 } : undefined,
     watch: { ignored: ["**/src-tauri/**"] },
   },
+  /* MapLibre GL alone is about 1.1 MB minified (#7 accepted its size). */
+  build: { chunkSizeWarningLimit: 1200 },
   test: {
     environment: "jsdom",
+    include: ["src/**/*.test.ts"],
   },
 });

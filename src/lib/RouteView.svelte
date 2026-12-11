@@ -1,0 +1,261 @@
+<script lang="ts" module>
+  import type { Row } from "./bindings/ipc";
+
+  export type RouteTarget = Pick<Row, "routeGroup" | "routeId" | "routeNo"> & {
+    backTo: string;
+  };
+</script>
+
+<script lang="ts">
+  import { answeredAtMs, route, routeLine } from "./api";
+  import type {
+    CommandError,
+    Route,
+    RouteLine,
+    RouteStop,
+    RouteId,
+    Vehicle,
+  } from "./bindings/ipc";
+  import BusIcon from "./BusIcon.svelte";
+  import CheckNotes from "./CheckNotes.svelte";
+  import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
+  import { pollCommand, type Poller } from "./poll";
+  import { routeMap, type RouteMap } from "./routeMap";
+  import Star, { type StarTarget } from "./Star.svelte";
+  import UpdateStatus from "./UpdateStatus.svelte";
+  import { MS_PER_SECOND } from "./units";
+
+  const REFRESH_MS = 20_000;
+
+  let {
+    target,
+    onback,
+    map = $bindable(null),
+    isStarred = () => false,
+    onstar,
+  }: {
+    target: RouteTarget;
+    onback: () => void;
+    map?: RouteMap | null;
+    isStarred?: (stop: StarTarget) => boolean;
+    onstar?: (stop: StarTarget) => void;
+  } = $props();
+
+  let shown = $state<Route | null>(null);
+  let lines = $state<RouteLine[]>([]);
+  const showListWithoutLine = () => {};
+  let error = $state<CommandError | null>(null);
+  let updatedAt = $state(0);
+  let now = $state(Date.now());
+  let chosen = $state<RouteId | null>(null);
+  let poller: Poller | undefined;
+
+  $effect(() => {
+    const group = target.routeGroup;
+    let current = true;
+    poller = pollCommand((priority) => route(group, priority), REFRESH_MS, {
+      answer: (result) => {
+        shown = result;
+        updatedAt = answeredAtMs(result);
+        now = Date.now();
+        error = null;
+      },
+      error: (err) => (error = err),
+    });
+    routeLine(group).then((result) => {
+      if (current) lines = result;
+    }, showListWithoutLine);
+    return () => {
+      current = false;
+      poller?.stop();
+    };
+  });
+
+  $effect(() => {
+    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
+    return () => clearInterval(tick);
+  });
+
+  const selectedId = $derived(chosen ?? target.routeId);
+  const direction = $derived(
+    shown?.directions.find((d) => d.routeId === selectedId) ??
+      shown?.directions[0],
+  );
+  const elapsedS = $derived(
+    Math.max(0, Math.floor((now - updatedAt) / MS_PER_SECOND)),
+  );
+  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
+
+  $effect(() => {
+    map = direction ? routeMap({ direction, lines, elapsedS }) : null;
+  });
+
+  type Item =
+    | {
+        kind: "stop";
+        key: string;
+        stop: RouteStop;
+        aging: string | null;
+        star: StarTarget;
+      }
+    | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
+
+  const items: Item[] = $derived.by(() => {
+    if (!direction) return [];
+    const ages = new Map(
+      direction.vehicles.map((v) => [v.plate, v.positionAgeS + elapsedS]),
+    );
+    return direction.stops.flatMap((stop, i): Item[] => {
+      const ageS = stop.vehiclePlate ? ages.get(stop.vehiclePlate) : undefined;
+      const aging =
+        ageS !== undefined && freshnessOf(ageS * MS_PER_SECOND) !== "fresh"
+          ? positionAge(ageS)
+          : null;
+      const buses = direction.vehicles
+        .filter((v) => v.afterStop === i)
+        .map((vehicle): Item => {
+          const ageS = vehicle.positionAgeS + elapsedS;
+          return { kind: "bus", key: `bus:${vehicle.plate}`, vehicle, ageS };
+        });
+      const star = {
+        routeGroup: target.routeGroup,
+        routeId: direction.routeId,
+        stopId: stop.stopId,
+      };
+      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging, star };
+      return [item, ...buses];
+    });
+  });
+
+  const caption = $derived(
+    shown && direction
+      ? `${shown.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
+      : "",
+  );
+</script>
+
+<div>
+  <header class="head">
+    <button
+      class="tb-mapbtn back"
+      type="button"
+      aria-label="回到{target.backTo}"
+      onclick={onback}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6"></path>
+      </svg>
+    </button>
+    <span class="tb-pill is-selected">{target.routeNo}</span>
+    {#if direction}
+      <div class="name">
+        <h1 class="title">往 {direction.destination}</h1>
+        <div class="caption muted">{caption}</div>
+      </div>
+    {/if}
+  </header>
+  {#if shown && direction}
+    <div class="tb-tabs tabs" role="tablist">
+      {#each shown.directions as d (d.routeId)}
+        <button
+          class="tb-tab"
+          class:is-active={d.routeId === direction.routeId}
+          type="button"
+          role="tab"
+          aria-selected={d.routeId === direction.routeId}
+          onclick={() => (chosen = d.routeId)}
+        >
+          往 {d.destination}
+        </button>
+      {/each}
+    </div>
+  {/if}
+  {#if shown || error}
+    <div class="top-line">
+      <UpdateStatus {updatedAt} {now} {error} onretry={() => poller?.now()} />
+    </div>
+  {/if}
+  {#if shown && direction}
+    {#each items as item (item.key)}
+      {#if item.kind === "stop"}
+        <div class="tb-row stop" class:with-star={onstar}>
+          <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
+          <span class="tb-row-main">
+            <span class="body">{item.stop.name}</span>
+            <CheckNotes eta={item.stop.eta} check={item.stop.check} />
+          </span>
+          <EtaCell
+            eta={item.stop.eta}
+            {freshness}
+            check={item.stop.check}
+            aging={item.aging}
+          />
+          {#if onstar}
+            <Star
+              routeNo={target.routeNo}
+              starred={isStarred(item.star)}
+              onclick={() => onstar(item.star)}
+            />
+          {/if}
+        </div>
+      {:else}
+        <div class="tb-busline">
+          <span
+            class="tb-bus"
+            class:is-old={freshnessOf(item.ageS * MS_PER_SECOND) !== "fresh"}
+          >
+            <BusIcon />{item.vehicle.plate} · {positionAge(item.ageS)}
+          </span>
+        </div>
+      {/if}
+    {/each}
+  {:else if !error}
+    <p class="body-sm muted message">…</p>
+  {/if}
+</div>
+
+<style>
+  .head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-4) var(--space-2) var(--space-2);
+  }
+  .back {
+    box-shadow: none;
+  }
+  .name {
+    flex: 1;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+  }
+  .muted {
+    color: var(--ink-muted);
+  }
+  .top-line {
+    border-top: 1px solid var(--line);
+  }
+  .tabs {
+    padding-left: var(--space-2);
+  }
+  .stop {
+    align-items: center;
+  }
+  .with-star {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  }
+  .message {
+    margin: 0;
+    padding: var(--space-4);
+  }
+</style>

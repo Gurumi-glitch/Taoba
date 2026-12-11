@@ -1,0 +1,344 @@
+import { expect, test } from "vitest";
+import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
+import {
+  bubbleRows,
+  mergeBuses,
+  overlapGroups,
+  routeMap,
+  rowMap,
+  shiftInside,
+} from "./routeMap";
+
+function vehicle(plate: string, positionAgeS: number): Vehicle {
+  return {
+    plate,
+    position: { lon: 121.2, lat: 24.9 },
+    gpsTime: "2026-12-10T08:40:03Z",
+    positionAgeS,
+    afterStop: 0,
+    speedKmh: 0,
+  };
+}
+
+const go: Direction = {
+  routeId: "LHY30101",
+  destination: "桃園巨蛋",
+  stops: [
+    {
+      stopId: "5176",
+      name: "中壢分局",
+      position: { lon: 121.22, lat: 24.95 },
+      eta: { kind: "minutes", value: 3 },
+      vehiclePlate: null,
+      check: { kind: "noVehicle" },
+    },
+  ],
+  vehicles: [
+    vehicle("A", 50),
+    vehicle("B", 60),
+    vehicle("C", 61),
+    vehicle("D", 300),
+    vehicle("E", 301),
+  ],
+};
+
+const lines: RouteLine[] = [
+  {
+    routeId: "LHY30101",
+    points: [
+      { lon: 121.22, lat: 24.95 },
+      { lon: 121.32, lat: 24.99 },
+    ],
+  },
+  {
+    routeId: "LHY30102",
+    points: [
+      { lon: 121.33, lat: 24.99 },
+      { lon: 121.21, lat: 24.94 },
+    ],
+  },
+];
+
+test("the selected Direction's line is marked, the other is not", () => {
+  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+
+  expect(
+    map.lines.features.map((f) => [
+      f.geometry.coordinates,
+      f.properties.selected,
+    ]),
+  ).toEqual([
+    [
+      [
+        [121.22, 24.95],
+        [121.32, 24.99],
+      ],
+      true,
+    ],
+    [
+      [
+        [121.33, 24.99],
+        [121.21, 24.94],
+      ],
+      false,
+    ],
+  ]);
+  expect(map.bounds).toEqual([
+    [121.22, 24.95],
+    [121.32, 24.99],
+  ]);
+});
+
+test("the Stops of the selected Direction are points", () => {
+  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+
+  expect(map.stops.features.map((f) => f.geometry.coordinates)).toEqual([
+    [121.22, 24.95],
+  ]);
+});
+
+test("buses are normal up to 60 s of position age, grey to 5 min, hidden after", () => {
+  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+
+  expect(map.buses.map((b) => [b.chip, b.old])).toEqual([
+    ["A", false],
+    ["B", false],
+    ["C", true],
+    ["D", true],
+  ]);
+});
+
+test("a bus ages while the fetched data gets older", () => {
+  const map = routeMap({ direction: go, lines, elapsedS: 10 });
+
+  expect(map.buses.map((b) => [b.chip, b.old])).toEqual([
+    ["A", false],
+    ["B", true],
+    ["C", true],
+  ]);
+});
+
+test.each([
+  { ageS: 60, chips: [["5068 · EAL-0573", false]] },
+  { ageS: 61, chips: [["5068 · EAL-0573", true]] },
+  { ageS: 300, chips: [["5068 · EAL-0573", true]] },
+  { ageS: 301, chips: [] },
+])(
+  "an open row's bus $ageS s old draws $chips, route before plate",
+  ({ ageS, chips }) => {
+    const map = rowMap({
+      lines: [],
+      routeId: "LHY30101",
+      routeNo: "5068",
+      here: { lon: 121.3, lat: 24.97 },
+      bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
+    });
+
+    expect(map.buses.map((b) => [b.chip, b.old])).toEqual(chips);
+  },
+);
+
+test("an open row draws its Direction's line and frames the Station and bus", () => {
+  const map = rowMap({
+    lines,
+    routeId: "LHY30101",
+    routeNo: "5068",
+    here: { lon: 121.3, lat: 24.97 },
+    bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS: 9 },
+  });
+
+  expect(map.lines.features.map((f) => f.properties.selected)).toEqual([true]);
+  expect(map.bounds).toEqual([
+    [121.24, 24.96],
+    [121.3, 24.97],
+  ]);
+});
+
+test("an open row without a bus draws its line and frames nothing", () => {
+  const map = rowMap({
+    lines,
+    routeId: "LHY30101",
+    routeNo: "5068",
+    here: { lon: 121.3, lat: 24.97 },
+    bus: null,
+  });
+
+  expect(map.lines.features).toHaveLength(1);
+  expect(map.buses).toEqual([]);
+  expect(map.bounds).toBeNull();
+});
+
+test("a bus's chip hangs toward the middle of the route, off neither end", () => {
+  const ends: Direction = {
+    ...go,
+    vehicles: [
+      { ...vehicle("WEST", 0), position: { lon: 121.23, lat: 24.95 } },
+      { ...vehicle("EAST", 0), position: { lon: 121.31, lat: 24.99 } },
+    ],
+  };
+
+  const map = routeMap({ direction: ends, lines, elapsedS: 0 });
+
+  expect(map.buses.map((b) => b.anchor)).toEqual(["left", "right"]);
+});
+
+function chip(name: string, left: number, top: number) {
+  const CHIP = { width: 80, height: 26 };
+  return {
+    name,
+    box: {
+      left,
+      top,
+      right: left + CHIP.width,
+      bottom: top + CHIP.height,
+    },
+  };
+}
+
+test("chips that would overlap merge, chips that only touch do not", () => {
+  const groups = overlapGroups([
+    chip("A", 0, 0),
+    chip("B", 50, 10),
+    chip("C", 200, 0),
+    chip("D", 280, 0),
+  ]);
+
+  expect(groups.map((g) => g.map((c) => c.name))).toEqual([
+    ["A", "B"],
+    ["C"],
+    ["D"],
+  ]);
+});
+
+test("a chip that overlaps two merged groups joins them into one", () => {
+  const groups = overlapGroups([
+    chip("A", 0, 0),
+    chip("C", 120, 0),
+    chip("B", 60, 0),
+  ]);
+
+  expect(groups.map((g) => g.map((c) => c.name))).toEqual([["A", "C", "B"]]);
+});
+
+const AREA = { left: 0, top: 64, right: 390, bottom: 400 };
+
+test.each([
+  {
+    where: "inside",
+    box: { left: 100, top: 100, right: 200, bottom: 200 },
+    shift: { x: 0, y: 0 },
+  },
+  {
+    where: "past the right edge",
+    box: { left: 350, top: 100, right: 450, bottom: 200 },
+    shift: { x: -60, y: 0 },
+  },
+  {
+    where: "under the search box",
+    box: { left: 100, top: 20, right: 200, bottom: 120 },
+    shift: { x: 0, y: 44 },
+  },
+  {
+    where: "behind the sheet",
+    box: { left: 100, top: 350, right: 200, bottom: 450 },
+    shift: { x: 0, y: -50 },
+  },
+  {
+    where: "taller than the area",
+    box: { left: 100, top: 0, right: 200, bottom: 500 },
+    shift: { x: 0, y: 64 },
+  },
+])("a bubble $where shifts by $shift", ({ box, shift }) => {
+  expect(shiftInside(box, AREA)).toEqual(shift);
+});
+
+test.each([
+  { room: 432, rows: 14 },
+  { room: 431, rows: 13 },
+  { room: 326, rows: 10 },
+  { room: 20, rows: 1 },
+])(
+  "a bubble with $room px of room stacks $rows chips a column",
+  ({ room, rows }) => {
+    expect(bubbleRows({ room, chip: 26, gap: 4, padding: 8 })).toBe(rows);
+  },
+);
+
+const SPACING = { gap: 4, padding: 8 };
+const MAP_AREA = { left: 0, top: 0, right: 1000, bottom: 600 };
+
+function busChip(name: string, x: number, y: number) {
+  return { ...chip(name, x, y - 13), x, y };
+}
+
+function names(bubble: { buses: { name: string }[] }): string[] {
+  return bubble.buses.map((b) => b.name);
+}
+
+test("two overlapping chips become one icon at their middle and a bubble to its right", () => {
+  const [bubble, ...others] = mergeBuses({
+    buses: [busChip("A", 100, 100), busChip("B", 120, 110)],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(others).toEqual([]);
+  expect(bubble && names(bubble)).toEqual(["A", "B"]);
+  expect(bubble?.icon).toEqual({ left: 97, top: 92, right: 123, bottom: 118 });
+  expect(bubble?.box).toEqual({ left: 127, top: 69, right: 223, bottom: 141 });
+  expect(bubble?.rows).toBe(2);
+});
+
+test("a chip under a bubble joins that bubble", () => {
+  const bubbles = mergeBuses({
+    buses: [
+      busChip("A", 100, 100),
+      busChip("B", 120, 100),
+      busChip("C", 200, 130),
+    ],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubbles.map(names)).toEqual([["A", "B", "C"]]);
+});
+
+test("a chip clear of every bubble stays a chip", () => {
+  const bubbles = mergeBuses({
+    buses: [
+      busChip("A", 100, 100),
+      busChip("B", 120, 100),
+      busChip("C", 400, 100),
+    ],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubbles.map(names)).toEqual([["A", "B"]]);
+});
+
+test("a bubble with no room to the right of its icon sits to its left", () => {
+  const [bubble] = mergeBuses({
+    buses: [busChip("A", 900, 100), busChip("B", 920, 100)],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubble?.icon.left).toBe(897);
+  expect(bubble?.box.right).toBe(893);
+});
+
+test("a bubble taller than the free map height wraps into columns", () => {
+  const [bubble] = mergeBuses({
+    buses: [
+      busChip("A", 100, 100),
+      busChip("B", 101, 100),
+      busChip("C", 102, 100),
+    ],
+    area: { ...MAP_AREA, bottom: 80 },
+    spacing: SPACING,
+  });
+
+  expect(bubble?.rows).toBe(2);
+  expect(bubble?.box).toEqual({ left: 118, top: 8, right: 298, bottom: 80 });
+});

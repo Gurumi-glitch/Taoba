@@ -1,0 +1,63 @@
+import { fireEvent, render, screen } from "@testing-library/svelte";
+import { expect, test, vi } from "vitest";
+import type { CommandError, Nearby } from "./bindings/ipc";
+import NearbyList from "./NearbyList.svelte";
+
+const FOUND: Nearby = {
+  radiusM: 300,
+  widenedFromM: null,
+  stations: [
+    {
+      name: "東山里",
+      stopId: "4856",
+      at: { lat: 24.97, lon: 121.26 },
+      distanceM: 120,
+      next: { routeNo: "156", eta: { kind: "minutes", value: 3 } },
+    },
+  ],
+  ageS: 0,
+};
+
+const UNAVAILABLE: CommandError = {
+  kind: "unavailable",
+  message: "公車網站暫時沒有回應",
+};
+
+function show(ageS: number, error: CommandError | null, onretry = vi.fn()) {
+  return render(NearbyList, {
+    found: FOUND,
+    error,
+    updatedAt: Date.now() - ageS * 1000,
+    rider: { kind: "none" },
+    onopen: () => {},
+    onlocate: () => {},
+    onretry,
+  });
+}
+
+function nextBus(container: HTMLElement): Element | null {
+  return container.querySelector(".tb-eta");
+}
+
+test("says why updates fail after 60 s and retries on 立即更新", async () => {
+  const onretry = vi.fn();
+  const { container } = show(61, UNAVAILABLE, onretry);
+
+  expect(container.querySelector(".tb-status.is-failed")).not.toBeNull();
+  expect(screen.getByText("公車網站暫時沒有回應")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+  expect(onretry).toHaveBeenCalledOnce();
+  expect(nextBus(container)?.classList.contains("is-aging")).toBe(true);
+});
+
+test("hides the next bus's countdown after 5 min without an update", () => {
+  const { container } = show(301, UNAVAILABLE);
+
+  expect(nextBus(container)?.textContent?.trim()).toBe("—");
+});
+
+test("a row gives the distance and no route count", () => {
+  const { container } = show(0, null);
+
+  expect(container.querySelector(".tb-dest")?.textContent).toBe("120 公尺");
+});

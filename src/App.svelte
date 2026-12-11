@@ -1,7 +1,491 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import About from "./lib/About.svelte";
+  import FavoriteList from "./lib/FavoriteList.svelte";
+  import {
+    addFavorite,
+    answeredAtMs,
+    favorites,
+    isCommandError,
+    nearby,
+    removeFavorite,
+    stations,
+  } from "./lib/api";
+  import type {
+    CommandError,
+    FailureKind,
+    Favorite,
+    ListedStation,
+    Nearby,
+    Point,
+    PoleId,
+    Priority,
+    Station,
+    StopId,
+  } from "./lib/bindings/ipc";
+  import {
+    fallbackCentre,
+    locate,
+    metresBetween,
+    rememberCentre,
+    type Ask,
+    type Rider,
+  } from "./lib/location";
+  import MapView, {
+    type Layout,
+    type Opened,
+    type Theme,
+  } from "./lib/MapView.svelte";
+  import NearbyList from "./lib/NearbyList.svelte";
+  import { poll, type Poller } from "./lib/poll";
+  import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import type { RouteMap } from "./lib/routeMap";
+  import SearchResults from "./lib/SearchResults.svelte";
+  import Sheet, { type Stop } from "./lib/Sheet.svelte";
+  import type { StarTarget } from "./lib/Star.svelte";
+  import StationView from "./lib/StationView.svelte";
+
+  const DESKTOP_PANEL_PX = 400;
+  const DESKTOP_MAP_MIN_PX = 560;
+  const DESKTOP_MIN_WIDTH_PX = DESKTOP_PANEL_PX + DESKTOP_MAP_MIN_PX;
+  const NEARBY_REFRESH_MS = 60_000;
+  const PAN_TO_OFFER_SEARCH_M = 300;
+  const FIRST_NEARBY_RADIUS_M = 300;
+
+  let innerWidth = $state(window.innerWidth);
+  let sheetHeight = $state(0);
+  let sheetStop = $state<Stop>("half");
+  let panel = $state<HTMLElement>();
+  let station = $state<Station | null>(null);
+  let stationUpdatedAt = $state(0);
+  let pole = $state<PoleId | null>(null);
+  let route = $state<RouteTarget | null>(null);
+  let routeMap = $state<RouteMap | null>(null);
+  let rowBus = $state<RouteMap | null>(null);
+  const layout: Layout = $derived(
+    innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
+  );
+  const osLight = new MediaQuery("(prefers-color-scheme: light)");
+  const theme: Theme = $derived(osLight.current ? "light" : "dark");
+
+  $effect.pre(() => {
+    document.documentElement.dataset.theme = theme;
+  });
+
+  const start = fallbackCentre();
+  let rider: Rider = $state({ kind: "none" });
+  let searched: Point = $state(start);
+  let focus: Point = $state(start);
+  let mapCentre: Point = $state(start);
+  let found: Nearby | null = $state(null);
+  let error: CommandError | null = $state(null);
+  let updatedAt = $state(0);
+  let openStation: StopId | null = $state(null);
+  let keptStations: ListedStation[] = $state([]);
+  let query = $state("");
+  const searching = $derived(query.trim() !== "");
+  const backTo = $derived.by(() => {
+    if (searching) return "搜尋結果";
+    return tab === "favorites" ? "最愛" : "附近";
+  });
+
+  type Tab = "nearby" | "favorites";
+  let tab = $state<Tab | null>(null);
+  let saved = $state<Favorite[]>([]);
+  let favoritesError = $state<string | null>(null);
+
+  let nearbyPoller: Poller | undefined;
+  let pendingLocate: Ask | null = "ifNew";
+  let generation = 0;
+
+  async function refresh(priority: Priority): Promise<FailureKind | null> {
+    const mine = ++generation;
+    if (pendingLocate) {
+      await locatePending();
+      if (mine !== generation) return null;
+    }
+    const at = untrack(() => searched);
+    try {
+      const result = await nearby(at, priority);
+      if (mine !== generation) return null;
+      found = result;
+      updatedAt = answeredAtMs(result);
+      error = null;
+      return null;
+    } catch (err) {
+      if (!isCommandError(err)) throw err;
+      if (mine === generation) error = err;
+      return err.kind;
+    }
+  }
+
+  function place(next: Rider): void {
+    rider = next;
+    if (next.kind !== "found") return;
+    searched = next.at;
+    focus = next.at;
+  }
+
+  function locateAgain(): void {
+    pendingLocate = "now";
+    void refresh("tap");
+  }
+
+  async function goToRider(): Promise<void> {
+    rider = await locate("ifNew");
+    if (rider.kind === "found") focus = rider.at;
+  }
+
+  function searchArea(): void {
+    searched = mapCentre;
+    void refresh("tap");
+  }
+
+  function openStationAt(id: StopId): void {
+    openStation = id;
+    station = null;
+    stationUpdatedAt = 0;
+    pole = null;
+    rowBus = null;
+    sheetStop = "station";
+  }
+
+  $effect(() => {
+    if (sheetStop === "station" && station?.poles.some((p) => p.letter)) {
+      sheetStop = "half";
+    }
+  });
+
+  function closeStation(): void {
+    openStation = null;
+    station = null;
+    stationUpdatedAt = 0;
+    pole = null;
+    rowBus = null;
+    sheetStop = "half";
+    if (panel) panel.scrollTop = 0;
+  }
+
+  function openRoute(target: RouteTarget): void {
+    route = target;
+    sheetStop = "half";
+  }
+
+  function closeRoute(): void {
+    route = null;
+    routeMap = null;
+    if (openStation !== null) sheetStop = "station";
+  }
+
+  function search(typed: string): void {
+    query = typed;
+    closeRoute();
+    closeStation();
+  }
+
+  function savedAt(target: StarTarget): Favorite | undefined {
+    return saved.find(
+      (f) =>
+        f.routeGroup === target.routeGroup &&
+        f.directions.some(
+          (d) => d.routeId === target.routeId && d.stopId === target.stopId,
+        ),
+    );
+  }
+
+  async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
+    try {
+      saved = await change;
+      favoritesError = null;
+    } catch (err) {
+      if (!isCommandError(err)) throw err;
+      favoritesError = err.message;
+    }
+  }
+
+  function toggleStar(target: StarTarget): void {
+    const found = savedAt(target);
+    void changeFavorites(
+      found
+        ? removeFavorite(found)
+        : addFavorite({ stopId: target.stopId, group: target.routeGroup }),
+    );
+  }
+
+  function showTab(next: Tab): void {
+    tab = next;
+    query = "";
+    closeStation();
+  }
+
+  function onmove(centre: Point): void {
+    mapCentre = centre;
+    rememberCentre(centre);
+  }
+
+  $effect(() => {
+    if (tab !== "nearby" || openStation !== null || searching) return;
+    const poller = poll(refresh, NEARBY_REFRESH_MS);
+    nearbyPoller = poller;
+    return () => {
+      generation += 1;
+      poller.stop();
+    };
+  });
+
+  $effect(() => {
+    let current = true;
+    favorites().then(
+      async (list) => {
+        if (!current) return;
+        saved = list;
+        if (list.length === 0) {
+          tab = "nearby";
+          return;
+        }
+        tab = "favorites";
+        pendingLocate = null;
+        const found = await locate("ifNew");
+        if (current) place(found);
+      },
+      (err: unknown) => {
+        if (!isCommandError(err)) throw err;
+        if (!current) return;
+        favoritesError = err.message;
+        tab = "nearby";
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
+  async function locatePending(): Promise<void> {
+    const ask = pendingLocate;
+    pendingLocate = null;
+    if (ask) place(await locate(ask));
+  }
+
+  $effect(() => {
+    function onVisibilityChange(): void {
+      if (document.visibilityState === "hidden") pendingLocate = "ifNew";
+      else if (tab === "favorites") void locatePending();
+    }
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+  });
+
+  $effect(() => {
+    stations().then(
+      (all) => (keptStations = all),
+      () => (keptStations = []),
+    );
+  });
+
+  const favoriteStations: ListedStation[] = $derived(
+    saved
+      .filter((f, i) => saved.findIndex((g) => g.station === f.station) === i)
+      .map((f) => ({ name: f.stationName, stopId: f.station, at: f.at })),
+  );
+
+  const keptNearby = $derived(
+    keptStations.filter(
+      (s) =>
+        metresBetween({ from: searched, to: s.at }) <= FIRST_NEARBY_RADIUS_M,
+    ),
+  );
+
+  const opened: Opened = $derived.by(() => {
+    if (route) return { kind: "route" };
+    if (openStation !== null) return { kind: "station", station };
+    return { kind: "none" };
+  });
+
+  const panned = $derived(
+    openStation === null &&
+      metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
+  );
 </script>
 
-<main class="tb-app">
-  <About />
+<svelte:window bind:innerWidth />
+
+{#snippet searchBox()}
+  <div class="tb-search" class:in-panel={layout === "desktop"}>
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.3-4.3"></path>
+    </svg>
+    <input
+      type="search"
+      aria-label="搜尋路線或站名"
+      placeholder="搜尋路線或站名"
+      value={query}
+      oninput={(e) => search(e.currentTarget.value)}
+    />
+  </div>
+{/snippet}
+
+{#snippet content()}
+  {#if route}
+    <RouteView
+      target={route}
+      onback={closeRoute}
+      bind:map={routeMap}
+      isStarred={(stop) => savedAt(stop) !== undefined}
+      onstar={toggleStar}
+    />
+  {:else if searching && openStation === null}
+    <SearchResults
+      {query}
+      onroute={({ routeGroup, routeId, routeNo }) =>
+        openRoute({ routeGroup, routeId, routeNo, backTo })}
+      onstation={openStationAt}
+    />
+  {:else}
+    {#if layout === "desktop" || (!searching && openStation === null)}
+      <div class="tb-tabs" role="tablist">
+        {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
+          <button
+            class="tb-tab"
+            class:is-active={tab === id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onclick={() => showTab(id)}
+          >
+            {name}
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if favoritesError}
+      <p class="body-sm message">{favoritesError}</p>
+    {/if}
+    {#if openStation === null && tab === "favorites"}
+      <FavoriteList
+        favorites={saved}
+        {rider}
+        onopen={openStationAt}
+        onroute={({ routeGroup, routeId, routeNo }) =>
+          openRoute({ routeGroup, routeId, routeNo, backTo })}
+        onremove={(f) => void changeFavorites(removeFavorite(f))}
+        onnearby={() => showTab("nearby")}
+        bind:bus={rowBus}
+      />
+    {:else if openStation === null && tab === "nearby"}
+      <NearbyList
+        {found}
+        {error}
+        {updatedAt}
+        {rider}
+        onopen={openStationAt}
+        onlocate={locateAgain}
+        onretry={() => nearbyPoller?.now()}
+      />
+      <About />
+    {:else if openStation !== null}
+      <StationView
+        stopId={openStation}
+        onback={layout === "phone" ? closeStation : undefined}
+        {backTo}
+        onroute={({ routeGroup, routeId, routeNo }, stationName) =>
+          openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
+        bind:shown={station}
+        bind:updatedAt={stationUpdatedAt}
+        bind:selected={pole}
+        bind:bus={rowBus}
+        isStarred={(row) => savedAt(row) !== undefined}
+        onstar={toggleStar}
+      />
+    {/if}
+  {/if}
+{/snippet}
+
+<main class="tb-app frame">
+  {#if layout === "desktop"}
+    <aside class="tb-panel panel" aria-label="站牌與路線" bind:this={panel}>
+      <div class="search-slot">{@render searchBox()}</div>
+      {@render content()}
+    </aside>
+  {/if}
+  <div class="mapbox">
+    <MapView
+      {layout}
+      {theme}
+      coveredBottomPx={layout === "phone" ? sheetHeight : 0}
+      poles={route ? [] : (station?.poles ?? [])}
+      selected={pole}
+      onpick={(id) => (pole = pole === id ? null : id)}
+      {focus}
+      stations={tab === "favorites"
+        ? favoriteStations
+        : (found?.stations ?? keptNearby)}
+      {rider}
+      onopen={openStationAt}
+      {onmove}
+      onlocate={goToRider}
+      onsearch={panned ? searchArea : undefined}
+      route={route ? routeMap : rowBus}
+      open={opened}
+    />
+  </div>
+  {#if layout === "phone"}
+    <div class="search-over-map">{@render searchBox()}</div>
+    <Sheet
+      label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
+      bind:stop={sheetStop}
+      bind:height={sheetHeight}
+    >
+      {@render content()}
+    </Sheet>
+  {/if}
 </main>
+
+<style>
+  .frame {
+    position: relative;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  .panel {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: var(--panel-width);
+    overflow-y: auto;
+  }
+  .mapbox {
+    position: relative;
+    flex: 1;
+  }
+  .search-slot {
+    padding: var(--space-4);
+  }
+  .in-panel {
+    box-shadow: none;
+    border: 1px solid var(--line-strong);
+  }
+  .message {
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    color: var(--doubt);
+  }
+  .search-over-map {
+    position: absolute;
+    top: var(--space-4);
+    left: var(--space-4);
+    right: var(--space-4);
+  }
+</style>

@@ -14,14 +14,20 @@ proves the UI reaches the Rust side.
 
 ## How to get to it (user POV)
 
-- Open the app. Today About is the only screen, shown at start. When a menu
-  or settings entry leads to it, add that entry point here.
+- Open the app on the 附近 tab. About, headed 關於, sits below the 附近
+  list on both layouts; scroll down to it. It shows only with no Station
+  open and an empty search box. With saved Favorites the app opens on
+  最愛; tap the 附近 tab first. When a menu or settings entry leads to it,
+  add that entry point here.
 
 ## Driving it with taoba-verify
 
 Preconditions:
 
-- `$H doctor $RUN` prints `ok`.
+- `$H doctor $RUN` prints `ok`, and the 附近 tab is selected with no
+  Station open (a fresh run dir starts there).
+
+Run live on 2026-12-11: every step passed.
 
 - **Version.** Wait for the value next to 版本, then read it. Run
   `$H wait $RUN '//dt[.="版本"]/following-sibling::dd[1][normalize-space(.)!="…"]'`

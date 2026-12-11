@@ -7,7 +7,7 @@
 - **The source is always on screen.** Every list ends with the caption 「資料來源：桃園市政府公車動態系統」 and every map shows 「© 內政部國土測繪中心」.
 - **Data age is one line per list**, not per row: 「8 秒前更新」. When the last good fetch is over 60 s old it becomes the orange bar 「更新失敗，顯示 72 秒前的資料」 with 立即更新.
 - **Words the website uses, kept as is**: 即將進站, 進站中, 末班已過, 今日停駛. The app adds only 班表．尚未發車 (a scheduled time with no vehicle yet) and its own doubt lines.
-- **No emoji, no exclamation marks.** Buttons are short verbs: 立即更新, 在地圖上看, 加入最愛.
+- **No emoji, no exclamation marks.** Buttons are short verbs: 立即更新, 看附近站牌, 加入最愛.
 
 ## Visual foundations
 
@@ -25,6 +25,7 @@
 - Green and orange also differ in lightness and always carry words; red rows are struck through. Nothing is told apart by hue alone.
 - The basemap is NLSC EMAP drawn in grayscale (`raster-saturation: -1`), reading as `map-ground` with `map-road` streets, so only route lines, stops and buses have colour. In dark the same tiles are inverted with `raster-brightness-min` above `raster-brightness-max` (how it looks on real tiles is not yet checked).
 - A bus marker is `live` while its position is under 60 s old, `idle` from 60 s to 5 min, and hidden after 5 min. A row whose vehicle position is over 60 s old shows its ETA in `idle` with 「位置 75 秒前」 under it (no opacity fades: text must stay 4.5:1).
+- Bus markers that would overlap merge into one bus icon (`.tb-bus.is-merged`, `idle` only when every merged bus is) with a `.tb-busbubble` to its right (to its left when the right has no room) that lists each merged bus as its own chip, in route order and in as many columns as the free map height needs. A bubble that would cover another bus marker takes that bus in too. They merge again as the map zooms, the bubble stays inside the part of the map the search box and sheet leave free, and no bus is ever hidden.
 - Every text pair passes WCAG AA on `surface` and `surface-sunken` in both themes; the usage note on each token gives the ratio.
 
 ### Type
@@ -41,7 +42,7 @@
 
 ### Layout
 
-- **Phone (390 wide):** full-screen map, search field on top (`space-4` from the edges), round locate button bottom right above the sheet, bottom sheet at `sheet-half` by default, dragged down to `sheet-peek` or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop or route never leaves the map: the sheet changes, the map shows the route line and buses.
+- **Phone (390 wide):** full-screen map, search field on top (`space-4` from the edges), round locate button bottom right above the sheet, bottom sheet at `sheet-half` by default (a stop opens it to `sheet-station`, or keeps `sheet-half` when the map shows its pole letters; a route opens at `sheet-half`), dragged down to `sheet-peek` or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop or route never leaves the map: the sheet changes, the map shows the route line and buses.
 - **Desktop (1280+):** the sheet becomes a `panel-width` side panel on the left; the map fills the rest. Same rows, same order.
 - Row order: live ETAs ascending, then scheduled, a cancelled trip at its scheduled place, 末班已過 and 今日停駛 at the bottom. Only the next trip per route and direction.
 - 4px base: `space-1` … `space-8`.
@@ -53,7 +54,7 @@
 ### States
 
 - Focus: 2px solid `focus` ring, 2px offset.
-- Tapping a row opens the **evidence panel** under it: 車牌, which stop the bus is at and how many stops away, position age and speed, the ETA history since the app opened (memory only), and 在地圖上看.
+- Tapping a row opens the **evidence panel** under it: 車牌, which stop the bus is at and how many stops away, position age and speed, and the ETA history since the app opened (memory only). The map draws the row's route and its bus at once.
 - Disabled: 50% opacity on controls only, never on data.
 
 ## What this system refuses

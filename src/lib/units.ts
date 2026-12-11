@@ -1,0 +1,6 @@
+export const MS_PER_SECOND = 1000;
+export const SECONDS_PER_MINUTE = 60;
+export const METRES_PER_KM = 1000;
+const DEGREES_PER_HALF_TURN = 180;
+export const RADIANS_PER_DEGREE = Math.PI / DEGREES_PER_HALF_TURN;
+export const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;

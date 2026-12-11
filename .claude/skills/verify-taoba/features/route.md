@@ -1,0 +1,76 @@
+# Route view
+
+Tapping a route number shows the route view without leaving the map. The
+header has a back button, the route number, `往 <destination>` and the
+caption `<name> · N 站 · 路上 N 輛`. Below it are one tab per Direction,
+with the tapped row's Direction selected, then the Stops in order with
+ETAs and a star each. A bus line `<plate> · 位置 N 秒前` sits after the
+Stop the bus passed. The list refreshes every 20 s with `N 秒前更新`. The
+map draws every line of the route, the selected Direction in the brand
+colour and the others grey, with Stop dots, framed to the route. Bus chips
+show the plate: normal up to 60 s of position age, grey up to 5 min,
+hidden after. Chips that overlap merge into one bus icon with a bubble
+that lists their plates in route order. Going back returns the map to
+where it was.
+
+## Sub-features
+
+- `route-header` 往 destination as the heading, and the caption with Stop
+  and bus counts.
+- `route-tabs` one tab per Direction, 往 destination; the tapped row's
+  Direction starts selected.
+- `route-stops` Stops in order with ETAs, the Station view's checks and a
+  star (see [favorites.md](./favorites.md)).
+- `route-buses` a bus line `plate · 位置 N 秒前` after a Stop; from 120 s it
+  reads `位置 N 分鐘前`. The list keeps old buses in grey.
+- `route-map` the route's lines, Stop dots and bus chips on the map.
+- `route-merged` overlapping chips become one bus icon with a bubble of
+  plates. The bubble sits right of the icon, or left when there is no
+  room, and follows pan and zoom.
+- `route-back` the back button reads `回到<Station name>` from a Station,
+  回到搜尋結果 from search, or 回到最愛 from 最愛.
+
+## How to get to it (user POV)
+
+- Tap a route number at the start of a Station row, a 最愛 row, or a route
+  in the search results.
+
+## Driving it with taoba-verify
+
+Preconditions:
+
+- `$H doctor $RUN` prints `ok` and a Station is open (see
+  [station.md](./station.md)), for example 東山里.
+
+Run live on 2026-12-11, desktop layout: open, tabs, buses, map and back passed at 東山里 (route NL).
+No merged icon was seen.
+
+- **Open.** Click the first row's route number:
+  `$H click $RUN '(//button[@aria-expanded]/preceding-sibling::button[1])[1]'`.
+  Then
+  `$H wait $RUN '//*[@role="tablist"]/button[starts-with(normalize-space(.),"往")]'`
+  and `$H text $RUN '//h1/following-sibling::div'` for the caption.
+  Snapshot `route-open.txt`.
+- **Tabs.** `$H click $RUN '//*[@role="tablist"]/button[@aria-selected="false"]'`,
+  then `$H text $RUN '//*[@role="tablist"]/button[@aria-selected="true"]'`
+  and `$H text $RUN '//h1'`; both name the other destination. Shot
+  `route-tabs.png` for the 路線．1 往桃園巨蛋 board.
+- **Buses.** `$H wait $RUN '//span[contains(.,"· 位置")]' 30` and
+  `$H text $RUN '//span[contains(.,"· 位置")]'`. Skip when no bus is on the
+  road.
+- **Map.** Shot `route-map.png` and snapshot `route-map.txt`. The chips are
+  HTML, so their plates show in the snapshot and match the bus lines. A
+  merged icon has no text; judge it from the shot. Two buses must be close
+  to merge; a phone size (`$H size $RUN 390x844`) makes that likelier.
+- **Back.** `$H click $RUN '//button[starts-with(@aria-label,"回到")]'`
+  and `$H wait $RUN '//h1[.="東山里"]'`.
+
+## Gotchas
+
+- At night a route may have no bus on the road: `route-buses` and the bus
+  chips then cannot be shown. Note the time with the evidence.
+- The map basemap, lines and Stop dots are WebGL; a shot of them under Xvfb
+  may come out blank. Bus chips, the merged icon and the bubble are HTML
+  and show either way.
+- Ages tick each second between refreshes, so a chip can turn grey or
+  vanish without a refresh.

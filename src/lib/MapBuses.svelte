@@ -1,0 +1,142 @@
+<script lang="ts">
+  import type { Map } from "maplibre-gl";
+  import BusIcon from "./BusIcon.svelte";
+  import {
+    mergeBuses,
+    type Box,
+    type Bubble,
+    type MapBus,
+    type PlacedChip,
+  } from "./routeMap";
+
+  let { map, buses }: { map: Map; buses: MapBus[] } = $props();
+
+  type Placed = PlacedChip & { bus: MapBus; at: number };
+
+  const chips: HTMLElement[] = $state([]);
+  let probe: HTMLElement;
+  let placed = $state<Placed[]>([]);
+  let bubbles = $state<Bubble<Placed>[]>([]);
+
+  function place(bus: MapBus, at: number): Placed {
+    const { x, y } = map.project([bus.at.lon, bus.at.lat]);
+    const width = chips[at]?.offsetWidth ?? 0;
+    const height = chips[at]?.offsetHeight ?? 0;
+    const left = bus.anchor === "left" ? x : x - width;
+    const top = y - height / 2;
+    const box = { left, top, right: left + width, bottom: top + height };
+    return { bus, at, x, y, box };
+  }
+
+  function freeArea(): Box {
+    const { top = 0, right = 0, bottom = 0, left = 0 } = map.getPadding();
+    const { clientWidth, clientHeight } = map.getContainer();
+    return {
+      left,
+      top,
+      right: clientWidth - right,
+      bottom: clientHeight - bottom,
+    };
+  }
+
+  function layout(shown: MapBus[]): void {
+    const style = getComputedStyle(probe);
+    const chipsNow = shown.map(place);
+    placed = chipsNow;
+    bubbles = mergeBuses({
+      buses: chipsNow,
+      area: freeArea(),
+      spacing: {
+        gap: parseFloat(style.rowGap) || 0,
+        padding: parseFloat(style.paddingTop) || 0,
+      },
+    });
+  }
+
+  const inRouteOrder = $derived(
+    bubbles.map((b) => ({
+      ...b,
+      buses: [...b.buses].sort((p, q) => p.at - q.at),
+    })),
+  );
+  const hidden = $derived(
+    new Set(bubbles.flatMap((b) => b.buses.map((p) => p.at))),
+  );
+
+  $effect(() => {
+    const shown = buses;
+    const relayout = () => layout(shown);
+    relayout();
+    map.on("move", relayout);
+    map.on("resize", relayout);
+    return () => {
+      map.off("move", relayout);
+      map.off("resize", relayout);
+    };
+  });
+</script>
+
+<div class="buses">
+  <div class="tb-busbubble probe" bind:this={probe}></div>
+  {#each buses as bus, i (i)}
+    <span
+      bind:this={chips[i]}
+      class="tb-bus chip"
+      class:is-old={bus.old}
+      class:hang-right={bus.anchor === "right"}
+      class:merged={hidden.has(i)}
+      style:left="{placed[i]?.x ?? 0}px"
+      style:top="{placed[i]?.y ?? 0}px"
+    >
+      <BusIcon />{bus.chip}
+    </span>
+  {/each}
+  {#each inRouteOrder as bubble, i (i)}
+    <div
+      class="tb-busbubble bubble at"
+      style:left="{bubble.box.left}px"
+      style:top="{bubble.box.top}px"
+      style:grid-template-rows="repeat({bubble.rows}, auto)"
+    >
+      {#each bubble.buses as { bus }, j (j)}
+        <span class="tb-bus" class:is-old={bus.old}>
+          <BusIcon />{bus.chip}
+        </span>
+      {/each}
+    </div>
+  {/each}
+  {#each inRouteOrder as bubble, i (i)}
+    <span
+      class="tb-bus is-merged at"
+      class:is-old={bubble.buses.every((p) => p.bus.old)}
+      style:left="{bubble.icon.left}px"
+      style:top="{bubble.icon.top}px"
+    >
+      <BusIcon />
+    </span>
+  {/each}
+</div>
+
+<style>
+  .buses {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .chip,
+  .at,
+  .probe {
+    position: absolute;
+  }
+  .chip {
+    translate: 0 -50%;
+  }
+  .chip.hang-right {
+    translate: -100% -50%;
+  }
+  .chip.merged,
+  .probe {
+    visibility: hidden;
+  }
+</style>

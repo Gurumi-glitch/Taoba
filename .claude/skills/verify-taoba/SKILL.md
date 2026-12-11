@@ -38,7 +38,7 @@ Check once per machine; `launch` fails without them.
 ## Launch
 
 ```sh
-$H launch $RUN
+$H launch $RUN [light|dark]
 ```
 
 It does, in order:
@@ -53,6 +53,10 @@ It does, in order:
    fontconfig are linked in so text renders as on the desktop.
 4. Opens a WebDriver session on the app and waits until the window title is
    `桃吧！`.
+
+With `light` or `dark`, the app gets `GTK_THEME=Adwaita` or `Adwaita:dark`
+and no session bus, so WebKit reports that `prefers-color-scheme`. Without
+it, the app follows the owner's desktop portal (dark today).
 
 Ready is the line `ready: display :99, port <n>`. The first build takes
 minutes; later ones take seconds. Several runs can work side by side: each
@@ -80,13 +84,28 @@ labels and visible text. Avoid class names and positions.
 $H wait  $RUN '<xpath>' [seconds]   # default 20 s
 $H text  $RUN '<xpath>'             # prints each match's visible text
 $H click $RUN '<xpath>'             # clicks the first match
+$H type  $RUN '<xpath>' '<text>'    # types into the first match
+$H clear $RUN '<xpath>'             # empties the first matching input
 ```
+
+`type` appends to what the box holds. Run `clear` before typing a new
+search text. `clear` also types a space and deletes it, so the app sees the
+empty box. WebDriver's own clear fires no input event.
+
+```sh
+$H size  $RUN 390x844               # resize the window; 1280x800 at launch
+```
+
+The app switches to the phone layout below 960 px wide. Xvfb's screen is
+1280×900, so a phone height of 844 fits.
 
 - Wait for the state before you read it. Data from a Rust command arrives
   after the first paint; for example the version shows `…` until
   `app_info` returns.
 - Put the condition in the XPath:
   `//dt[.="版本"]/following-sibling::dd[1][normalize-space(.)!="…"]`.
+- `//*[contains(.,"…")]` also matches every ancestor, so `text` prints
+  the whole page. Name the element: `//span[contains(.,"秒前更新")]`.
 - Run commands from `bash`. zsh treats `$VAR[...]` as a subscript and
   breaks XPath built from a variable.
 
@@ -96,7 +115,7 @@ The per-feature recipes are in [`features/`](features/README.md).
 
 ```sh
 $H snapshot $RUN $RUN/evidence/<feature>-<step>.txt   # title + visible text
-$H shot     $RUN $RUN/evidence/<feature>-<step>.png   # web view, 1280×800
+$H shot     $RUN $RUN/evidence/<feature>-<step>.png   # web view, window size
 ```
 
 Proof standards:
@@ -123,6 +142,9 @@ Ends the WebDriver session and kills the process groups `launch` recorded
 It deletes `$RUN/home/`, the binary copy and `state.json`, and keeps
 `$RUN/evidence/` and `$RUN/logs/`. Run it after failed attempts too. If
 `launch` failed halfway, `stop` still cleans up what it recorded.
+App data does not survive `stop`, and `launch` refuses a dir that still
+has `state.json`. To relaunch with saved data, copy it out first (see
+[favorites.md](features/favorites.md)).
 
 ## Gotchas
 

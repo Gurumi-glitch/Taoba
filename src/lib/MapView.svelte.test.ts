@@ -1,0 +1,474 @@
+import { render, screen } from "@testing-library/svelte";
+import type { LayerSpecification, MapOptions } from "maplibre-gl";
+import { tick } from "svelte";
+import { expect, onTestFinished, test, vi } from "vitest";
+import type { ComponentProps } from "svelte";
+import type { ListedStation } from "./bindings/ipc";
+import type { MapBus } from "./routeMap";
+import type { Rider } from "./location";
+import MapView, { type Theme } from "./MapView.svelte";
+
+const PHONE_HEIGHT_PX = 844;
+
+const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
+  const maps: InstanceType<typeof FakeMap>[] = [];
+
+  class FakeMap {
+    paint: Record<string, unknown> = {};
+    layers: Record<string, Record<string, unknown>> = {};
+    sources: Record<string, { setData: () => void }> = {};
+    container: HTMLElement | undefined;
+    listeners: Record<string, (() => void)[]> = {};
+    pxPerDegree = 1;
+    framedMaxZoom: number | undefined;
+    camera: { center: unknown; zoom: unknown };
+    padding: unknown;
+
+    constructor({ style, container, center, zoom }: MapOptions) {
+      this.camera = { center, zoom };
+      const layer =
+        typeof style === "object" && style.layers.find((l) => l.id === "nlsc");
+      if (layer && "paint" in layer) this.paint = { ...layer.paint };
+      if (container instanceof HTMLElement) {
+        Object.defineProperty(container, "clientHeight", {
+          value: PHONE_HEIGHT_PX,
+        });
+        this.container = container;
+      }
+      maps.push(this);
+      return new Proxy(this, {
+        get: (target, key) =>
+          key in target ? Reflect.get(target, key) : () => undefined,
+      });
+    }
+
+    on(event: string, listener: () => void) {
+      this.listeners[event] = [...(this.listeners[event] ?? []), listener];
+    }
+
+    fire(event: string) {
+      for (const listener of this.listeners[event] ?? []) listener();
+    }
+
+    load() {
+      this.fire("load");
+    }
+
+    project([lon, lat]: [number, number]) {
+      return { x: lon * this.pxPerDegree, y: -lat * this.pxPerDegree };
+    }
+
+    getPadding() {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
+    }
+
+    cameraForBounds() {
+      return {};
+    }
+
+    fitBounds(bounds: unknown, options: { maxZoom?: number }) {
+      this.framedMaxZoom = options.maxZoom;
+      this.camera = { center: bounds, zoom: options.maxZoom };
+    }
+
+    jumpTo({ center, zoom }: { center: unknown; zoom: unknown }) {
+      this.camera = { center, zoom };
+    }
+
+    setPadding(padding: unknown) {
+      this.padding = padding;
+    }
+
+    getCenter() {
+      return this.camera.center;
+    }
+
+    getZoom() {
+      return this.camera.zoom;
+    }
+
+    getContainer() {
+      return this.container;
+    }
+
+    addSource(id: string) {
+      this.sources[id] = { setData: () => {} };
+    }
+
+    getSource(id: string) {
+      return this.sources[id];
+    }
+
+    addLayer(layer: LayerSpecification) {
+      const paint = "paint" in layer ? layer.paint : {};
+      const layout = "layout" in layer ? layer.layout : {};
+      this.layers[layer.id] = { ...paint, ...layout };
+    }
+
+    getLayer(id: string) {
+      return this.layers[id];
+    }
+
+    setPaintProperty(layer: string, name: string, value: unknown) {
+      if (layer === "nlsc") this.paint[name] = value;
+      else this.setLayoutProperty(layer, name, value);
+    }
+
+    setLayoutProperty(layer: string, name: string, value: unknown) {
+      const found = this.layers[layer];
+      if (found) found[name] = value;
+    }
+  }
+
+  class FakeMarker {
+    element: HTMLElement | undefined;
+
+    constructor(options?: { element?: HTMLElement }) {
+      this.element = options?.element;
+    }
+
+    setLngLat() {
+      return this;
+    }
+
+    addTo(map: FakeMap) {
+      if (this.element) map.container?.append(this.element);
+      return this;
+    }
+
+    remove() {
+      this.element?.remove();
+    }
+  }
+
+  return { FakeMap, FakeMarker, maps };
+});
+
+vi.mock("maplibre-gl", async (original) => ({
+  ...(await original<typeof import("maplibre-gl")>()),
+  Map: FakeMap,
+  Marker: FakeMarker,
+}));
+
+const GREY = { "raster-saturation": -1 };
+const LIGHT = {
+  ...GREY,
+  "raster-brightness-min": 0,
+  "raster-brightness-max": 1,
+};
+const DARK = {
+  ...GREY,
+  "raster-brightness-min": 0.85,
+  "raster-brightness-max": 0.1,
+};
+
+function mapProps(
+  theme: Theme,
+  rider: Rider = { kind: "none" },
+  more: Partial<ComponentProps<typeof MapView>> = {},
+): ComponentProps<typeof MapView> {
+  return {
+    layout: "phone",
+    theme,
+    coveredBottomPx: 0,
+    poles: [],
+    selected: null,
+    onpick: () => {},
+    focus: { lat: 24.99, lon: 121.31 },
+    stations: [],
+    rider,
+    onopen: () => {},
+    onmove: () => {},
+    onlocate: () => {},
+    route: null,
+    open: { kind: "none" },
+    ...more,
+  };
+}
+
+function showMap(
+  theme: Theme,
+  rider: Rider = { kind: "none" },
+  more: Partial<ComponentProps<typeof MapView>> = {},
+) {
+  return render(MapView, mapProps(theme, rider, more));
+}
+
+const NEAR: ListedStation[] = [
+  { name: "東山里", stopId: "4856", at: { lat: 24.96, lon: 121.3 } },
+  { name: "民生成功路口", stopId: "777", at: { lat: 24.97, lon: 121.3 } },
+];
+
+function stationMarkers(): string[] {
+  return screen
+    .queryAllByRole("button")
+    .map((b) => b.getAttribute("aria-label") ?? "")
+    .filter((name) => NEAR.some((s) => s.name === name));
+}
+
+test("the home map shows every Station listed", () => {
+  showMap("dark", { kind: "none" }, { stations: NEAR });
+
+  expect(stationMarkers()).toEqual(["東山里", "民生成功路口"]);
+});
+
+test("an open Station hides the other Stations and marks its own place", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    {
+      stations: NEAR,
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.96, lon: 121.3 } },
+      },
+    },
+  );
+
+  expect(stationMarkers()).toEqual([]);
+  expect(screen.getByRole("img", { name: "東山里" })).toBeTruthy();
+});
+
+test("an open route hides the Stations", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    { stations: NEAR, open: { kind: "route" } },
+  );
+
+  expect(stationMarkers()).toEqual([]);
+});
+
+test("the dark theme draws the grey basemap inverted", () => {
+  showMap("dark");
+
+  expect(maps.at(-1)?.paint).toEqual(DARK);
+});
+
+test("the light theme draws the basemap plain grey", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.paint).toEqual(LIGHT);
+});
+
+test("the basemap follows a theme change while the map is open", async () => {
+  const view = showMap("dark");
+  maps.at(-1)?.load();
+
+  await view.rerender({ theme: "light" });
+  expect(maps.at(-1)?.paint).toEqual(LIGHT);
+
+  await view.rerender({ theme: "dark" });
+  expect(maps.at(-1)?.paint).toEqual(DARK);
+});
+
+test("the map's own layers take the theme's colours when it changes", async () => {
+  const tokens = document.createElement("style");
+  tokens.textContent = `
+    :root { --accuracy: rgb(1, 1, 1); --brand: rgb(2, 2, 2); }
+    :root[data-theme="light"] { --accuracy: rgb(3, 3, 3); --brand: rgb(4, 4, 4); }
+  `;
+  document.head.append(tokens);
+  onTestFinished(() => {
+    tokens.remove();
+    delete document.documentElement.dataset.theme;
+  });
+  document.documentElement.dataset.theme = "dark";
+  const found: Rider = {
+    kind: "found",
+    at: { lat: 25, lon: 121 },
+    accuracy: 9,
+  };
+  const view = showMap("dark", found);
+  maps.at(-1)?.load();
+  await tick();
+  const layers = maps.at(-1)?.layers ?? {};
+  expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(1, 1, 1)");
+  expect(layers["route-line-selected"]?.["line-color"]).toBe("rgb(2, 2, 2)");
+
+  document.documentElement.dataset.theme = "light";
+  await view.rerender({ theme: "light" });
+
+  expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(3, 3, 3)");
+  expect(layers["route-line-selected"]?.["line-color"]).toBe("rgb(4, 4, 4)");
+});
+
+const POLES_25_M_APART = [
+  { id: "1340", letter: "A", position: { lat: 24.9893, lon: 121.3136 } },
+  { id: "1341", letter: "B", position: { lat: 24.9895, lon: 121.3138 } },
+].map((p) => ({ ...p, stopIds: [] }));
+
+test("an open multi-Pole Station frames its Poles up to z18", () => {
+  showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+
+  expect(maps.at(-1)?.framedMaxZoom).toBe(18);
+});
+
+test("a single-Pole Station stays within the basemap's sharp zooms", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    {
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.96, lon: 121.3 } },
+      },
+    },
+  );
+
+  expect(maps.at(-1)?.framedMaxZoom).toBe(16);
+});
+
+test("the selected Pole's letter is drawn above the others", async () => {
+  const view = showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+
+  await view.rerender({ selected: "1340" });
+
+  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
+  expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
+  expect(letters.at(-1)?.ariaPressed).toBe("true");
+});
+
+test("closing a Station puts the map back where the list was", async () => {
+  const props = $state(mapProps("dark"));
+  render(MapView, props);
+  await tick();
+  const panned = { center: [121.32, 24.98], zoom: 15 };
+  maps.at(-1)?.jumpTo(panned);
+
+  props.poles = POLES_25_M_APART;
+  await tick();
+  expect(maps.at(-1)?.camera).not.toEqual(panned);
+
+  props.poles = [];
+  await tick();
+  expect(maps.at(-1)?.camera).toEqual(panned);
+});
+
+test("a sheet that leaves no room for a mark keeps the map where it was", async () => {
+  const props = $state(
+    mapProps("light", { kind: "none" }, { coveredBottomPx: 704 }),
+  );
+  render(MapView, props);
+  await tick();
+  props.open = {
+    kind: "station",
+    station: { name: "復興中正路口", position: { lat: 24.96, lon: 121.3 } },
+  };
+  await tick();
+
+  props.coveredBottomPx = 764;
+  await tick();
+
+  expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
+});
+
+const CHIP_PX = { width: 80, height: 26 };
+const PX_PER_DEGREE_AT_ZOOM = { z13: 100_000, z17: 1_000_000 };
+
+function busAt(chip: string, lon: number): MapBus {
+  return { chip, old: false, at: { lat: 24.99, lon }, anchor: "left" };
+}
+
+function showBuses(buses: MapBus[], pxPerDegree: number) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+    CHIP_PX.width,
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+    CHIP_PX.height,
+  );
+  const view = showMap(
+    "dark",
+    { kind: "none" },
+    {
+      route: {
+        lines: { type: "FeatureCollection", features: [] },
+        stops: { type: "FeatureCollection", features: [] },
+        buses,
+        bounds: null,
+      },
+      open: { kind: "route" },
+    },
+  );
+  const map = maps.at(-1);
+  if (map) map.pxPerDegree = pxPerDegree;
+  map?.load();
+  return { view, map };
+}
+
+function chipsShown(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".chip:not(.merged)")].map(
+    (c) => c.textContent?.trim() ?? "",
+  );
+}
+
+function bubbles(container: HTMLElement): string[][] {
+  return [...container.querySelectorAll(".bubble")].map((b) =>
+    [...b.querySelectorAll(".tb-bus")].map((c) => c.textContent?.trim() ?? ""),
+  );
+}
+
+test("buses whose chips would overlap merge into one icon and a bubble", async () => {
+  const { view } = showBuses(
+    [
+      busAt("EAL-0565", 121.3),
+      busAt("698-U7", 121.3002),
+      busAt("KKA-3519", 121.4),
+    ],
+    PX_PER_DEGREE_AT_ZOOM.z13,
+  );
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
+  expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("zooming in splits merged buses back into their own chips", async () => {
+  const { view, map } = showBuses(
+    [busAt("EAL-0565", 121.3), busAt("698-U7", 121.3002)],
+    PX_PER_DEGREE_AT_ZOOM.z13,
+  );
+  await tick();
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z17;
+  map?.fire("move");
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["EAL-0565", "698-U7"]);
+  expect(bubbles(view.container)).toEqual([]);
+});
+
+test("a map move between closing a route and the next frame does not throw", async () => {
+  const props = $state(
+    mapProps(
+      "dark",
+      { kind: "none" },
+      {
+        route: {
+          lines: { type: "FeatureCollection", features: [] },
+          stops: { type: "FeatureCollection", features: [] },
+          buses: [busAt("EAL-0565", 121.3)],
+          bounds: null,
+        },
+        open: { kind: "route" },
+      },
+    ),
+  );
+  const view = render(MapView, props);
+  maps.at(-1)?.load();
+  await tick();
+
+  props.route = null;
+  maps.at(-1)?.fire("move");
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual([]);
+});
+
+test("showing buses raises no Svelte warning", async () => {
+  const warn = vi.spyOn(console, "warn");
+  onTestFinished(() => warn.mockRestore());
+  showBuses([busAt("EAL-0565", 121.3)], PX_PER_DEGREE_AT_ZOOM.z13);
+  await tick();
+
+  expect(warn).not.toHaveBeenCalled();
+});
