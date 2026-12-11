@@ -378,6 +378,28 @@ test("a poll with the same Poles keeps the letters and a focused letter", async 
   expect(document.activeElement).toBe(before[0]);
 });
 
+test("a poll that moves one Pole keeps the selected letter on top", async () => {
+  const props = $state(
+    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
+  );
+  render(MapView, props);
+  props.selected = "1340";
+  await tick();
+
+  props.poles = POLES_25_M_APART.map((p) =>
+    p.id === "1341"
+      ? { ...p, position: { ...p.position, lat: p.position.lat + 0.0001 } }
+      : { ...p },
+  );
+  await tick();
+
+  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
+  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
+    ["B", "false"],
+    ["A", "true"],
+  ]);
+});
+
 test("picking a Pole draws its letter above the others", async () => {
   const props = $state(
     mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
