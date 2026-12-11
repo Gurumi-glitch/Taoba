@@ -23,6 +23,7 @@ import type {
 const AROUND_STATION: Nearby = {
   radius: 300,
   widenedFrom: null,
+  ageS: 0,
   stations: [
     {
       name: "大林延平路口",
@@ -86,6 +87,7 @@ const STATION_13209: Station = {
       tripChangesKnown: true,
     },
   ],
+  ageS: 0,
 };
 
 const ROUTE_T105: Route = {
@@ -99,6 +101,7 @@ const ROUTE_T105: Route = {
       vehicles: [],
     },
   ],
+  ageS: 0,
 };
 
 /* Routes as getRoutesByClass names them, in the site's order. */
@@ -180,13 +183,16 @@ function favoritesAnswer(cmd: string): unknown {
       saved = [];
       return saved;
     case "favorite_times":
-      return saved.map((f) => ({
-        stopId: f.station,
-        name: f.stationName,
-        at: f.at,
-        rows: [],
-        missing: [],
-      }));
+      return {
+        stations: saved.map((f) => ({
+          stopId: f.station,
+          name: f.stationName,
+          at: f.at,
+          rows: [],
+          missing: [],
+        })),
+        ageS: 0,
+      };
   }
   return undefined;
 }

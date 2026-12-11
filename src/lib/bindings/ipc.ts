@@ -95,7 +95,12 @@ vehicle: BackingVehicle | null,
 /**
  * The ETAs of this **Trip** read while the app ran, oldest first.
  */
-history: Array<EtaRead>, };
+history: Array<EtaRead>, 
+/**
+ * The **Data age** in seconds: how long ago the site gave this
+ * answer, which the app may have kept from an earlier request.
+ */
+ageS: number, };
 
 /**
  * Why a command failed: the site's [`ebus::Error`] or the file's
@@ -168,6 +173,20 @@ rows: Array<FavoriteRow>,
 missing: Array<MissingRoute>, };
 
 /**
+ * The **Stations** of the 最愛 tab.
+ */
+export type FavoriteTimes = { 
+/**
+ * In the order added.
+ */
+stations: Array<FavoriteStation>, 
+/**
+ * The **Data age** in seconds: how long ago the site gave this
+ * answer, which the app may have kept from an earlier request.
+ */
+ageS: number, };
+
+/**
  * A **Route** in the site's route list.
  */
 export type ListedRoute = { 
@@ -215,7 +234,12 @@ widenedFrom: number | null,
 /**
  * Nearest first.
  */
-stations: Array<NearbyStation>, };
+stations: Array<NearbyStation>, 
+/**
+ * The **Data age** in seconds: how long ago the site gave this
+ * answer, which the app may have kept from an earlier request.
+ */
+ageS: number, };
 
 /**
  * One row of the nearby list.
@@ -279,7 +303,12 @@ number: string,
 /**
  * The site's name for the whole **Route**, such as `中壢 - 桃園`.
  */
-name: string, directions: Array<Direction>, };
+name: string, directions: Array<Direction>, 
+/**
+ * The **Data age** in seconds: how long ago the site gave this
+ * answer, which the app may have kept from an earlier request.
+ */
+ageS: number, };
 
 /**
  * The site's `routeIds`: every **Direction** of one **Route**, joined with
@@ -358,7 +387,12 @@ stopId: StopId, name: string, position: Point, poles: Array<Pole>,
 /**
  * Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
  */
-rows: Array<Row>, };
+rows: Array<Row>, 
+/**
+ * The **Data age** in seconds: how long ago the site gave this
+ * answer, which the app may have kept from an earlier request.
+ */
+ageS: number, };
 
 /**
  * The site's `stop_id` of one **Stop**.

@@ -5,6 +5,7 @@
   import FavoriteList from "./lib/FavoriteList.svelte";
   import {
     addFavorite,
+    answeredAt,
     favorites,
     isCommandError,
     nearby,
@@ -116,7 +117,7 @@
       const result = await nearby(at);
       if (mine !== generation) return null;
       found = result;
-      updatedAt = Date.now();
+      updatedAt = answeredAt(result);
       error = null;
       return null;
     } catch (err) {

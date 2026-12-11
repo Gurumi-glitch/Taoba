@@ -63,6 +63,7 @@ const route: Route = {
   number: "1",
   name: "中壢 - 桃園",
   directions: [go, back],
+  ageS: 0,
 };
 
 const target = {

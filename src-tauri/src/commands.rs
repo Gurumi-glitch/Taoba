@@ -6,7 +6,7 @@ use crate::{
         Evidence,
         Favorite,
         FavoriteDirection,
-        FavoriteStation,
+        FavoriteTimes,
         ListedRoute,
         ListedStation,
         Nearby,
@@ -145,7 +145,7 @@ pub async fn favorite_times(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
     favorites: tauri::State<'_, Favorites>,
-) -> Result<Vec<FavoriteStation>, CommandError> {
+) -> Result<FavoriteTimes, CommandError> {
     let list = favorites.list().await?;
     let directions: Vec<&FavoriteDirection> = list.iter().flat_map(|f| &f.directions).collect();
     let times = ebus.fav_times(&directions).await?;
@@ -155,7 +155,10 @@ pub async fn favorite_times(
             .apply_to_favorites(&ebus, &mut stations, now)
             .await;
     }
-    Ok(stations)
+    Ok(FavoriteTimes {
+        stations,
+        age_s: times.age_s,
+    })
 }
 
 /// Lists the routes at the **Station** that holds `stop_id`, with their
@@ -183,19 +186,13 @@ pub async fn nearby(
     ebus: tauri::State<'_, ebus::Client>,
     at: Point,
 ) -> Result<Nearby, CommandError> {
-    let stations = ebus.nearby(at, NEAR).await?;
-    if !stations.is_empty() {
-        return Ok(Nearby {
-            radius: NEAR,
-            widened_from: None,
-            stations,
-        });
+    let near = ebus.nearby(at, NEAR).await?;
+    if !near.stations.is_empty() {
+        return Ok(near);
     }
-    Ok(Nearby {
-        radius: WIDE,
-        widened_from: Some(NEAR),
-        stations: ebus.nearby(at, WIDE).await?,
-    })
+    let mut wide = ebus.nearby(at, WIDE).await?;
+    wide.widened_from = Some(NEAR);
+    Ok(wide)
 }
 
 /// Lists the **Stops**, ETAs and **Vehicles** of every **Direction** of the
@@ -677,7 +674,7 @@ mod tests {
         let stop = || StopId(STOP_16.to_owned());
         let direction = || RouteId("LHY30101".to_owned());
 
-        let shown = to_ui(route(app.state(), app.state(), app.state(), group()).await).unwrap();
+        let mut shown = to_ui(route(app.state(), app.state(), app.state(), group()).await).unwrap();
         wait_s(&app, 19);
         let checked = run_check_route(&app, ROUTE_1).await.unwrap();
         evidence(app.state(), app.state(), group(), direction(), stop())
@@ -685,6 +682,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        shown["ageS"] = json!(19);
         assert_eq!(checked, shown);
         wait_s(&app, 1);
         run_check_route(&app, ROUTE_1).await.unwrap();
@@ -702,6 +700,19 @@ mod tests {
         run().await.unwrap();
 
         assert_eq!(requests_to(&site, STOP_ARRIVALS).await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_kept_station_carries_the_age_of_the_answer() {
+        let site = site_at_13209().await;
+        let app = app_for(&site);
+        let run = || station(app.state(), app.state(), StopId("13209".to_owned()));
+
+        let first = to_ui(run().await).unwrap();
+        wait_s(&app, 19);
+        let kept = to_ui(run().await).unwrap();
+
+        assert_eq!((&first["ageS"], &kept["ageS"]), (&json!(0), &json!(19)));
     }
 
     /// Runs `evidence` in `app` for Stop `stop_id` of route 1 towards
@@ -750,6 +761,7 @@ mod tests {
                     {"hour": 16, "minute": 40, "eta": {"kind": "minutes", "value": 7}},
                     {"hour": 16, "minute": 41, "eta": {"kind": "minutes", "value": 8}},
                 ],
+                "ageS": 0,
             })
         );
     }
@@ -2269,8 +2281,10 @@ mod tests {
         json!({"server_time": "2026-12-10T16:40:14", "items": items})
     }
 
+    /// Runs `favorite_times` in `app` and returns the Stations the UI gets.
     async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
-        to_ui(favorite_times(app.state(), app.state(), app.state()).await)
+        let times = to_ui(favorite_times(app.state(), app.state(), app.state()).await);
+        times.map(|t| t["stations"].clone())
     }
 
     #[tokio::test]

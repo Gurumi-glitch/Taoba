@@ -48,6 +48,9 @@ pub struct Route {
     /// The site's name for the whole **Route**, such as `中壢 - 桃園`.
     pub name: String,
     pub directions: Vec<Direction>,
+    /// The **Data age** in seconds: how long ago the site gave this
+    /// answer, which the app may have kept from an earlier request.
+    pub age_s: u32,
     /// When the site answered, on its clock.
     #[serde(skip)]
     #[ts(skip)]
@@ -112,6 +115,7 @@ pub struct Slip {
 
 /// The facts behind one ETA, for its **Evidence panel**.
 #[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Evidence {
     pub check: Check,
@@ -119,6 +123,9 @@ pub struct Evidence {
     pub vehicle: Option<BackingVehicle>,
     /// The ETAs of this **Trip** read while the app ran, oldest first.
     pub history: Vec<EtaRead>,
+    /// The **Data age** in seconds: how long ago the site gave this
+    /// answer, which the app may have kept from an earlier request.
+    pub age_s: u32,
 }
 
 /// The **Backing vehicle** of an ETA and its last **Vehicle position**.
@@ -275,6 +282,9 @@ pub struct Station {
     poles: Vec<Pole>,
     /// Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
     rows: Vec<Row>,
+    /// The **Data age** in seconds: how long ago the site gave this
+    /// answer, which the app may have kept from an earlier request.
+    pub age_s: u32,
     /// When the site answered, on its clock.
     #[serde(skip)]
     #[ts(skip)]
@@ -311,6 +321,7 @@ impl Station {
             position: place.position,
             poles,
             rows,
+            age_s: 0,
             at,
         }
     }
@@ -387,6 +398,18 @@ pub struct FavoriteDirection {
     /// **Station** with one **Pole**.
     pub letter: Option<char>,
     pub destination: String,
+}
+
+/// The **Stations** of the 最愛 tab.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct FavoriteTimes {
+    /// In the order added.
+    pub stations: Vec<FavoriteStation>,
+    /// The **Data age** in seconds: how long ago the site gave this
+    /// answer, which the app may have kept from an earlier request.
+    pub age_s: u32,
 }
 
 /// One **Station** of the 最愛 tab.
@@ -558,6 +581,9 @@ pub struct Nearby {
     pub widened_from: Option<u32>,
     /// Nearest first.
     pub stations: Vec<NearbyStation>,
+    /// The **Data age** in seconds: how long ago the site gave this
+    /// answer, which the app may have kept from an earlier request.
+    pub age_s: u32,
 }
 
 /// One row of the nearby list.

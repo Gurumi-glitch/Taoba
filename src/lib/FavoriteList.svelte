@@ -4,7 +4,7 @@
   Every row is checked against the buses of its route.
 -->
 <script lang="ts">
-  import { checkRoute, favoriteTimes, isCommandError } from "./api";
+  import { answeredAt, checkRoute, favoriteTimes, isCommandError } from "./api";
   import type {
     Check,
     CommandError,
@@ -62,9 +62,9 @@
       try {
         const result = await favoriteTimes();
         if (current) {
-          shown = result;
-          updatedAt = Date.now();
-          now = updatedAt;
+          shown = result.stations;
+          updatedAt = answeredAt(result);
+          now = Date.now();
           error = null;
         }
         return null;
@@ -89,7 +89,7 @@
         try {
           const result = await checkRoute(group);
           if (!current) return null;
-          checked[group] = { route: result, at: Date.now() };
+          checked[group] = { route: result, at: answeredAt(result) };
         } catch (err) {
           if (!isCommandError(err)) throw err;
           return err.kind;

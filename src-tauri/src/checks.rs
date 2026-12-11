@@ -127,6 +127,7 @@ impl Checks {
             check: stop.check.clone(),
             vehicle,
             history,
+            age_s: route.age_s,
         })
     }
 }

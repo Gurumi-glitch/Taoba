@@ -6,7 +6,7 @@ import type {
   Evidence,
   FailureKind,
   Favorite,
-  FavoriteStation,
+  FavoriteTimes,
   ListedRoute,
   ListedStation,
   Nearby,
@@ -104,8 +104,13 @@ export function removeFavorite(
 }
 
 /** Rejects with a {@link CommandError} when the site or the file fails. */
-export function favoriteTimes(): Promise<FavoriteStation[]> {
-  return invoke<FavoriteStation[]>("favorite_times");
+export function favoriteTimes(): Promise<FavoriteTimes> {
+  return invoke<FavoriteTimes>("favorite_times");
+}
+
+/** When the site gave `answer`, in ms since the epoch. */
+export function answeredAt(answer: { ageS: number }): number {
+  return Date.now() - answer.ageS * 1000;
 }
 
 /** Whether `err` is the error a command rejects with. */

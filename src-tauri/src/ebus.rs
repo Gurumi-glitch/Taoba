@@ -12,6 +12,7 @@ use crate::domain::{
     FavoriteDirection,
     ListedRoute,
     ListedStation,
+    Nearby,
     NearbyStation,
     NextBus,
     Point,
@@ -95,6 +96,12 @@ pub struct Client {
     live: Mutex<HashMap<String, Kept>>,
 }
 
+/// A value the site gave and its **Data age** in seconds.
+struct Answer<T> {
+    value: T,
+    age_s: u32,
+}
+
 /// A live answer and when, on the schedule's clock, it was fetched.
 struct Kept {
     at: Duration,
@@ -146,16 +153,18 @@ impl Client {
             stop_id,
             spot: true,
         };
-        let raw: StopArrivals = self
+        let raw: Answer<StopArrivals> = self
             .live(Purpose::Refresh, "api/stopArrivals", &body)
             .await?;
-        raw.into_station().ok_or_else(|| {
+        let mut station = raw.value.into_station().ok_or_else(|| {
             tracing::warn!(
                 "stopArrivals: no server_time or no stop_ids for {}",
                 stop_id.0
             );
             Error::FormatChanged
-        })
+        })?;
+        station.age_s = raw.age_s;
+        Ok(station)
     }
 
     /// Fetches today's **Trip changes** of each **Direction** in `routes`;
@@ -210,6 +219,7 @@ impl Client {
     ) -> Result<FavoriteEtas, Error> {
         let mut times = Vec::with_capacity(directions.len());
         let mut site_time = None;
+        let mut age_s = 0;
         for batch in fav_batches(directions) {
             let items = batch
                 .iter()
@@ -222,7 +232,13 @@ impl Client {
                 items,
                 with_next: false,
             };
-            let raw: FavTimes = self.live(Purpose::Refresh, "api/favTimes", &body).await?;
+            let Answer {
+                value: raw,
+                age_s: age,
+            } = self
+                .live::<FavTimes>(Purpose::Refresh, "api/favTimes", &body)
+                .await?;
+            age_s = age_s.max(age);
             if raw.items.len() != batch.len() {
                 tracing::warn!("favTimes: {} items for {}", raw.items.len(), batch.len());
                 return Err(Error::FormatChanged);
@@ -233,6 +249,7 @@ impl Client {
         Ok(FavoriteEtas {
             etas: times,
             site_time,
+            age_s,
         })
     }
 
@@ -242,14 +259,24 @@ impl Client {
     ///
     /// Returns an [`Error`] when the site cannot be reached or answers
     /// something other than a list of Stations.
-    pub async fn nearby(&self, at: Point, radius: u32) -> Result<Vec<NearbyStation>, Error> {
+    pub async fn nearby(&self, at: Point, radius: u32) -> Result<Nearby, Error> {
         let body = NearbyRequest {
             lat: at.lat,
             lon: at.lon,
             range: radius,
         };
-        let raw: NearbyResponse = self.live(Purpose::Refresh, "api/nearby", &body).await?;
-        Ok(raw.spots.into_iter().map(RawSpot::into_station).collect())
+        let raw: Answer<NearbyResponse> = self.live(Purpose::Refresh, "api/nearby", &body).await?;
+        Ok(Nearby {
+            radius,
+            widened_from: None,
+            stations: raw
+                .value
+                .spots
+                .into_iter()
+                .map(RawSpot::into_station)
+                .collect(),
+            age_s: raw.age_s,
+        })
     }
 
     /// Fetches the **Stops**, ETAs and **Vehicle positions** of every
@@ -264,11 +291,13 @@ impl Client {
             route_ids: group,
             with_shape: false,
         };
-        let raw: RouteLive = self.live(purpose, "api/routeLive", &body).await?;
-        raw.into_route().ok_or_else(|| {
+        let raw: Answer<RouteLive> = self.live(purpose, "api/routeLive", &body).await?;
+        let mut route = raw.value.into_route().ok_or_else(|| {
             tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
             Error::FormatChanged
-        })
+        })?;
+        route.age_s = raw.age_s;
+        Ok(route)
     }
 
     /// Fetches the lines every **Direction** of one **Route** drives along.
@@ -343,24 +372,33 @@ impl Client {
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
-    ) -> Result<T, Error> {
+    ) -> Result<Answer<T>, Error> {
         let key = format!(
             "{endpoint} {}",
             serde_json::to_string(body).unwrap_or_default()
         );
-        if let Some(value) = self.kept(&key) {
-            return decode(endpoint, value);
-        }
-        let value: serde_json::Value = self.post(purpose, endpoint, body).await?;
-        self.keep(key, value.clone());
-        decode(endpoint, value)
+        let answer = if let Some(kept) = self.kept(&key) {
+            kept
+        } else {
+            let value: serde_json::Value = self.post(purpose, endpoint, body).await?;
+            self.keep(key, value.clone());
+            Answer { value, age_s: 0 }
+        };
+        Ok(Answer {
+            value: decode(endpoint, answer.value)?,
+            age_s: answer.age_s,
+        })
     }
 
-    fn kept(&self, key: &str) -> Option<serde_json::Value> {
+    fn kept(&self, key: &str) -> Option<Answer<serde_json::Value>> {
         let now = self.schedule.now();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = live.get(key).filter(|k| now < k.at + LIVE)?;
-        Some(kept.body.clone())
+        let age = now.saturating_sub(kept.at).as_secs();
+        Some(Answer {
+            value: kept.body.clone(),
+            age_s: u32::try_from(age).unwrap_or(u32::MAX),
+        })
     }
 
     /// Keeps `body` as the answer to `key`, dropping answers too old to use.
@@ -654,6 +692,8 @@ pub struct FavoriteEtas {
     pub etas: Vec<Option<Eta>>,
     /// When the site answered; `None` when it did not say.
     pub site_time: Option<SiteTime>,
+    /// The **Data age** of the oldest answer, in seconds.
+    pub age_s: u32,
 }
 
 /// One item per request item, in request order.
@@ -821,6 +861,7 @@ impl RouteLive {
             number,
             name,
             directions: directions.into_iter().flatten().collect(),
+            age_s: 0,
             at,
         })
     }

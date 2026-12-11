@@ -12,7 +12,7 @@
 </script>
 
 <script lang="ts">
-  import { isCommandError, route, routeLine } from "./api";
+  import { answeredAt, isCommandError, route, routeLine } from "./api";
   import type {
     CommandError,
     Route,
@@ -62,8 +62,8 @@
         const result = await route(group);
         if (current) {
           shown = result;
-          updatedAt = Date.now();
-          now = updatedAt;
+          updatedAt = answeredAt(result);
+          now = Date.now();
           error = null;
         }
         return null;

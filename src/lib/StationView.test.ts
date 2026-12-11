@@ -47,6 +47,7 @@ const THREE_POLES: Station = {
     row("5301", "1341", { kind: "minutes", value: 24 }),
     row("101", "1340", { kind: "minutes", value: 27 }),
   ],
+  ageS: 0,
 };
 
 function serve(station: Station): void {
@@ -111,6 +112,7 @@ test("a single-Pole Station shows no letters", async () => {
     position: { lat: 24.97, lon: 121.26 },
     poles: [pole("3504", null)],
     rows: [row("1", "3504", { kind: "minutes", value: 6 })],
+    ageS: 0,
   });
   const { container } = render(StationView, {
     onroute: () => {},
@@ -185,6 +187,7 @@ describe("when updates fail", () => {
       row("1", "3504", { kind: "minutes", value: 6 }),
       row("101", "3504", { kind: "scheduled", hour: 16, minute: 3 }),
     ],
+    ageS: 0,
   };
 
   const UNAVAILABLE: CommandError = {
@@ -249,6 +252,15 @@ describe("when updates fail", () => {
       [];
     return [...parts].map((p) => p.textContent);
   }
+
+  test("counts the data age from when the site gave the answer", async () => {
+    mockIPC(() => ({ ...STATION, ageS: 15 }));
+    render(StationView, { onroute: () => {}, stopId: "4856" });
+
+    await advance(0);
+
+    expect(screen.getByText("15 秒前更新")).toBeTruthy();
+  });
 
   test("keeps the normal header for the first 60 s of failures", async () => {
     const container = await openThenFail(UNAVAILABLE);
@@ -342,6 +354,7 @@ describe("the Evidence panel", () => {
         tripChangesKnown: false,
       },
     ],
+    ageS: 0,
   };
   const BACKED: Evidence = {
     check: {
@@ -360,11 +373,13 @@ describe("the Evidence panel", () => {
       { hour: 15, minute: 31, eta: { kind: "minutes", value: 7 } },
       { hour: 15, minute: 34, eta: { kind: "minutes", value: 9 } },
     ],
+    ageS: 0,
   };
   const UNBACKED: Evidence = {
     check: { kind: "noVehicle" },
     vehicle: null,
     history: [{ hour: 15, minute: 31, eta: { kind: "minutes", value: 14 } }],
+    ageS: 0,
   };
 
   let evidence: Evidence = BACKED;

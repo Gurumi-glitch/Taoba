@@ -91,6 +91,7 @@ function route1(check: Check): Route {
         vehicles: [],
       },
     ],
+    ageS: 0,
   };
 }
 
@@ -99,7 +100,7 @@ let routeAnswer: Promise<Route>;
 beforeEach(() => {
   routeAnswer = new Promise(() => {});
   mockIPC((cmd) => {
-    if (cmd === "favorite_times") return TIMES;
+    if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
     return undefined;
   });

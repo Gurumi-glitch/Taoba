@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { evidence as evidenceOf, isCommandError, station } from "./api";
+  import {
+    answeredAt,
+    evidence as evidenceOf,
+    isCommandError,
+    station,
+  } from "./api";
   import type {
     Check,
     CommandError,
@@ -74,8 +79,8 @@
         const result = await station(id);
         if (current) {
           shown = result;
-          updatedAt = Date.now();
-          now = updatedAt;
+          updatedAt = answeredAt(result);
+          now = Date.now();
           error = null;
         }
         return null;
@@ -115,7 +120,7 @@
         });
         if (current) {
           evidence = result;
-          checkedAt = Date.now();
+          checkedAt = answeredAt(result);
           evidenceError = null;
         }
         return null;
