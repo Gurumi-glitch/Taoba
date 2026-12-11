@@ -9,9 +9,6 @@ export type AppInfo = {
  */
 version: string, };
 
-/**
- * The **Backing vehicle** of an ETA and its last **Vehicle position**.
- */
 export type BackingVehicle = { plate: string, position: Point, 
 /**
  * The **Data age** of `position` in seconds when the site answered.
@@ -26,22 +23,8 @@ speed: number,
  */
 passed: PassedStop | null, };
 
-/**
- * What comparing an ETA with the **Vehicle positions** found: facts only.
- */
-export type Check = { "kind": "unchecked" } | { "kind": "noVehicle" } | { "kind": "backed", 
-/**
- * Set once the **Trip** slipped 2 min or more in total.
- */
-slip: Slip | null, 
-/**
- * Set once the **Backing vehicle** stood still for 3 min or more.
- */
-stalledMinutes: number | null, };
+export type Check = { "kind": "unchecked" } | { "kind": "noVehicle" } | { "kind": "backed", slip: Slip | null, stalledMinutes: number | null, };
 
-/**
- * A time of day on the site's clock.
- */
 export type Clock = { hour: number, minute: number, };
 
 /**
@@ -49,18 +32,12 @@ export type Clock = { hour: number, minute: number, };
  */
 export type CommandError = { kind: FailureKind, message: string, };
 
-/**
- * One **Direction** of a [`Route`].
- */
 export type Direction = { routeId: RouteId, destination: string, 
 /**
  * In the order a **Vehicle** passes them.
  */
 stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
 
-/**
- * What the site says about the next **Trip** at a **Stop**.
- */
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "cancelled", 
 /**
  * The cancelled **Trip**'s departure from the first **Stop**.
@@ -73,34 +50,15 @@ next: Clock,
 /**
  * The operator's reason; `None` when the site gives none.
  */
-reason: string | null, } | { "kind": "suspended", 
-/**
- * The operator's reason; `None` when the site gives none.
- */
-reason: string | null, } | { "kind": "noData" };
+reason: string | null, } | { "kind": "suspended", reason: string | null, } | { "kind": "noData" };
 
-/**
- * An ETA and the site's clock time when it was read.
- */
 export type EtaRead = { hour: number, minute: number, eta: Eta, };
 
-/**
- * The facts behind one ETA, for its **Evidence panel**.
- */
-export type Evidence = { check: Check, 
-/**
- * `None` when no **Vehicle position** backs the ETA.
- */
-vehicle: BackingVehicle | null, 
+export type Evidence = { check: Check, vehicle: BackingVehicle | null, 
 /**
  * The ETAs of this **Trip** read while the app ran, oldest first.
  */
-history: Array<EtaRead>, 
-/**
- * The **Data age** in seconds: how long ago the site gave this
- * answer, which the app may have kept from an earlier request.
- */
-ageS: number, };
+history: Array<EtaRead>, ageS: number, };
 
 /**
  * Why a command failed: the site's [`ebus::Error`] or the file's
@@ -108,61 +66,25 @@ ageS: number, };
  */
 export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation";
 
+export type Favorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, 
 /**
- * A **Favorite**: a **Route** the rider saved at one **Station**, as kept
- * in `favorites.json`.
- */
-export type Favorite = { 
-/**
- * The **Station**'s representative **Stop**.
- */
-station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, 
-/**
- * The number riders read, such as `1` or `5057A`.
- */
-routeNo: string, 
-/**
- * Each **Direction** of `route_group` that stopped at the **Station**
- * when it was saved.
+ * Each **Direction** of `route_group` that stopped here when saved.
  */
 directions: Array<FavoriteDirection>, };
 
-/**
- * One **Direction** of a [`Favorite`] and the **Stop** it stops at.
- */
 export type FavoriteDirection = { routeId: RouteId, stopId: StopId, 
 /**
- * The letter of the **Pole** of `stop_id` when saved; `None` at a
- * **Station** with one **Pole**.
+ * As saved; `None` at a **Station** with one **Pole**.
  */
 letter: string | null, destination: string, };
 
+export type FavoriteRow = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, letter: string | null, eta: Eta, 
 /**
- * The next **Trip** of one **Direction** of a [`Favorite`].
- */
-export type FavoriteRow = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, 
-/**
- * The **Stop** this row's time is for.
- */
-stopId: StopId, 
-/**
- * The letter of the **Pole** of `stop_id`, as saved.
- */
-letter: string | null, eta: Eta, 
-/**
- * Whether the site told the **Trip changes** of this **Direction**;
- * `eta` shows none when it did not.
+ * `false` when the site refused this **Direction**'s **Trip changes**.
  */
 tripChangesKnown: boolean, };
 
-/**
- * One **Station** of the 最愛 tab.
- */
-export type FavoriteStation = { 
-/**
- * The **Station**'s representative **Stop**.
- */
-stopId: StopId, name: string, at: Point, 
+export type FavoriteStation = { stopId: StopId, name: string, at: Point, 
 /**
  * Sorted by [`Eta::order`].
  */
@@ -172,56 +94,22 @@ rows: Array<FavoriteRow>,
  */
 missing: Array<MissingRoute>, };
 
-/**
- * The **Stations** of the 最愛 tab.
- */
 export type FavoriteTimes = { 
 /**
  * In the order added.
  */
-stations: Array<FavoriteStation>, 
-/**
- * The **Data age** in seconds: how long ago the site gave this
- * answer, which the app may have kept from an earlier request.
- */
-ageS: number, };
+stations: Array<FavoriteStation>, ageS: number, };
 
-/**
- * A **Route** in the site's route list.
- */
 export type ListedRoute = { 
 /**
  * The **Direction** the route view shows first.
  */
-routeId: RouteId, routeGroup: RouteGroup, 
-/**
- * The number riders read, such as `1` or `5057A`.
- */
-routeNo: string, 
-/**
- * The site's name for the whole **Route**, such as `中壢 - 桃園`.
- */
-name: string, };
+routeId: RouteId, routeGroup: RouteGroup, routeNo: string, name: string, };
 
-/**
- * A **Station** in the site's list of every **Stop**, for search and the
- * map.
- */
-export type ListedStation = { name: string, 
-/**
- * The **Stop** that opens this **Station**.
- */
-stopId: StopId, at: Point, };
+export type ListedStation = { name: string, stopId: StopId, at: Point, };
 
-/**
- * A [`Favorite`] whose **Route** the site no longer finds at its
- * **Station**.
- */
 export type MissingRoute = { routeGroup: RouteGroup, routeNo: string, };
 
-/**
- * The **Stations** around a [`Point`].
- */
 export type Nearby = { 
 /**
  * Metres from the [`Point`] that `stations` covers.
@@ -234,21 +122,9 @@ widenedFrom: number | null,
 /**
  * Nearest first.
  */
-stations: Array<NearbyStation>, 
-/**
- * The **Data age** in seconds: how long ago the site gave this
- * answer, which the app may have kept from an earlier request.
- */
-ageS: number, };
+stations: Array<NearbyStation>, ageS: number, };
 
-/**
- * One row of the nearby list.
- */
-export type NearbyStation = { name: string, 
-/**
- * The **Stop** that opens this **Station**.
- */
-stopId: StopId, at: Point, 
+export type NearbyStation = { name: string, stopId: StopId, at: Point, 
 /**
  * Metres from the searched [`Point`].
  */
@@ -258,14 +134,8 @@ distance: number, routeCount: number,
  */
 next: NextBus | null, };
 
-/**
- * The **Route** that reaches a **Station** first, and when.
- */
 export type NextBus = { routeNo: string, eta: Eta, };
 
-/**
- * The last **Stop** a **Backing vehicle** passed.
- */
 export type PassedStop = { name: string, 
 /**
  * How many **Stops** on from `name` the ETA's **Stop** is.
@@ -277,9 +147,6 @@ stopsAway: number, };
  */
 export type Point = { lat: number, lon: number, };
 
-/**
- * One **Pole** and the **Stops** on it.
- */
 export type Pole = { id: PoleId, 
 /**
  * Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
@@ -291,28 +158,10 @@ letter: string | null, position: Point, stopIds: Array<StopId>, };
  */
 export type PoleId = string;
 
-/**
- * A **Route** as it runs now: its **Directions** with their **Stops** and
- * **Vehicles**.
- */
-export type Route = { 
-/**
- * The number riders read, such as `1` or `5057A`.
- */
-number: string, 
-/**
- * The site's name for the whole **Route**, such as `中壢 - 桃園`.
- */
-name: string, directions: Array<Direction>, 
-/**
- * The **Data age** in seconds: how long ago the site gave this
- * answer, which the app may have kept from an earlier request.
- */
-ageS: number, };
+export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
 
 /**
- * The site's `routeIds`: every **Direction** of one **Route**, joined with
- * commas, as the site sends and expects it.
+ * The site's `routeIds`: every **Direction** of a **Route**, comma-joined.
  */
 export type RouteGroup = string;
 
@@ -322,49 +171,18 @@ export type RouteGroup = string;
 export type RouteId = string;
 
 /**
- * Part of the line a **Direction** drives along. A circular **Route** has
- * two, which meet at the turning point.
+ * A circular **Route** has two, which meet at the turning point.
  */
 export type RouteLine = { routeId: RouteId, points: Array<Point>, };
 
-/**
- * A **Stop** of a [`Direction`] and the ETA of its next **Trip**.
- */
-export type RouteStop = { stopId: StopId, name: string, position: Point, eta: Eta, 
-/**
- * The plate of the **Vehicle** the site ties `eta` to.
- */
-vehiclePlate: string | null, check: Check, };
+export type RouteStop = { stopId: StopId, name: string, position: Point, eta: Eta, vehiclePlate: string | null, check: Check, };
 
+export type Row = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, pole: PoleId, eta: Eta, 
 /**
- * The next **Trip** of one **Direction** at a **Station**.
- */
-export type Row = { routeId: RouteId, routeGroup: RouteGroup, 
-/**
- * The number riders read, such as `1` or `5057A`.
- */
-routeNo: string, 
-/**
- * Where this **Direction** ends.
- */
-destination: string, 
-/**
- * The **Stop** this row's time is for.
- */
-stopId: StopId, 
-/**
- * The **Pole** of `stop_id`.
- */
-pole: PoleId, eta: Eta, 
-/**
- * Whether the site told the **Trip changes** of this **Direction**;
- * `eta` shows none when it did not.
+ * `false` when the site refused this **Direction**'s **Trip changes**.
  */
 tripChangesKnown: boolean, };
 
-/**
- * How a **Trip**'s predicted clock time moved later while the app ran.
- */
 export type Slip = { 
 /**
  * How many reads moved it later than every read before.
@@ -375,10 +193,6 @@ times: number,
  */
 minutes: number, };
 
-/**
- * A **Station**: its **Poles** and one [`Row`] per **Direction** that stops
- * there.
- */
 export type Station = { 
 /**
  * The site's representative **Stop**, which opens the **Station**.
@@ -387,25 +201,13 @@ stopId: StopId, name: string, position: Point, poles: Array<Pole>,
 /**
  * Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
  */
-rows: Array<Row>, 
-/**
- * The **Data age** in seconds: how long ago the site gave this
- * answer, which the app may have kept from an earlier request.
- */
-ageS: number, };
+rows: Array<Row>, ageS: number, };
 
-/**
- * The site's `stop_id` of one **Stop**.
- */
 export type StopId = string;
 
-/**
- * A **Vehicle position** reported for a [`Direction`].
- */
 export type Vehicle = { plate: string, position: Point, 
 /**
- * When the bus reported `position`, in UTC, such as
- * `2026-12-10T08:40:03Z`.
+ * In UTC, such as `2026-12-10T08:40:03Z`.
  */
 gpsTime: string, 
 /**
