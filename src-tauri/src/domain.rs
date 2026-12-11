@@ -1,4 +1,3 @@
-//! Named as in `GLOSSARY.md`.
 use serde::{
     Deserialize,
     Serialize, //
@@ -10,22 +9,18 @@ use ts_rs::TS;
 #[ts(export, export_to = "ipc.ts")]
 pub struct StopId(pub String);
 
-/// The site's `station_id`, which names a **Pole**, not a **Station**.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct PoleId(pub String);
 
-/// The site's `routeId`: one **Direction** of a **Route**.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
 
-/// The site's `routeIds`: every **Direction** of a **Route**, comma-joined.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteGroup(pub String);
 
-/// A circular **Route** has two, which meet at the turning point.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
@@ -53,7 +48,6 @@ pub struct Route {
 pub struct Direction {
     pub route_id: RouteId,
     pub destination: String,
-    /// In the order a **Vehicle** passes them.
     pub stops: Vec<RouteStop>,
     pub vehicles: Vec<Vehicle>,
 }
@@ -87,9 +81,7 @@ pub enum Check {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Slip {
-    /// How many reads moved it later than every read before.
     pub times: u32,
-    /// From the first read to the last, in whole minutes.
     pub minutes: u32,
 }
 
@@ -99,7 +91,6 @@ pub struct Slip {
 pub struct Evidence {
     pub check: Check,
     pub vehicle: Option<BackingVehicle>,
-    /// The ETAs of this **Trip** read while the app ran, oldest first.
     pub history: Vec<EtaRead>,
     pub age_s: u32,
 }
@@ -110,11 +101,8 @@ pub struct Evidence {
 pub struct BackingVehicle {
     pub plate: String,
     pub position: Point,
-    /// The **Data age** of `position` in seconds when the site answered.
     pub position_age_s: u32,
-    /// Kilometres per hour.
-    pub speed: f64,
-    /// `None` off the route line or past the ETA's **Stop**.
+    pub speed_kmh: f64,
     pub passed: Option<PassedStop>,
 }
 
@@ -123,7 +111,6 @@ pub struct BackingVehicle {
 #[ts(export, export_to = "ipc.ts")]
 pub struct PassedStop {
     pub name: String,
-    /// How many **Stops** on from `name` the ETA's **Stop** is.
     pub stops_away: u32,
 }
 
@@ -146,6 +133,13 @@ impl EtaRead {
     }
 }
 
+pub const SECONDS_PER_MINUTE: i64 = 60;
+const MINUTES_PER_HOUR: i64 = 60;
+const HOURS_PER_DAY: i64 = 24;
+const MINUTES_PER_DAY: i64 = MINUTES_PER_HOUR * HOURS_PER_DAY;
+const SECONDS_PER_HOUR: i64 = SECONDS_PER_MINUTE * MINUTES_PER_HOUR;
+const SECONDS_PER_DAY: i64 = SECONDS_PER_HOUR * HOURS_PER_DAY;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Clock {
@@ -155,33 +149,32 @@ pub struct Clock {
 
 impl Clock {
     pub fn of(at: SiteTime) -> Self {
-        let minute_of_day = at.minutes().rem_euclid(24 * 60);
+        let minute_of_day = at.minutes().rem_euclid(MINUTES_PER_DAY);
         Clock {
-            hour: u32::try_from(minute_of_day / 60).unwrap_or_default(),
-            minute: u32::try_from(minute_of_day % 60).unwrap_or_default(),
+            hour: u32::try_from(minute_of_day / MINUTES_PER_HOUR).unwrap_or_default(),
+            minute: u32::try_from(minute_of_day % MINUTES_PER_HOUR).unwrap_or_default(),
         }
     }
 }
 
-/// A time on the site's clock (Taipei), in seconds.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct SiteTime(i64);
 
 impl SiteTime {
-    /// Parses the site's `server_time`, such as `2026-12-10T16:59:45`.
     pub fn parse(text: &str) -> Option<Self> {
         let (date, time) = text.split_once('T')?;
         let [year, month, day] = numbers(date, '-')?;
         let [hour, minute, second] = numbers(time, ':')?;
         let days = days_from_civil(year, month, day);
-        Some(SiteTime(days * 86_400 + hour * 3600 + minute * 60 + second))
+        Some(SiteTime(
+            days * SECONDS_PER_DAY + hour * SECONDS_PER_HOUR + minute * SECONDS_PER_MINUTE + second,
+        ))
     }
 
     pub fn minutes(self) -> i64 {
-        self.0.div_euclid(60)
+        self.0.div_euclid(SECONDS_PER_MINUTE)
     }
 
-    /// Seconds from `earlier` to `self`.
     pub fn since(self, earlier: SiteTime) -> i64 {
         self.0 - earlier.0
     }
@@ -191,30 +184,47 @@ impl SiteTime {
     }
 
     pub fn day(self) -> i64 {
-        self.0.div_euclid(86_400)
+        self.0.div_euclid(SECONDS_PER_DAY)
     }
 
     pub fn on_same_day(self, clock: Clock) -> SiteTime {
-        let seconds = i64::from(clock.hour * 3600 + clock.minute * 60);
-        SiteTime(self.day() * 86_400 + seconds)
+        let seconds =
+            i64::from(clock.hour) * SECONDS_PER_HOUR + i64::from(clock.minute) * SECONDS_PER_MINUTE;
+        SiteTime(self.day() * SECONDS_PER_DAY + seconds)
     }
 }
 
-/// Reads three numbers joined by `sep`, such as `2026-12-10`.
-fn numbers(text: &str, sep: char) -> Option<[i64; 3]> {
+const DATE_OR_TIME_PARTS: usize = 3;
+
+fn numbers(text: &str, sep: char) -> Option<[i64; DATE_OR_TIME_PARTS]> {
     let mut parts = text.split(sep).map(|n| n.parse().ok());
     let found = [parts.next()??, parts.next()??, parts.next()??];
     parts.next().is_none().then_some(found)
 }
 
-/// Days from 1970-01-01 to a date of the Gregorian calendar.
+const FEBRUARY: i64 = 2;
+const MONTHS_PER_YEAR: i64 = 12;
+const MARCH: i64 = 3;
+const DAYS_PER_FIVE_MONTHS_FROM_MARCH: i64 = 153;
+const FIVE_MONTHS: i64 = 5;
+const DAYS_PER_YEAR: i64 = 365;
+const YEARS_PER_LEAP: i64 = 4;
+const YEARS_PER_CENTURY: i64 = 100;
+const YEARS_PER_ERA: i64 = 400;
+const DAYS_PER_ERA: i64 = 146_097;
+const DAYS_FROM_MARCH_OF_YEAR_0_TO_EPOCH: i64 = 719_468;
+
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
+    let year = if month <= FEBRUARY { year - 1 } else { year };
+    let era = year.div_euclid(YEARS_PER_ERA);
+    let year_of_era = year - era * YEARS_PER_ERA;
+    let months_since_march = (month - MARCH + MONTHS_PER_YEAR) % MONTHS_PER_YEAR;
+    let day_of_year =
+        (DAYS_PER_FIVE_MONTHS_FROM_MARCH * months_since_march + 2) / FIVE_MONTHS + day - 1;
+    let day_of_era = year_of_era * DAYS_PER_YEAR + year_of_era / YEARS_PER_LEAP
+        - year_of_era / YEARS_PER_CENTURY
+        + day_of_year;
+    era * DAYS_PER_ERA + day_of_era - DAYS_FROM_MARCH_OF_YEAR_0_TO_EPOCH
 }
 
 #[derive(Debug, Serialize, TS)]
@@ -223,27 +233,20 @@ fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
 pub struct Vehicle {
     pub plate: String,
     pub position: Point,
-    /// In UTC, such as `2026-12-10T08:40:03Z`.
     pub gps_time: String,
-    /// The **Data age** of `position` in seconds when the site answered.
     pub position_age_s: u32,
-    /// The index in [`Direction::stops`] of the last **Stop** passed;
-    /// `None` when the bus is off the route line.
     pub after_stop: Option<u32>,
-    /// Kilometres per hour.
-    pub speed: f64,
+    pub speed_kmh: f64,
 }
 
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Station {
-    /// The site's representative **Stop**, which opens the **Station**.
     stop_id: StopId,
     name: String,
     position: Point,
     poles: Vec<Pole>,
-    /// Sorted by [`Eta::order`]; one per [`RouteId`], the next **Trip** only.
     rows: Vec<Row>,
     pub age_s: u32,
     #[serde(skip)]
@@ -258,7 +261,6 @@ pub struct StationPlace {
 }
 
 impl Station {
-    /// Sorts `rows`, one per [`RouteId`], and letters `poles` A, B, C… when several.
     pub fn new(
         place: StationPlace,
         mut poles: Vec<Pole>,
@@ -288,13 +290,11 @@ impl Station {
         &self.rows
     }
 
-    /// Lets `edit` change each row, then sorts the rows again.
     pub fn edit_rows(&mut self, edit: impl FnMut(&mut Row)) {
         self.rows.iter_mut().for_each(edit);
         self.rows.sort_by_key(|row| row.eta.order());
     }
 
-    /// `None` when no **Direction** of `group` stops here.
     pub fn favorite(&self, group: &RouteGroup) -> Option<Favorite> {
         let rows: Vec<&Row> = self
             .rows
@@ -335,7 +335,6 @@ pub struct Favorite {
     pub at: Point,
     pub route_group: RouteGroup,
     pub route_no: String,
-    /// Each **Direction** of `route_group` that stopped here when saved.
     pub directions: Vec<FavoriteDirection>,
 }
 
@@ -345,7 +344,6 @@ pub struct Favorite {
 pub struct FavoriteDirection {
     pub route_id: RouteId,
     pub stop_id: StopId,
-    /// As saved; `None` at a **Station** with one **Pole**.
     pub letter: Option<char>,
     pub destination: String,
 }
@@ -354,7 +352,6 @@ pub struct FavoriteDirection {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct FavoriteTimes {
-    /// In the order added.
     pub stations: Vec<FavoriteStation>,
     pub age_s: u32,
 }
@@ -366,9 +363,7 @@ pub struct FavoriteStation {
     pub stop_id: StopId,
     pub name: String,
     pub at: Point,
-    /// Sorted by [`Eta::order`].
     pub rows: Vec<FavoriteRow>,
-    /// The **Favorites** with a **Direction** the site no longer finds here.
     pub missing: Vec<MissingRoute>,
 }
 
@@ -390,7 +385,6 @@ pub struct FavoriteRow {
     pub stop_id: StopId,
     pub letter: Option<char>,
     pub eta: Eta,
-    /// `false` when the site refused this **Direction**'s **Trip changes**.
     pub trip_changes_known: bool,
 }
 
@@ -402,8 +396,6 @@ pub struct MissingRoute {
     pub route_no: String,
 }
 
-/// Groups `favorites` by **Station** in the order added; `times` holds one
-/// ETA per [`FavoriteDirection`] in order, `None` when the site lacks it.
 pub fn favorite_stations(
     favorites: &[Favorite],
     times: impl IntoIterator<Item = Option<Eta>>,
@@ -462,7 +454,6 @@ impl FavoriteRow {
     }
 }
 
-/// A place on the map, in WGS 84 degrees.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Point {
@@ -471,7 +462,6 @@ pub struct Point {
 }
 
 impl Point {
-    /// Flat-earth metres: exact enough within a city.
     pub fn metres_to(self, other: Point) -> f64 {
         const METRES_PER_DEGREE: f64 = 111_320.0;
         let dy = (self.lat - other.lat) * METRES_PER_DEGREE;
@@ -493,7 +483,6 @@ pub struct ListedStation {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct ListedRoute {
-    /// The **Direction** the route view shows first.
     pub route_id: RouteId,
     pub route_group: RouteGroup,
     pub route_no: String,
@@ -504,11 +493,8 @@ pub struct ListedRoute {
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct Nearby {
-    /// Metres from the [`Point`] that `stations` covers.
-    pub radius: u32,
-    /// The smaller radius, in metres, that held no **Station**.
-    pub widened_from: Option<u32>,
-    /// Nearest first.
+    pub radius_m: u32,
+    pub widened_from_m: Option<u32>,
     pub stations: Vec<NearbyStation>,
     pub age_s: u32,
 }
@@ -520,10 +506,8 @@ pub struct NearbyStation {
     pub name: String,
     pub stop_id: StopId,
     pub at: Point,
-    /// Metres from the searched [`Point`].
-    pub distance: u32,
+    pub distance_m: u32,
     pub route_count: u32,
-    /// `None` when the site names no next bus.
     pub next: Option<NextBus>,
 }
 
@@ -540,7 +524,6 @@ pub struct NextBus {
 #[ts(export, export_to = "ipc.ts")]
 pub struct Pole {
     pub id: PoleId,
-    /// Set by [`Station::new`]; `None` at a **Station** with one **Pole**.
     letter: Option<char>,
     pub position: Point,
     pub stop_ids: Vec<StopId>,
@@ -568,7 +551,6 @@ pub struct Row {
     pub stop_id: StopId,
     pub pole: PoleId,
     pub eta: Eta,
-    /// `false` when the site refused this **Direction**'s **Trip changes**.
     pub trip_changes_known: bool,
 }
 
@@ -577,32 +559,24 @@ pub struct Row {
 #[serde(tag = "kind", rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub enum Eta {
-    /// A live countdown in whole minutes.
     Minutes {
         value: u32,
     },
     Arriving,
     AtStop,
-    /// A **Scheduled time**: no **Vehicle** is on the road for this **Trip**.
     Scheduled {
         hour: u32,
         minute: u32,
     },
     LastBusGone,
-    /// The site gives no time at this **Stop** for a cancelled **Trip**, so the
-    /// row shows and sorts by `at` and goes once `at` passes.
     Cancelled {
-        /// The cancelled **Trip**'s departure from the first **Stop**.
         at: Clock,
-        /// The **Scheduled time** of the **Trip** after it.
         next: Clock,
-        /// The operator's reason; `None` when the site gives none.
         reason: Option<String>,
     },
     Suspended {
         reason: Option<String>,
     },
-    /// 無資料: the site gave no time, or one the app does not know.
     NoData,
 }
 
@@ -611,7 +585,6 @@ impl Eta {
         matches!(self, Eta::Minutes { .. } | Eta::Arriving | Eta::AtStop)
     }
 
-    /// Parses the site's Chinese time text, such as `5分`, `即將進站` or `16:03`.
     pub fn parse(text: &str) -> Self {
         let text = text.trim();
         if text.contains("未營運") || text.contains("停駛") {
@@ -631,20 +604,21 @@ impl Eta {
         }
     }
 
-    /// The list order: countdowns ascending, then **Scheduled times** and
-    /// cancelled **Trips** ascending, then 末班已過 and 今日停駛, then 無資料.
     pub fn order(&self) -> EtaOrder {
         let (group, minutes) = match self {
-            Eta::AtStop => (0, 0),
-            Eta::Arriving => (1, 0),
-            Eta::Minutes { value } => (2, *value),
+            Eta::AtStop => (EtaGroup::AtStop, 0),
+            Eta::Arriving => (EtaGroup::Arriving, 0),
+            Eta::Minutes { value } => (EtaGroup::Countdown, i64::from(*value)),
             Eta::Scheduled { hour, minute }
             | Eta::Cancelled {
                 at: Clock { hour, minute },
                 ..
-            } => (3, hour * 60 + minute),
-            Eta::LastBusGone | Eta::Suspended { .. } => (4, 0),
-            Eta::NoData => (5, 0),
+            } => (
+                EtaGroup::Timetable,
+                i64::from(*hour) * MINUTES_PER_HOUR + i64::from(*minute),
+            ),
+            Eta::LastBusGone | Eta::Suspended { .. } => (EtaGroup::NoMoreBuses, 0),
+            Eta::NoData => (EtaGroup::NoData, 0),
         };
         EtaOrder { group, minutes }
     }
@@ -652,29 +626,42 @@ impl Eta {
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub struct EtaOrder {
-    group: u8,
-    minutes: u32,
+    group: EtaGroup,
+    minutes: i64,
 }
 
-/// Parses `H:MM` or `HH:MM` into [`Eta::Scheduled`].
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum EtaGroup {
+    AtStop,
+    Arriving,
+    Countdown,
+    Timetable,
+    NoMoreBuses,
+    NoData,
+}
+
 fn parse_clock(text: &str) -> Option<Eta> {
     let (hour, minute) = text.split_once(':')?;
     if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
         return None;
     }
-    let hour: u32 = hour.parse().ok().filter(|h| *h < 24)?;
-    let minute: u32 = minute.parse().ok().filter(|m| *m < 60)?;
+    let hour: u32 = hour
+        .parse()
+        .ok()
+        .filter(|h| i64::from(*h) < HOURS_PER_DAY)?;
+    let minute: u32 = minute
+        .parse()
+        .ok()
+        .filter(|m| i64::from(*m) < MINUTES_PER_HOUR)?;
     Some(Eta::Scheduled { hour, minute })
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct DayChanges {
     pub whole_day: bool,
-    /// The departures from the first **Stop** of the cancelled **Trips**.
     pub cancelled: Vec<SiteTime>,
 }
 
-/// The operator's reason for the cancelled **Trip** leaving at `departure`.
 #[derive(Debug, Clone)]
 pub struct Reason {
     pub departure: SiteTime,

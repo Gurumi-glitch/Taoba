@@ -1,5 +1,3 @@
-//! Asks the site only when a request can go at once, so the 20 s refresh
-//! never waits.
 use crate::{
     domain::{
         Clock,
@@ -9,6 +7,7 @@ use crate::{
         Reason,
         Route,
         RouteId,
+        SECONDS_PER_MINUTE,
         SiteTime,
         Station, //
     },
@@ -29,12 +28,8 @@ use std::{
     },
 };
 
-/// How long, in seconds, a **Direction**'s trip changes are kept.
-const DAY_KEPT_S: i64 = 5 * 60;
-/// How long, in seconds, a **Direction**'s reasons are kept.
-const REASONS_KEPT_S: i64 = 30 * 60;
-/// The most **Directions** `getSchChange` answers in one request.
-const PER_REQUEST: usize = 12;
+const TRIP_CHANGES_KEPT_S: i64 = 5 * SECONDS_PER_MINUTE;
+const REASONS_KEPT_S: i64 = 30 * SECONDS_PER_MINUTE;
 
 #[derive(Default)]
 pub struct TripChanges {
@@ -43,12 +38,10 @@ pub struct TripChanges {
 
 #[derive(Default)]
 struct Memory {
-    /// `None` when the site refused to say.
     days: HashMap<RouteId, Kept<Option<DayChanges>>>,
     reasons: HashMap<RouteId, Kept<Vec<Reason>>>,
 }
 
-/// A value and when, on the site's clock, it was fetched.
 struct Kept<T> {
     at: SiteTime,
     value: T,
@@ -129,9 +122,6 @@ impl TripChanges {
         }
     }
 
-    /// Fetches the trip changes of each **Direction** in `rows` older than
-    /// [`DAY_KEPT_S`] and, for rows that need one, reasons older than
-    /// [`REASONS_KEPT_S`], while a request can go without waiting.
     async fn fetch(&self, ebus: &ebus::Client, rows: &[Shown<'_>], now: SiteTime) {
         let routes: BTreeSet<&RouteId> = rows.iter().map(|r| r.route_id).collect();
         let stale: Vec<RouteId> = {
@@ -140,7 +130,7 @@ impl TripChanges {
                 memory
                     .days
                     .get(id)
-                    .is_some_and(|k| k.is_fresh(now, DAY_KEPT_S))
+                    .is_some_and(|k| k.is_fresh(now, TRIP_CHANGES_KEPT_S))
             };
             routes
                 .into_iter()
@@ -148,7 +138,7 @@ impl TripChanges {
                 .cloned()
                 .collect()
         };
-        for chunk in stale.chunks(PER_REQUEST) {
+        for chunk in stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS) {
             if !ebus.is_free(Purpose::TripChange) {
                 break;
             }
@@ -170,9 +160,6 @@ impl TripChanges {
 }
 
 impl Memory {
-    /// Keeps `found` for each of `routes`; a **Direction** the site left
-    /// out has no changes, and every one is unknown when the site refused.
-    /// Any other failure keeps what was known, to be asked again.
     fn keep_days(
         &mut self,
         routes: &[RouteId],
@@ -207,8 +194,6 @@ impl Memory {
         }
     }
 
-    /// The **Directions** whose rows show a trip change and whose reasons
-    /// are not fresh.
     fn wanting_reasons(&self, rows: &[Shown], now: SiteTime) -> Vec<RouteId> {
         let mut wanting = BTreeSet::new();
         for row in rows {
@@ -234,8 +219,6 @@ impl Memory {
         self.days.get(id).is_some_and(|k| k.value.is_none())
     }
 
-    /// Shows the trip changes of **Direction** `id` on `eta`; an ETA the
-    /// site has told none for stays as it is.
     fn edit(&self, id: &RouteId, eta: &mut Eta, now: SiteTime) {
         let Some(day) = self.day(id) else {
             return;
@@ -247,9 +230,6 @@ impl Memory {
     }
 }
 
-/// The ETA a row shows instead of `eta` because of `day`'s changes:
-/// 今日停駛, or the cancelled **Trip** it waits for. `None` when none
-/// applies, as when a bus is on its way.
 fn changed_eta(eta: &Eta, day: &DayChanges, reasons: &[Reason], now: SiteTime) -> Option<Eta> {
     if eta.is_live() {
         return None;
@@ -273,8 +253,6 @@ fn changed_eta(eta: &Eta, day: &DayChanges, reasons: &[Reason], now: SiteTime) -
     })
 }
 
-/// The first cancelled departure from `now` on that comes before `next`,
-/// the **Scheduled time** of the row's next **Trip**.
 fn next_cancelled(day: &DayChanges, now: SiteTime, next: SiteTime) -> Option<SiteTime> {
     day.cancelled
         .iter()

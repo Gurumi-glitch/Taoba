@@ -35,7 +35,7 @@ function bus(plate: string, positionAgeS: number, afterStop: number): Vehicle {
     gpsTime: "2026-12-10T08:40:03Z",
     positionAgeS,
     afterStop,
-    speed: 18,
+    speedKmh: 18,
   };
 }
 

@@ -9,7 +9,7 @@ function vehicle(plate: string, positionAgeS: number): Vehicle {
     gpsTime: "2026-12-10T08:40:03Z",
     positionAgeS,
     afterStop: 0,
-    speed: 0,
+    speedKmh: 0,
   };
 }
 

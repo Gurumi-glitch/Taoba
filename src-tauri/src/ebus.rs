@@ -1,5 +1,3 @@
-//! The one client for `ebus.tycg.gov.tw`; no other module sees its JSON.
-//! Each fetch errs when the site cannot be reached or answers something else.
 pub mod schedule;
 
 use crate::domain::{
@@ -63,10 +61,9 @@ use std::{
 /// The website's home page, which sets `csrftoken`.
 pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
 
-/// How long a request may take; the website's own pages wait as long.
+/// The site's own pages wait this long.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Why a request to the site failed. The text is what the UI shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Error {
@@ -74,7 +71,6 @@ pub enum Error {
     Offline,
     #[error("公車網站暫時沒有回應")]
     Unavailable,
-    /// The site answered with an `error` field instead of data.
     #[error("{}", Error::Unavailable)]
     Refused,
     #[error("公車網站改版了，這個 app 需要更新")]
@@ -83,7 +79,6 @@ pub enum Error {
 
 const LIVE: Duration = Duration::from_secs(20);
 
-/// The site session: a cookie store holding `csrftoken`.
 pub struct Client {
     http: reqwest::Client,
     jar: Arc<Jar>,
@@ -93,21 +88,17 @@ pub struct Client {
     live: Mutex<HashMap<String, Cached>>,
 }
 
-/// A value the site gave and its **Data age** in seconds.
 struct Answer<T> {
     value: T,
     age_s: u32,
 }
 
-/// A live answer and when, on the schedule's clock, it was fetched.
 struct Cached {
     at: Duration,
     body: serde_json::Value,
 }
 
 impl Client {
-    /// `home` is [`HOME`] outside tests. Trusts only the bundled web PKI roots;
-    /// errs when the TLS setup fails.
     pub fn new(home: Url, clock: Arc<dyn Timer>) -> Result<Self, reqwest::Error> {
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
             .iter()
@@ -132,7 +123,7 @@ impl Client {
         self.schedule.is_free(purpose)
     }
 
-    /// Fetches a **Station** by the `stop_id` of any of its **Stops**.
+    /// Any `stop_id` of the **Station** returns all of it.
     pub async fn stop_arrivals(&self, stop_id: &StopId) -> Result<Station, Error> {
         let body = StopArrivalsRequest {
             stop_id,
@@ -152,8 +143,9 @@ impl Client {
         Ok(station)
     }
 
-    /// A **Direction** the site leaves out has no changes. Errs with
-    /// [`Error::Refused`] when the site will not tell them.
+    pub const SCH_CHANGE_MAX_DIRECTIONS: usize = 12;
+
+    /// The site leaves out a **Direction** that has no changes.
     pub async fn sch_change(
         &self,
         routes: &[RouteId],
@@ -168,7 +160,6 @@ impl Client {
         })
     }
 
-    /// The operator's reasons for the cancelled **Trips** of `routes`.
     pub async fn tt_change(
         &self,
         routes: &[RouteId],
@@ -180,7 +171,6 @@ impl Client {
         Ok(raw.into_reasons())
     }
 
-    /// The ETA of each of `directions` at its **Stop**, in order.
     pub async fn fav_times(
         &self,
         directions: &[&FavoriteDirection],
@@ -221,7 +211,6 @@ impl Client {
         })
     }
 
-    /// The **Stations** within `radius` metres of `at`, nearest first.
     pub async fn nearby(&self, at: Point, radius: u32) -> Result<Nearby, Error> {
         let body = NearbyRequest {
             lat: at.lat,
@@ -230,8 +219,8 @@ impl Client {
         };
         let raw: Answer<NearbyResponse> = self.live(Purpose::Refresh, "api/nearby", &body).await?;
         Ok(Nearby {
-            radius,
-            widened_from: None,
+            radius_m: radius,
+            widened_from_m: None,
             stations: raw
                 .value
                 .spots
@@ -256,7 +245,6 @@ impl Client {
         Ok(route)
     }
 
-    /// Errs also when a line is not WKT.
     pub async fn route_line(&self, group: &RouteGroup) -> Result<Vec<RouteLine>, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
@@ -277,13 +265,11 @@ impl Client {
             })
     }
 
-    /// Every **Station**, merged from the site's list of every **Stop**.
     pub async fn all_stations(&self) -> Result<Vec<ListedStation>, Error> {
         let raw: AllStops = self.get("ibus_gis/getAllStops").await?;
         Ok(raw.into_stations())
     }
 
-    /// Every **Route** of every route group, each once.
     pub async fn all_routes(&self) -> Result<Vec<ListedRoute>, Error> {
         let groups: Vec<RawRouteGroup> = self.get("ibus_gis/getRouteGroup").await?;
         let mut routes: Vec<ListedRoute> = Vec::new();
@@ -305,8 +291,6 @@ impl Client {
         Ok(routes)
     }
 
-    /// POSTs `body` to `/ibusWeb/{endpoint}/` as [`Client::post`] does,
-    /// unless the same request was answered less than [`LIVE`] ago.
     async fn live<T: DeserializeOwned>(
         &self,
         purpose: Purpose,
@@ -341,7 +325,6 @@ impl Client {
         })
     }
 
-    /// Keeps `body` as the answer to `key`, dropping answers too old to use.
     fn keep(&self, key: String, body: serde_json::Value) {
         let at = self.schedule.now();
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
@@ -349,8 +332,7 @@ impl Client {
         live.insert(key, Cached { at, body });
     }
 
-    /// POSTs `body` to `/ibusWeb/{endpoint}/` for `purpose`, reloading the
-    /// session once when the site answers 400 or 403.
+    /// The site answers 400 or 403 once the session has expired.
     async fn post<T: DeserializeOwned>(
         &self,
         purpose: Purpose,
@@ -371,8 +353,7 @@ impl Client {
         read_body(endpoint, response).await
     }
 
-    /// GETs `/ibusWeb/{endpoint}/`, which needs no session, as a
-    /// [`Purpose::Refresh`].
+    /// GET endpoints need no session.
     async fn get<T: DeserializeOwned>(&self, endpoint: &str) -> Result<T, Error> {
         self.schedule.slot(Purpose::Refresh).await;
         let response = self
@@ -403,8 +384,6 @@ impl Client {
             .map_err(|err| transport_error(&err))
     }
 
-    /// GETs `/ibusWeb/` for `purpose`, which sets a fresh `csrftoken`
-    /// cookie.
     async fn load_session(&self, purpose: Purpose) -> Result<(), Error> {
         self.schedule.slot(purpose).await;
         let response = self
@@ -432,7 +411,6 @@ impl Client {
     }
 }
 
-/// Turns a failed send into [`Error::Offline`] when no connection was made.
 fn transport_error(err: &reqwest::Error) -> Error {
     tracing::debug!("request failed: {err}");
     if err.is_connect() {
@@ -442,8 +420,6 @@ fn transport_error(err: &reqwest::Error) -> Error {
     }
 }
 
-/// Reads a response that is not a 2xx as [`Error::Unavailable`], and parses
-/// the body of one that is.
 async fn read_body<T: DeserializeOwned>(
     endpoint: &str,
     response: reqwest::Response,
@@ -459,7 +435,7 @@ async fn read_body<T: DeserializeOwned>(
     parse_body(endpoint, &bytes)
 }
 
-/// Parses a 200 body; a string `error` field is the site refusing.
+/// A string `error` field in a 200 body is the site refusing.
 fn parse_body<T: DeserializeOwned>(endpoint: &str, bytes: &[u8]) -> Result<T, Error> {
     let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|err| {
         tracing::warn!("{endpoint}: body is not JSON: {err}");
@@ -472,7 +448,6 @@ fn parse_body<T: DeserializeOwned>(endpoint: &str, bytes: &[u8]) -> Result<T, Er
     decode(endpoint, value)
 }
 
-/// Reads a body the site did not refuse as `T`.
 fn decode<T: DeserializeOwned>(endpoint: &str, value: serde_json::Value) -> Result<T, Error> {
     serde_json::from_value(value).map_err(|err| {
         tracing::warn!("{endpoint}: unexpected JSON: {err}");
@@ -526,8 +501,6 @@ struct RawRoute {
 }
 
 impl StopArrivals {
-    /// `None` when `server_time` is not a time or the spot lists no
-    /// **Stop**.
     fn into_station(self) -> Option<Station> {
         let at = SiteTime::parse(&self.server_time)?;
         let mut poles: Vec<Pole> = Vec::new();
@@ -564,7 +537,6 @@ impl StopArrivals {
     }
 }
 
-/// The **Stop** and **Pole** a [`RawRoute`] stops at.
 struct StopPlace {
     stop_id: StopId,
     pole: PoleId,
@@ -585,20 +557,17 @@ impl RawRoute {
     }
 }
 
-/// The most items one `favTimes` request may carry.
-const FAV_ITEMS: usize = 50;
-/// The most distinct `routeId`s one `favTimes` request may carry.
-const FAV_ROUTES: usize = 20;
+const FAV_TIMES_MAX_ITEMS: usize = 50;
+const FAV_TIMES_MAX_ROUTES: usize = 20;
 
-/// Splits `directions` into `favTimes` requests of at most [`FAV_ITEMS`]
-/// items and [`FAV_ROUTES`] routes, in order, as the site's own page does.
+/// Batches as the site's own page does.
 fn fav_batches<'a>(directions: &'a [&'a FavoriteDirection]) -> Vec<&'a [&'a FavoriteDirection]> {
     let mut batches = Vec::new();
     let mut start = 0;
     let mut routes: HashSet<&RouteId> = HashSet::new();
     for (i, direction) in directions.iter().enumerate() {
         let new_route = !routes.contains(&direction.route_id);
-        if i - start == FAV_ITEMS || (new_route && routes.len() == FAV_ROUTES) {
+        if i - start == FAV_TIMES_MAX_ITEMS || (new_route && routes.len() == FAV_TIMES_MAX_ROUTES) {
             batches.push(&directions[start..i]);
             start = i;
             routes.clear();
@@ -625,22 +594,16 @@ struct FavTimesItem<'a> {
     stop_id: &'a StopId,
 }
 
-/// What `favTimes` says about some **Favorites**' **Directions**.
 pub struct FavoriteEtas {
-    /// One per **Direction** asked, in order; `None` where the site does
-    /// not find the **Direction** at its **Stop**.
     pub etas: Vec<Option<Eta>>,
-    /// When the site answered; `None` when it did not say.
     pub site_time: Option<SiteTime>,
-    /// The **Data age** of the oldest answer, in seconds.
     pub age_s: u32,
 }
 
 /// One item per request item, in request order.
 #[derive(Deserialize)]
 struct FavTimes {
-    /// Taipei time, as in [`StopArrivals`]. No recorded answer shows it;
-    /// the site's own page reads it.
+    /// Absent from every recorded answer; the site's own page reads it.
     #[serde(default)]
     server_time: Option<String>,
     items: Vec<RawFavTime>,
@@ -652,7 +615,6 @@ struct RawFavTime {
     /// `not_found` when the route does not stop at the **Stop**.
     #[serde(default)]
     reason: Option<String>,
-    /// `[zh, en]`, as in [`RawRoute`].
     #[serde(default)]
     time: Option<Vec<String>>,
 }
@@ -694,7 +656,6 @@ struct RawSpot {
 #[serde(rename_all = "camelCase")]
 struct RawNearest {
     route_no: String,
-    /// `[zh, en]`, as in [`RawRoute`].
     #[serde(default)]
     time: Option<Vec<String>>,
 }
@@ -708,7 +669,7 @@ impl RawSpot {
                 lat: self.lat,
                 lon: self.lon,
             },
-            distance: self.distance_m,
+            distance_m: self.distance_m,
             route_count: self.route_count,
             next: self.nearest.map(|n| NextBus {
                 eta: eta_of(n.time.as_deref()),
@@ -718,7 +679,6 @@ impl RawSpot {
     }
 }
 
-/// Reads the Chinese half of a `[zh, en]` time pair.
 fn eta_of(time: Option<&[String]>) -> Eta {
     time.and_then(<[String]>::first)
         .map_or(Eta::NoData, |t| Eta::parse(t))
@@ -786,8 +746,6 @@ struct RawVehicle {
 }
 
 impl RouteLive {
-    /// `None` when `go` is empty, as the site always lists a **Route**'s
-    /// **Stops**, or when `server_time` is not a time.
     fn into_route(self) -> Option<Route> {
         let site_time = SiteTime::parse(&self.server_time)?;
         let first = self.go.first()?;
@@ -807,7 +765,6 @@ impl RouteLive {
     }
 }
 
-/// `None` when `stops` is empty.
 fn into_direction(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> Option<Direction> {
     let first = stops.first()?;
     let route_id = RouteId(first.route_id.clone());
@@ -842,7 +799,6 @@ impl RawRouteStop {
 }
 
 impl RawVehicle {
-    /// `idxs` holds the `idx` of each **Stop** of the **Direction**, in order.
     fn into_vehicle(self, idxs: &[u32]) -> Vehicle {
         let after_stop = self
             .after_idx
@@ -857,7 +813,7 @@ impl RawVehicle {
             gps_time: self.gps_time,
             position_age_s: self.pos_age_s,
             after_stop,
-            speed: self.speed,
+            speed_kmh: self.speed,
         }
     }
 }
@@ -882,7 +838,6 @@ struct Shape {
 }
 
 impl Shape {
-    /// `None` when `geometry` is not a WKT line.
     fn into_lines(self) -> Option<Vec<RouteLine>> {
         let points = parse_wkt(&self.geometry)?;
         let parts = match self.split_index {
@@ -899,7 +854,6 @@ impl Shape {
     }
 }
 
-/// Reads the points of a WKT `LINESTRING` or `MULTILINESTRING`.
 fn parse_wkt(wkt: &str) -> Option<Vec<Point>> {
     let (_, coords) = wkt.split_once('(')?;
     coords
@@ -915,10 +869,8 @@ fn parse_wkt(wkt: &str) -> Option<Vec<Point>> {
         .collect()
 }
 
-/// Stops of one name closer than this, in metres, form one **Station**. The
-/// site's own Stations span under 25 m, and two of one name can stand
-/// 290 m apart (復興中正路口(桃園火車站) 13209 and 275351).
-const STATION_SPAN_M: f64 = 100.0;
+/// The site's Stations span under 25 m; same-name ones can stand 290 m apart.
+const SAME_STATION_MAX_SPAN_M: f64 = 100.0;
 
 #[derive(Deserialize)]
 struct AllStops {
@@ -934,8 +886,6 @@ struct RawListedStop {
 }
 
 impl AllStops {
-    /// Merges each **Stop** into the first **Station** of its name within
-    /// [`STATION_SPAN_M`], keeping the site's order.
     fn into_stations(self) -> Vec<ListedStation> {
         let mut stations: Vec<ListedStation> = Vec::new();
         for stop in self.items {
@@ -945,7 +895,7 @@ impl AllStops {
             };
             let merged = stations
                 .iter()
-                .any(|s| s.name == stop.name && s.at.metres_to(at) < STATION_SPAN_M);
+                .any(|s| s.name == stop.name && s.at.metres_to(at) < SAME_STATION_MAX_SPAN_M);
             if !merged {
                 stations.push(ListedStation {
                     name: stop.name,
@@ -997,7 +947,6 @@ impl RawListedRoute {
     }
 }
 
-/// The body of `getSchChange` and `ttChange`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RoutesRequest {
@@ -1034,7 +983,6 @@ struct RawSchItem {
 }
 
 impl SchChange {
-    /// `None` when a `CANCEL` has no departure time.
     fn into_changes(self) -> Option<HashMap<RouteId, DayChanges>> {
         self.routes
             .into_iter()
@@ -1085,8 +1033,6 @@ struct RawTtItem {
 }
 
 impl TtChange {
-    /// Keeps the cancelled **Trips** that carry a reason, on days the site
-    /// has built.
     fn into_reasons(self) -> HashMap<RouteId, Vec<Reason>> {
         let mut reasons: HashMap<RouteId, Vec<Reason>> = HashMap::new();
         if !self.enabled {

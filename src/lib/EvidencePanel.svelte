@@ -24,7 +24,7 @@
   });
   const update = $derived(
     vehicle
-      ? `${ago(vehicle.positionAgeS + elapsedS)} · 時速 ${Math.round(vehicle.speed)} 公里`
+      ? `${ago(vehicle.positionAgeS + elapsedS)} · 時速 ${Math.round(vehicle.speedKmh)} 公里`
       : "",
   );
   const history = $derived(

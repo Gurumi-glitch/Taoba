@@ -36,15 +36,15 @@
   });
 
   function detail(station: NearbyStation): string {
-    return `${distanceText(station.distance)} · ${station.routeCount} 條路線`;
+    return `${distanceText(station.distanceM)} · ${station.routeCount} 條路線`;
   }
 
   const widened = $derived(
-    found?.widenedFrom
-      ? `${found.widenedFrom} 公尺內沒有站牌，改列 ${found.radius} 公尺內的站牌`
+    found?.widenedFromM
+      ? `${found.widenedFromM} 公尺內沒有站牌，改列 ${found.radiusM} 公尺內的站牌`
       : null,
   );
-  const empty = $derived(found ? `${found.radius} 公尺內沒有站牌` : "");
+  const empty = $derived(found ? `${found.radiusM} 公尺內沒有站牌` : "");
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 </script>
 

@@ -102,7 +102,7 @@ const BACKED: Evidence = {
     plate: "EAL-0573",
     position: { lat: 24.96, lon: 121.24 },
     positionAgeS: 9,
-    speed: 18.2,
+    speedKmh: 18.2,
     passed: { name: "桃園公車站", stopsAway: 5 },
   },
   history: [],

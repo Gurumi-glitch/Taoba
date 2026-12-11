@@ -1,4 +1,3 @@
-//! Near [`CAP`], cross-checks wait first, trip changes next, refreshes last.
 use std::{
     collections::VecDeque,
     future::Future,
@@ -11,14 +10,13 @@ use std::{
     time::Duration, //
 };
 
-const CAP: usize = 12;
+const MAX_REQUESTS_PER_WINDOW: usize = 12;
 const WINDOW: Duration = Duration::from_secs(60);
-/// Slots trip changes leave free for refreshes: enough for the next two
-/// 20 s refreshes of a screen that sends two requests each.
-const TRIP_CHANGE_RESERVE: usize = 4;
+const REFRESHES_KEPT_FREE: usize = 2;
+const REQUESTS_PER_REFRESH: usize = 2;
+const TRIP_CHANGE_RESERVE: usize = REFRESHES_KEPT_FREE * REQUESTS_PER_REFRESH;
 const CROSS_CHECK_RESERVE: usize = 6;
 
-/// Time since start, as the scheduler and the live cache count it.
 pub trait Timer: Send + Sync {
     fn now(&self) -> Duration;
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
@@ -48,26 +46,23 @@ impl Timer for SystemClock {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Purpose {
-    /// A screen's 20 s refresh, or a fetch the rider asked for.
     Refresh,
     TripChange,
     CrossCheck,
 }
 
 impl Purpose {
-    /// Sends while fewer than this were sent in the last [`WINDOW`].
     fn limit(self) -> usize {
         match self {
-            Purpose::Refresh => CAP,
-            Purpose::TripChange => CAP - TRIP_CHANGE_RESERVE,
-            Purpose::CrossCheck => CAP - CROSS_CHECK_RESERVE,
+            Purpose::Refresh => MAX_REQUESTS_PER_WINDOW,
+            Purpose::TripChange => MAX_REQUESTS_PER_WINDOW - TRIP_CHANGE_RESERVE,
+            Purpose::CrossCheck => MAX_REQUESTS_PER_WINDOW - CROSS_CHECK_RESERVE,
         }
     }
 }
 
 pub struct Schedule {
     clock: Arc<dyn Timer>,
-    /// When each request of the last [`WINDOW`] was sent, oldest first.
     sent: Mutex<VecDeque<Duration>>,
 }
 
@@ -83,7 +78,6 @@ impl Schedule {
         self.clock.now()
     }
 
-    /// Waits until `purpose` may send, and counts the request as sent.
     pub async fn slot(&self, purpose: Purpose) {
         while let Some(free_at) = self.take(purpose) {
             tracing::debug!("{purpose:?} request waits until {free_at:?}");
@@ -98,8 +92,6 @@ impl Schedule {
         recent < purpose.limit()
     }
 
-    /// Counts a request for `purpose` as sent now and returns `None`, or,
-    /// when it may not go yet, returns when it may.
     fn take(&self, purpose: Purpose) -> Option<Duration> {
         let now = self.clock.now();
         let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);

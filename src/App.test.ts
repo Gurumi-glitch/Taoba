@@ -20,15 +20,15 @@ import type {
 } from "./lib/bindings/ipc";
 
 const AROUND_STATION: Nearby = {
-  radius: 300,
-  widenedFrom: null,
+  radiusM: 300,
+  widenedFromM: null,
   ageS: 0,
   stations: [
     {
       name: "大林延平路口",
       stopId: "3674",
       at: { lat: 24.98759, lon: 121.31372 },
-      distance: 162,
+      distanceM: 162,
       routeCount: 14,
       next: { routeNo: "168", eta: { kind: "minutes", value: 4 } },
     },
@@ -36,7 +36,7 @@ const AROUND_STATION: Nearby = {
       name: "復興中正路口(桃園火車站)",
       stopId: "13209",
       at: { lat: 24.990577, lon: 121.313636 },
-      distance: 178,
+      distanceM: 178,
       routeCount: 34,
       next: { routeNo: "9023", eta: { kind: "arriving" } },
     },
@@ -44,7 +44,7 @@ const AROUND_STATION: Nearby = {
       name: "復興中正路口",
       stopId: "9572",
       at: { lat: 24.9907, lon: 121.3138 },
-      distance: 190,
+      distanceM: 190,
       routeCount: 1,
       next: {
         routeNo: "129",
@@ -55,7 +55,7 @@ const AROUND_STATION: Nearby = {
       name: "桃園客運桃園總站",
       stopId: "7036",
       at: { lat: 24.9893, lon: 121.3155 },
-      distance: 282,
+      distanceM: 282,
       routeCount: 2,
       next: null,
     },
@@ -401,7 +401,7 @@ test("tapping a row opens its Station, and back returns to 附近", async () => 
 });
 
 test("says when 300 m held no Station and 1000 m is listed", async () => {
-  backend(null, { ...AROUND_STATION, radius: 1000, widenedFrom: 300 });
+  backend(null, { ...AROUND_STATION, radiusM: 1000, widenedFromM: 300 });
   render(App);
 
   expect(
