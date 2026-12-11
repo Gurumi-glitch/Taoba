@@ -90,6 +90,24 @@ const STATION_13209: Station = {
   ageS: 0,
 };
 
+const STATION_WITH_POLES: Station = {
+  ...STATION_13209,
+  poles: [
+    {
+      id: "1340",
+      letter: "A",
+      position: { lat: 24.990577, lon: 121.313636 },
+      stopIds: ["13209"],
+    },
+    {
+      id: "1341",
+      letter: "B",
+      position: { lat: 24.990713, lon: 121.313449 },
+      stopIds: ["3501"],
+    },
+  ],
+};
+
 const ROUTE_T105: Route = {
   number: "T105",
   name: "桃園火車站 - 桃園區公所",
@@ -165,6 +183,7 @@ const T105_AT_13209: Favorite = {
 
 let saved: Favorite[] = [];
 let stationFailure: CommandError | null = null;
+let stationAnswer: Station = STATION_13209;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -202,9 +221,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "nearby":
         return found;
       case "station":
-        return stationFailure
-          ? Promise.reject(stationFailure)
-          : STATION_13209;
+        return stationFailure ? Promise.reject(stationFailure) : stationAnswer;
       case "route":
       case "check_route":
         return ROUTE_T105;
@@ -277,6 +294,7 @@ beforeEach(() => {
   window.innerWidth = 390;
   saved = [];
   stationFailure = null;
+  stationAnswer = STATION_13209;
   backend(null);
 });
 afterEach(() => {
@@ -335,6 +353,40 @@ test("on a phone the handle cycles the sheet half, full, peek", async () => {
   expect(sheet.style.height).toBe("var(--sheet-peek)");
   await fireEvent.click(screen.getByRole("button", { name: "拉高面板" }));
   expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a Station raises the sheet, a route lowers it to half", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a Station with Pole letters keeps the sheet at half", async () => {
+  stationAnswer = STATION_WITH_POLES;
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByText(/2 支站牌柱/);
+
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
 });
 
 test("on a desktop a side panel replaces the sheet", () => {

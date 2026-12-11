@@ -41,7 +41,7 @@
 
 ### Layout
 
-- **Phone (390 wide):** full-screen map, search field on top (`space-4` from the edges), round locate button bottom right above the sheet, bottom sheet at `sheet-half` by default, dragged down to `sheet-peek` or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop or route never leaves the map: the sheet changes, the map shows the route line and buses.
+- **Phone (390 wide):** full-screen map, search field on top (`space-4` from the edges), round locate button bottom right above the sheet, bottom sheet at `sheet-half` by default (a stop opens it to `sheet-station`, or keeps `sheet-half` when the map shows its pole letters; a route opens at `sheet-half`), dragged down to `sheet-peek` or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop or route never leaves the map: the sheet changes, the map shows the route line and buses.
 - **Desktop (1280+):** the sheet becomes a `panel-width` side panel on the left; the map fills the rest. Same rows, same order.
 - Row order: live ETAs ascending, then scheduled, a cancelled trip at its scheduled place, 末班已過 and 今日停駛 at the bottom. Only the next trip per route and direction.
 - 4px base: `space-1` … `space-8`.

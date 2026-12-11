@@ -37,7 +37,7 @@
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
-  import Sheet from "./lib/Sheet.svelte";
+  import Sheet, { type Stop } from "./lib/Sheet.svelte";
   import type { StarTarget } from "./lib/Star.svelte";
   import StationView from "./lib/StationView.svelte";
 
@@ -50,6 +50,7 @@
 
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
+  let sheetStop = $state<Stop>("half");
   let station = $state<Station | null>(null);
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
@@ -141,7 +142,14 @@
     stationUpdatedAt = 0;
     pole = null;
     stationBus = null;
+    sheetStop = "station";
   }
+
+  $effect(() => {
+    if (sheetStop === "station" && station?.poles.some((p) => p.letter)) {
+      sheetStop = "half";
+    }
+  });
 
   function closeStation(): void {
     openStation = null;
@@ -149,11 +157,18 @@
     stationUpdatedAt = 0;
     pole = null;
     stationBus = null;
+    sheetStop = "half";
+  }
+
+  function openRoute(target: RouteTarget): void {
+    route = target;
+    sheetStop = "half";
   }
 
   function closeRoute(): void {
     route = null;
     routeMap = null;
+    if (openStation !== null) sheetStop = "station";
   }
 
   function search(typed: string): void {
@@ -320,7 +335,7 @@
     <SearchResults
       {query}
       onroute={({ routeGroup, routeId, routeNo }) =>
-        (route = { routeGroup, routeId, routeNo, backTo })}
+        openRoute({ routeGroup, routeId, routeNo, backTo })}
       onstation={openStationAt}
     />
   {:else}
@@ -349,7 +364,7 @@
         {rider}
         onopen={openStationAt}
         onroute={({ routeGroup, routeId, routeNo }) =>
-          (route = { routeGroup, routeId, routeNo, backTo })}
+          openRoute({ routeGroup, routeId, routeNo, backTo })}
         onremove={(f) => void changeFavorites(removeFavorite(f))}
         onnearby={() => showTab("nearby")}
         onshow={(at) => (focus = at)}
@@ -371,7 +386,7 @@
         onback={layout === "phone" || searching ? closeStation : undefined}
         {backTo}
         onroute={({ routeGroup, routeId, routeNo }, stationName) =>
-          (route = { routeGroup, routeId, routeNo, backTo: stationName })}
+          openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
         onshow={(at) => (focus = at)}
         bind:shown={station}
         bind:updatedAt={stationUpdatedAt}
@@ -415,6 +430,7 @@
     <div class="search-over-map">{@render searchBox()}</div>
     <Sheet
       label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
+      bind:stop={sheetStop}
       bind:height={sheetHeight}
     >
       {@render content()}

@@ -57,7 +57,8 @@
   --radius-sheet: 16px;
   --radius-round: 999px;
   --sheet-peek: 168px;
-  --sheet-half: 52%;
+  --sheet-half: 452px;
+  --sheet-station: calc(100% - 140px);
   --sheet-full: calc(100% - 80px);
   --panel-width: 400px;
   --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;

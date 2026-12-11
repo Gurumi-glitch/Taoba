@@ -1,21 +1,29 @@
+<script lang="ts" module>
+  export type Stop = "peek" | "half" | "station" | "full";
+</script>
+
 <script lang="ts">
   import type { Snippet } from "svelte";
 
-  type Stop = "peek" | "half" | "full";
-
   let {
     label,
+    stop = $bindable("half"),
     height = $bindable(0),
     children,
-  }: { label: string; height?: number; children?: Snippet } = $props();
+  }: {
+    label: string;
+    stop?: Stop;
+    height?: number;
+    children?: Snippet;
+  } = $props();
 
   const STOPS: Record<Stop, { css: string; action: string; next: Stop }> = {
     peek: { css: "var(--sheet-peek)", action: "拉高面板", next: "half" },
     half: { css: "var(--sheet-half)", action: "展開面板", next: "full" },
+    station: { css: "var(--sheet-station)", action: "展開面板", next: "full" },
     full: { css: "var(--sheet-full)", action: "收起面板", next: "peek" },
   };
 
-  let stop: Stop = $state("half");
   const current = $derived(STOPS[stop]);
 </script>
 
