@@ -11,6 +11,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
 import type {
   CommandError,
+  Evidence,
   Favorite,
   ListedRoute,
   ListedStation,
@@ -177,6 +178,19 @@ const T105_AT_13209: Favorite = {
   ],
 };
 
+const EVIDENCE_T105: Evidence = {
+  check: { kind: "backed", slip: null, stalledMinutes: null },
+  vehicle: {
+    plate: "EAL-0573",
+    position: { lat: 24.99, lon: 121.31 },
+    positionAgeS: 9,
+    speedKmh: 18.2,
+    passed: { name: "桃園火車站", stopsAway: 1 },
+  },
+  history: [],
+  ageS: 0,
+};
+
 let saved: Favorite[] = [];
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
@@ -197,7 +211,13 @@ function favoritesAnswer(cmd: string): unknown {
           stopId: f.station,
           name: f.stationName,
           at: f.at,
-          rows: [],
+          rows: f.directions.map((d) => ({
+            ...d,
+            routeGroup: f.routeGroup,
+            routeNo: f.routeNo,
+            eta: { kind: "arriving" },
+            tripChangesKnown: true,
+          })),
           missing: [],
         })),
         ageS: 0,
@@ -223,6 +243,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return ROUTE_T105;
       case "route_line":
         return [];
+      case "evidence":
+        return EVIDENCE_T105;
       case "routes":
         return ROUTES;
       case "stations":
@@ -711,6 +733,27 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   const tab = screen.getByRole("tab", { name: "最愛" });
   expect(tab.getAttribute("aria-selected")).toBe("true");
   expect(asked("nearby")).toBe(false);
+});
+
+test("tapping a 最愛 row opens its Station with that row's evidence", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /往 桃園區公所/ }),
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+  const opener = screen.getByRole("button", { name: /往 桃園區公所/ });
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  expect(sent.find((s) => s.cmd === "evidence")?.args).toEqual({
+    group: "LHY10501",
+    routeId: "LHY10501",
+    stopId: "13209",
+  });
 });
 
 function backgroundThenForeground(): void {

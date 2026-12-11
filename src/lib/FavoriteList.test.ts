@@ -183,27 +183,22 @@ test("a row shows what checking it against the buses found", async () => {
   expect(listed(container)[2]).toBe("1 B 往 桃園 沒有車在路上 12 分 網站預估");
 });
 
-test("tapping a row opens its Evidence panel and checks its ETA", async () => {
-  const onshow = vi.fn();
-  const { container } = show({ onshow });
-  await screen.findByText("東山里");
+test("tapping a row opens its Station with that row", async () => {
+  const onopen = vi.fn();
+  const { container } = show({ onopen });
 
-  const opener = screen.getByRole("button", { name: /往 中壢分局/ });
-  await fireEvent.click(opener);
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /往 中壢分局/ }),
+  );
 
-  expect(await screen.findByText("EAL-0573")).toBeTruthy();
-  expect(opener.getAttribute("aria-expanded")).toBe("true");
-  expect(evidenceAsked).toEqual([
-    {
-      group: "LHY30101,LHY30102",
-      routeId: "LHY30101",
-      stopId: "LHY30101-stop",
-    },
-  ]);
-  await fireEvent.click(screen.getByRole("button", { name: /在地圖上看/ }));
-  expect(onshow).toHaveBeenCalledWith({ lat: 24.96, lon: 121.24 });
-  await fireEvent.click(opener);
+  expect(onopen).toHaveBeenCalledWith("4856", {
+    routeGroup: "LHY30101,LHY30102",
+    routeId: "LHY30101",
+    routeNo: "1",
+    stopId: "LHY30101-stop",
+  });
   expect(container.querySelector(".tb-evidence")).toBeNull();
+  expect(evidenceAsked).toEqual([]);
 });
 
 test("移除 removes the Favorite the site no longer finds", async () => {

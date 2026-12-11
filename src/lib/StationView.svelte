@@ -3,7 +3,6 @@
   import type {
     Check,
     CommandError,
-    Point,
     PoleId,
     Row,
     RouteLine,
@@ -13,7 +12,7 @@
   import { pollCommand, type Poller } from "./poll";
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
-  import { OpenRow } from "./openRow.svelte";
+  import { OpenRow, type Target } from "./openRow.svelte";
   import { rowMap, type RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -27,7 +26,7 @@
     onback,
     backTo = "附近",
     onroute,
-    onshow,
+    openedRow = null,
     shown = $bindable(null),
     updatedAt = $bindable(0),
     selected = $bindable(null),
@@ -39,7 +38,7 @@
     onback?: () => void;
     backTo?: string;
     onroute: (row: RowData, stationName: string) => void;
-    onshow?: (at: Point) => void;
+    openedRow?: Target | null;
     shown?: Station | null;
     updatedAt?: number;
     selected?: PoleId | null;
@@ -55,7 +54,7 @@
 
   $effect(() => {
     const id = stopId;
-    openRow.opened = null;
+    openRow.opened = openedRow;
     poller = pollCommand(() => station(id), REFRESH_MS, {
       answer: (result) => {
         shown = result;
@@ -180,7 +179,6 @@
       evidence={openRow.evidence}
       error={openRow.error}
       elapsedS={checkedS}
-      {onshow}
       tripChangesKnown={row.tripChangesKnown}
     />
   {/if}

@@ -37,6 +37,7 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
+  import type { Target } from "./lib/openRow.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
@@ -81,6 +82,7 @@
   let error: CommandError | null = $state(null);
   let updatedAt = $state(0);
   let openStation: StopId | null = $state(null);
+  let openedRow: Target | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
   const searching = $derived(query.trim() !== "");
@@ -141,8 +143,9 @@
     void refresh();
   }
 
-  function openStationAt(id: StopId): void {
+  function openStationAt(id: StopId, row: Target | null = null): void {
     openStation = id;
+    openedRow = row;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
@@ -158,6 +161,7 @@
 
   function closeStation(): void {
     openStation = null;
+    openedRow = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
@@ -380,7 +384,6 @@
           openRoute({ routeGroup, routeId, routeNo, backTo })}
         onremove={(f) => void changeFavorites(removeFavorite(f))}
         onnearby={() => showTab("nearby")}
-        onshow={(at) => (focus = at)}
       />
     {:else if openStation === null && tab === "nearby"}
       <NearbyList
@@ -400,7 +403,7 @@
         {backTo}
         onroute={({ routeGroup, routeId, routeNo }, stationName) =>
           openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
-        onshow={layout === "phone" ? (at) => (focus = at) : undefined}
+        {openedRow}
         bind:shown={station}
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}

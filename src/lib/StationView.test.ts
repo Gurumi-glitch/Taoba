@@ -6,7 +6,6 @@ import type {
   CommandError,
   Eta,
   Evidence,
-  Point,
   Pole,
   Row,
   Station,
@@ -450,13 +449,9 @@ describe("the Evidence panel", () => {
     return found;
   }
 
-  async function open(
-    routeNo: string,
-    onshow?: (at: Point) => void,
-  ): Promise<HTMLElement> {
+  async function open(routeNo: string): Promise<HTMLElement> {
     const { container } = render(StationView, {
       onroute: () => {},
-      onshow,
       stopId: "4856",
     });
     await advance(0);
@@ -538,20 +533,25 @@ describe("the Evidence panel", () => {
     expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
   });
 
-  test("在地圖上看 centres the map on the bus", async () => {
-    const onshow = vi.fn();
-    await open("5068", onshow);
+  test("a Station opened for a row shows that row's evidence at once", async () => {
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+      openedRow: {
+        routeGroup: "R5068",
+        routeId: "R5068",
+        routeNo: "5068",
+        stopId: "3504-1",
+      },
+    });
+    await advance(0);
 
-    await fireEvent.click(screen.getByRole("button", { name: "在地圖上看" }));
-
-    expect(onshow).toHaveBeenCalledWith({ lat: 24.96, lon: 121.24 });
-  });
-
-  test("without a map to centre there is no 在地圖上看", async () => {
-    await open("5068");
-
+    const opener = rowOf(container, "5068").querySelector("[aria-expanded]");
+    expect(opener?.getAttribute("aria-expanded")).toBe("true");
+    expect(checked).toEqual([
+      { group: "R5068", routeId: "R5068", stopId: "3504-1" },
+    ]);
     expect(screen.getByText("EAL-0573")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
   });
 
   test("a row with no backing vehicle says so", async () => {
@@ -567,7 +567,6 @@ describe("the Evidence panel", () => {
       "15:31 14 分",
     ]);
     expect(etaTexts(container, "5068")).toEqual(["14 分", "網站預估"]);
-    expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
   });
 
   test("a row whose trip changes the site refused says so", async () => {

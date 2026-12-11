@@ -7,7 +7,7 @@
 - **The source is always on screen.** Every list ends with the caption 「資料來源：桃園市政府公車動態系統」 and every map shows 「© 內政部國土測繪中心」.
 - **Data age is one line per list**, not per row: 「8 秒前更新」. When the last good fetch is over 60 s old it becomes the orange bar 「更新失敗，顯示 72 秒前的資料」 with 立即更新.
 - **Words the website uses, kept as is**: 即將進站, 進站中, 末班已過, 今日停駛. The app adds only 班表．尚未發車 (a scheduled time with no vehicle yet) and its own doubt lines.
-- **No emoji, no exclamation marks.** Buttons are short verbs: 立即更新, 在地圖上看, 加入最愛.
+- **No emoji, no exclamation marks.** Buttons are short verbs: 立即更新, 看附近站牌, 加入最愛.
 
 ## Visual foundations
 
@@ -54,7 +54,7 @@
 ### States
 
 - Focus: 2px solid `focus` ring, 2px offset.
-- Tapping a row opens the **evidence panel** under it: 車牌, which stop the bus is at and how many stops away, position age and speed, the ETA history since the app opened (memory only), and 在地圖上看.
+- Tapping a row opens the **evidence panel** under it: 車牌, which stop the bus is at and how many stops away, position age and speed, and the ETA history since the app opened (memory only). The map draws the row's route and its bus at once.
 - Disabled: 50% opacity on controls only, never on data.
 
 ## What this system refuses

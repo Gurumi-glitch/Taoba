@@ -11,15 +11,13 @@
     Favorite,
     FavoriteRow,
     FavoriteStation,
-    Point,
     Route,
     RouteGroup,
     StopId,
   } from "./bindings/ipc";
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
-  import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
-  import { OpenRow } from "./openRow.svelte";
+  import type { Target } from "./openRow.svelte";
   import { poll, pollCommand, type Poller } from "./poll";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -36,15 +34,13 @@
     onroute,
     onremove,
     onnearby,
-    onshow = () => {},
   }: {
     favorites: Favorite[];
     rider: Rider;
-    onopen: (stopId: StopId) => void;
+    onopen: (stopId: StopId, row?: Target) => void;
     onroute: (row: RowData) => void;
     onremove: (favorite: Pick<Favorite, "station" | "routeGroup">) => void;
     onnearby: () => void;
-    onshow?: (at: Point) => void;
   } = $props();
 
   type Checked = { route: Route; at: number };
@@ -55,7 +51,6 @@
   let updatedAt = $state(0);
   let now = $state(Date.now());
   let poller: Poller | undefined;
-  const openRow = new OpenRow();
 
   $effect(() => {
     if (favorites.length === 0) return;
@@ -100,9 +95,6 @@
   });
 
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
-  const checkedS = $derived(
-    Math.max(0, Math.floor((now - openRow.checkedAtMs) / MS_PER_SECOND)),
-  );
 
   const stations = $derived.by(() => {
     const listed = shown.map((station) => ({
@@ -163,27 +155,22 @@
     </a>
     {#each station.rows as row (row.routeId)}
       {@const found = checkOf(row)}
-      {@const open = openRow.isOpen(row)}
       <StopRow
         {row}
         {freshness}
         {onroute}
         check={found.check}
         aging={found.aging}
-        {open}
-        ontoggle={() => openRow.toggle(row)}
+        ontoggle={() =>
+          onopen(station.stopId, {
+            routeGroup: row.routeGroup,
+            routeId: row.routeId,
+            routeNo: row.routeNo,
+            stopId: row.stopId,
+          })}
         letter={row.letter}
         centered
       />
-      {#if open}
-        <EvidencePanel
-          evidence={openRow.evidence}
-          error={openRow.error}
-          elapsedS={checkedS}
-          {onshow}
-          tripChangesKnown={row.tripChangesKnown}
-        />
-      {/if}
     {/each}
     {#each station.missing as lost (lost.routeGroup)}
       <div class="tb-row missing">
