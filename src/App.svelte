@@ -240,7 +240,10 @@
     if (tab !== "nearby" || openStation !== null || searching) return;
     const poller = poll(refresh, NEARBY_REFRESH_MS);
     nearbyPoller = poller;
-    return poller.stop;
+    return () => {
+      nearbyPoller = undefined;
+      poller.stop();
+    };
   });
 
   $effect(() => {
@@ -256,7 +259,9 @@
         tab = "favorites";
         pendingLocate = null;
         const found = await locate("ifNew");
-        if (current) place(found);
+        if (!current) return;
+        place(found);
+        if (found.kind === "found") nearbyPoller?.now();
       },
       (err: unknown) => {
         if (!isCommandError(err)) throw err;
@@ -312,8 +317,11 @@
     return { kind: "none" };
   });
 
-  const panned = $derived(
-    openStation === null &&
+  const offerSearchArea = $derived(
+    tab === "nearby" &&
+      !route &&
+      !searching &&
+      openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
 </script>
@@ -445,7 +453,7 @@
       onopen={openStationAt}
       {onmove}
       onlocate={goToRider}
-      onsearch={panned ? searchArea : undefined}
+      onsearch={offerSearchArea ? searchArea : undefined}
       route={route ? routeMap : rowBus}
       open={opened}
       picked={pickedStop}

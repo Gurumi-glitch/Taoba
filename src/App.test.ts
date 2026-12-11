@@ -160,6 +160,8 @@ const STATIONS: ListedStation[] = [
 ];
 
 const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
+const RIDER: Point = { lat: 24.9885, lon: 121.3121 };
+const FAR_CENTRE: Point = { lat: 25, lon: 121.2 };
 
 type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
@@ -171,6 +173,7 @@ type Phone = {
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
+let fixGate: Promise<void> = Promise.resolve();
 
 const T105_AT_13209: Favorite = {
   station: "13209",
@@ -276,14 +279,14 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         permission = phone.answer ?? permission;
         return { location: permission, coarseLocation: permission };
       case "plugin:geolocation|get_current_position":
-        return {
+        return fixGate.then(() => ({
           timestamp: 0,
           coords: {
-            latitude: 24.9885,
-            longitude: 121.3121,
+            latitude: RIDER.lat,
+            longitude: RIDER.lon,
             accuracy: phone.accuracy ?? 20,
           },
-        };
+        }));
     }
   });
 }
@@ -326,6 +329,7 @@ beforeEach(() => {
   saved = [];
   stationFailure = null;
   stationAnswer = STATION_13209;
+  fixGate = Promise.resolve();
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -865,4 +869,67 @@ test("a Station row's star saves its route there, and tapping again removes it",
     station: "13209",
     group: "LHY10501",
   });
+});
+
+test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(nearbyAsks()).toEqual([
+    { at: TAOYUAN_STATION, priority: "tap" },
+    { at: RIDER, priority: "tap" },
+  ]);
+});
+
+test("搜尋這個區域 shows on 附近 and searches the Map centre", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  backend({ permission: "granted" });
+  render(App);
+  const searchArea = await screen.findByRole("button", {
+    name: "搜尋這個區域",
+  });
+
+  await fireEvent.click(searchArea);
+
+  await vi.waitFor(() =>
+    expect(nearbyAsks().at(-1)).toEqual({ at: FAR_CENTRE, priority: "tap" }),
+  );
+});
+
+test("搜尋這個區域 never shows on search results or a route view", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByRole("button", { name: "搜尋這個區域" });
+
+  await searchFor("T1");
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+});
+
+test("搜尋這個區域 never shows on 最愛", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByText("復興中正路口(桃園火車站)");
+  await vi.waitFor(() =>
+    expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy(),
+  );
+
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
 });
