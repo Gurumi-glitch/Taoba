@@ -8,6 +8,7 @@ import type {
 } from "geojson";
 import type { GeoJSONSource, Map } from "maplibre-gl";
 import type { Direction, Point, RouteLine } from "./bindings/ipc";
+import type { Theme } from "./MapView.svelte";
 
 /** Position age in seconds up to which a bus is drawn as fresh. */
 export const FRESH_S = 60;
@@ -128,7 +129,8 @@ function token(map: Map, name: string): string {
 
 /**
  * Draws the `.tb-bus` mark (bus icon and plate on a round chip) for an icon
- * id made by `busIcon`; null when the canvas cannot draw.
+ * id made by `busIcon`, with the theme `colourRoute` appends; null when the
+ * canvas cannot draw.
  */
 function drawBus(map: Map, icon: string): ImageData | null {
   const [, age, plate] = icon.split(":");
@@ -183,6 +185,14 @@ function drawBus(map: Map, icon: string): ImageData | null {
   return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
+/** Each route layer's colour property and the token it takes. */
+const COLOURS = [
+  ["route-line-other", "line-color", "--line-strong"],
+  ["route-line-selected", "line-color", "--brand"],
+  ["route-stops", "circle-color", "--surface"],
+  ["route-stops", "circle-stroke-color", "--ink"],
+] as const;
+
 function addLayers(map: Map): void {
   for (const id of ["route-lines", "route-stops", "route-buses"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
@@ -193,7 +203,7 @@ function addLayers(map: Map): void {
     source: "route-lines",
     filter: ["!", ["get", "selected"]],
     layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": token(map, "--line-strong"), "line-width": 3 },
+    paint: { "line-width": 3 },
   });
   map.addLayer({
     id: "route-line-selected",
@@ -201,28 +211,20 @@ function addLayers(map: Map): void {
     source: "route-lines",
     filter: ["get", "selected"],
     layout: { "line-join": "round", "line-cap": "round" },
-    paint: { "line-color": token(map, "--brand"), "line-width": 5 },
+    paint: { "line-width": 5 },
   });
   /* .tb-stopdot: 14 px across with a 3 px ring. */
   map.addLayer({
     id: "route-stops",
     type: "circle",
     source: "route-stops",
-    paint: {
-      "circle-radius": 4,
-      "circle-color": token(map, "--surface"),
-      "circle-stroke-width": 3,
-      "circle-stroke-color": token(map, "--ink"),
-    },
+    paint: { "circle-radius": 4, "circle-stroke-width": 3 },
   });
   map.addLayer({
     id: "route-buses",
     type: "symbol",
     source: "route-buses",
-    layout: {
-      "icon-image": ["get", "icon"],
-      "icon-allow-overlap": true,
-    },
+    layout: { "icon-allow-overlap": true },
   });
   map.on("styleimagemissing", ({ id }) => {
     const image = id.startsWith("bus:") ? drawBus(map, id) : null;
@@ -236,9 +238,25 @@ function setData(map: Map, id: string, data: FeatureCollection): void {
   map.getSource<GeoJSONSource>(id)?.setData(data);
 }
 
+/**
+ * Colours the route layers with the tokens of `theme`, which the page
+ * shows. Bus icons are drawn per theme, so theirs are drawn anew.
+ */
+export function colourRoute(map: Map, theme: Theme): void {
+  if (!map.getLayer("route-stops")) addLayers(map);
+  for (const [layer, property, name] of COLOURS) {
+    map.setPaintProperty(layer, property, token(map, name));
+  }
+  map.setLayoutProperty("route-buses", "icon-image", [
+    "concat",
+    ["get", "icon"],
+    `:${theme}`,
+  ]);
+}
+
 /** Draws `route` on `map`, or clears it when null. */
 export function showRoute(map: Map, route: RouteMap | null): void {
-  if (!map.getSource("route-lines")) addLayers(map);
+  if (!map.getLayer("route-stops")) addLayers(map);
   setData(map, "route-lines", route?.lines ?? EMPTY);
   setData(map, "route-stops", route?.stops ?? EMPTY);
   setData(map, "route-buses", route?.buses ?? EMPTY);

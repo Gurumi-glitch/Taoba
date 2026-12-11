@@ -37,7 +37,7 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
-  import { showRoute, type RouteMap } from "./routeMap";
+  import { colourRoute, showRoute, type RouteMap } from "./routeMap";
 
   let {
     layout,
@@ -159,6 +159,10 @@
     const max = "raster-brightness-max";
     map.setPaintProperty("nlsc", min, paint[min]);
     map.setPaintProperty("nlsc", max, paint[max]);
+    colourRoute(map, theme);
+    if (map.getLayer("accuracy")) {
+      map.setPaintProperty("accuracy", "fill-color", token("--accuracy"));
+    }
   });
 
   $effect(() => {

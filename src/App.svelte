@@ -65,7 +65,8 @@
   const osLight = new MediaQuery("(prefers-color-scheme: light)");
   const theme: Theme = $derived(osLight.current ? "light" : "dark");
 
-  $effect(() => {
+  /* Before the map's effects, which read the theme's tokens. */
+  $effect.pre(() => {
     document.documentElement.dataset.theme = theme;
   });
 
