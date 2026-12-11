@@ -15,8 +15,10 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 3. The client parses the site's JSON into Rust domain types. The command
    adds checks and trip changes and serializes the result, with its data
    age in `ageS`.
-4. The screen polls while it is visible and drops a result whose route or
-   stop id no longer matches the screen.
+4. The screen polls while it is visible. When its route or stop changes,
+   or the screen closes, its teardown stops the poller, and the poller drops
+   any answer that arrives after the stop. 附近 instead numbers each request
+   and drops an answer that is not the latest.
 
 ## Rust side (`src-tauri/src/`)
 
@@ -38,6 +40,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 |---|---|
 | `lib/api.ts` | Wraps each `invoke` call. Types come from ts-rs in `lib/bindings/`. |
 | `lib/poll.ts` | Refresh loop for the visible screen. Backs off while the site fails, stops after a format change until 立即更新. |
+| `lib/liveAnswer.svelte.ts` | One polled answer of the Station view, 最愛, the route view or an open row: keeps the answer, its answer time, the error and 立即更新, and gives the elapsed seconds and freshness from one once-a-second clock that every live answer shares. |
 | `lib/openRow.svelte.ts` | The opened row of the Station view and of 最愛: one at a time. Checks its evidence every 60 s, loads its route line, and gives the Evidence panel's data and the map's line and bus chip. |
 | Screens | `App.svelte` holds the map and the sheet: 附近 (`NearbyList`), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`) and 關於 (`About`). |
 
