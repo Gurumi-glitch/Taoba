@@ -38,6 +38,7 @@ Svelte screen ──invoke──> Tauri command ──> ebus client ──HTTPS�
 |---|---|
 | `lib/api.ts` | Wraps each `invoke` call. Types come from ts-rs in `lib/bindings/`. |
 | `lib/poll.ts` | Refresh loop for the visible screen. Backs off while the site fails, stops after a format change until 立即更新. |
+| `lib/openRow.svelte.ts` | The opened row of the Station view and of 最愛: one at a time. Checks its evidence every 60 s, loads its route line, and gives the Evidence panel's data and the map's line and bus chip. |
 | Screens | `App.svelte` holds the map and the sheet: 附近 (`NearbyList`), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`) and 關於 (`About`). |
 
 ## Open

@@ -10,8 +10,9 @@ then turns orange with 網站預估 and a 沒有車在路上 note. A slip or a
 stalled bus adds a note. When the app could not read the route's trip
 changes, the panel says 這條路線查不到班次異動. The map draws the row's
 route line once it loads, and a chip `<route number> · <plate>` once the
-evidence arrives. Closing the row sends it back to 未核對. Tapping a 最愛
-row opens its Station with that row open.
+evidence arrives. Closing the row sends it back to 未核對. A 最愛 row
+opens in place the same way, with the same panel, line and chip; the tab
+stays 最愛.
 
 ## Sub-features
 
@@ -22,7 +23,8 @@ row opens its Station with that row open.
 - `evidence-notes` `已延後 N 次，共 +N 分` and `車輛 N 分鐘沒有移動`.
 - `evidence-trip-unknown` 這條路線查不到班次異動.
 - `evidence-map` an open row's route line and bus chip are on the map.
-- `evidence-favorites` a 最愛 row opens its Station with that row open.
+- `evidence-favorites` a 最愛 row opens in place with its panel, line and
+  chip.
 
 ## How to get to it (user POV)
 
@@ -39,7 +41,8 @@ Preconditions:
   [favorites.md](./favorites.md)).
 
 Run live on 2026-12-11, desktop layout: unchecked, open, map, close and Favorites passed. No vehicle
-was not seen: every row had a bus.
+was not seen: every row had a bus. The Favorites step changed after that
+run (the row now opens in place) and has not been run since.
 
 - **Unchecked.** `$H wait $RUN '//button[@aria-expanded="false"]'` and
   `$H text $RUN '//button[@aria-expanded="false"]'`; live rows read 未核對.
@@ -57,8 +60,9 @@ was not seen: every row had a bus.
   reads 未核對 again.
 - **Favorites.** On the 最愛 tab,
   `$H click $RUN '(//button[@aria-expanded="false"])[1]'`, then
-  `$H wait $RUN '//h1'`, `$H wait $RUN '//button[@aria-expanded="true"]'`
-  and `$H wait $RUN '//dt[.="車牌"]' 30`; shot `evidence-favorites.png`.
+  `$H wait $RUN '//button[@aria-expanded="true"]'` and
+  `$H wait $RUN '//dt[.="車牌"]' 30`; no `h1` shows and the 最愛 tab stays
+  selected. Shot `evidence-favorites.png`.
 
 ## Gotchas
 
@@ -69,6 +73,6 @@ was not seen: every row had a bus.
 - 網站預估 and the row note show only on live ETAs. A Scheduled row with
   no bus shows 沒有車在路上 only in the panel.
 - 最愛 rows show the 60 s background check instead of 未核對 once it
-  answers.
+  answers, and a closed 最愛 row goes back to it.
 - A bus position older than 5 min is not drawn on the map.
 - The ETA history is kept only while the app runs; a relaunch clears it.
