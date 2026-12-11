@@ -1,0 +1,1985 @@
+{
+  "ageS": 0,
+  "directions": [
+    {
+      "destination": "桃園巨蛋",
+      "routeId": "LHY30101",
+      "stops": [
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 16,
+            "kind": "scheduled",
+            "minute": 42
+          },
+          "name": "中壢分局",
+          "position": {
+            "lat": 24.953671,
+            "lon": 121.222085
+          },
+          "stopId": "5176",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "第一銀行",
+          "position": {
+            "lat": 24.955308,
+            "lon": 121.222028
+          },
+          "stopId": "4157",
+          "vehiclePlate": "EAL-3718"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "大同路",
+          "position": {
+            "lat": 24.956491,
+            "lon": 121.221755
+          },
+          "stopId": "5544",
+          "vehiclePlate": "EAL-3718"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "永珍",
+          "position": {
+            "lat": 24.957447651250796,
+            "lon": 121.22228075634986
+          },
+          "stopId": "5547",
+          "vehiclePlate": "EAL-3718"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "新生路",
+          "position": {
+            "lat": 24.9593144,
+            "lon": 121.2228354
+          },
+          "stopId": "5550",
+          "vehiclePlate": "EAL-0565"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中美路",
+          "position": {
+            "lat": 24.959473,
+            "lon": 121.223289
+          },
+          "stopId": "5552",
+          "vehiclePlate": "EAL-0565"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢監理站",
+          "position": {
+            "lat": 24.959871,
+            "lon": 121.225223
+          },
+          "stopId": "5558",
+          "vehiclePlate": "EAL-0565"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "新街",
+          "position": {
+            "lat": 24.9616756,
+            "lon": 121.22729199999999
+          },
+          "stopId": "4674",
+          "vehiclePlate": "EAL-0565"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢聯合辦公大樓",
+          "position": {
+            "lat": 24.96301,
+            "lon": 121.229439
+          },
+          "stopId": "4697",
+          "vehiclePlate": "698-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢簡易庭",
+          "position": {
+            "lat": 24.963701,
+            "lon": 121.234767
+          },
+          "stopId": "4753",
+          "vehiclePlate": "KKA-3713"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "台灣拉鍊",
+          "position": {
+            "lat": 24.96438,
+            "lon": 121.236824
+          },
+          "stopId": "4810",
+          "vehiclePlate": "KKA-3713"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中原",
+          "position": {
+            "lat": 24.966118,
+            "lon": 121.241896
+          },
+          "stopId": "4817",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢工業區",
+          "position": {
+            "lat": 24.967293,
+            "lon": 121.245203
+          },
+          "stopId": "4848",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "內壢國中",
+          "position": {
+            "lat": 24.968394,
+            "lon": 121.248293
+          },
+          "stopId": "4904",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 4
+          },
+          "name": "自立新村",
+          "position": {
+            "lat": 24.969086,
+            "lon": 121.250327
+          },
+          "stopId": "4907",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 7
+          },
+          "name": "日月光公司",
+          "position": {
+            "lat": 24.970381,
+            "lon": 121.253083
+          },
+          "stopId": "4909",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 8
+          },
+          "name": "上內壢",
+          "position": {
+            "lat": 24.971676,
+            "lon": 121.255568
+          },
+          "stopId": "4913",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 9
+          },
+          "name": "內壢火車站",
+          "position": {
+            "lat": 24.972768,
+            "lon": 121.258054
+          },
+          "stopId": "1040",
+          "vehiclePlate": "EAL-0575"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "內壢",
+          "position": {
+            "lat": 24.973758,
+            "lon": 121.261245
+          },
+          "stopId": "1041",
+          "vehiclePlate": "EAL-2513"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "漁管處",
+          "position": {
+            "lat": 24.974851,
+            "lon": 121.265014
+          },
+          "stopId": "1043",
+          "vehiclePlate": "EAL-2513"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "桃園醫院",
+          "position": {
+            "lat": 24.976727,
+            "lon": 121.268777
+          },
+          "stopId": "1044",
+          "vehiclePlate": "EAL-2513"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中華龍壽街口",
+          "position": {
+            "lat": 24.977719,
+            "lon": 121.270507
+          },
+          "stopId": "1141",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "龍祥里",
+          "position": {
+            "lat": 24.978993,
+            "lon": 121.272629
+          },
+          "stopId": "1048",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "高城居易社區",
+          "position": {
+            "lat": 24.981271,
+            "lon": 121.275901
+          },
+          "stopId": "1051",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 4
+          },
+          "name": "中華路",
+          "position": {
+            "lat": 24.982294,
+            "lon": 121.277105
+          },
+          "stopId": "1053",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 5
+          },
+          "name": "明光社區",
+          "position": {
+            "lat": 24.984556,
+            "lon": 121.279573
+          },
+          "stopId": "1054",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 6
+          },
+          "name": "茄苳溪",
+          "position": {
+            "lat": 24.985422,
+            "lon": 121.280607
+          },
+          "stopId": "1056",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 6
+          },
+          "name": "輝煌世紀",
+          "position": {
+            "lat": 24.986129,
+            "lon": 121.281338
+          },
+          "stopId": "38999",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 8
+          },
+          "name": "宏太社區",
+          "position": {
+            "lat": 24.987407,
+            "lon": 121.283642
+          },
+          "stopId": "1058",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 9
+          },
+          "name": "武陵高中",
+          "position": {
+            "lat": 24.988037,
+            "lon": 121.285026
+          },
+          "stopId": "1060",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "新名人賞",
+          "position": {
+            "lat": 24.989019,
+            "lon": 121.286965
+          },
+          "stopId": "1203",
+          "vehiclePlate": "EAL-2512"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山國小",
+          "position": {
+            "lat": 24.990045,
+            "lon": 121.289182
+          },
+          "stopId": "1063",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山中平路口",
+          "position": {
+            "lat": 24.990857,
+            "lon": 121.29142
+          },
+          "stopId": "1067",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山正光路口",
+          "position": {
+            "lat": 24.990988,
+            "lon": 121.294389
+          },
+          "stopId": "1070",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 4
+          },
+          "name": "土地改革館",
+          "position": {
+            "lat": 24.991431,
+            "lon": 121.298335
+          },
+          "stopId": "1074",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 5
+          },
+          "name": "桃園市政府",
+          "position": {
+            "lat": 24.991764,
+            "lon": 121.301789
+          },
+          "stopId": "1077",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 6
+          },
+          "name": "中山育樂街口",
+          "position": {
+            "lat": 24.991934,
+            "lon": 121.303829
+          },
+          "stopId": "1081",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 7
+          },
+          "name": "中山三民路口",
+          "position": {
+            "lat": 24.992244,
+            "lon": 121.305298
+          },
+          "stopId": "1086",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 9
+          },
+          "name": "中山南華街口",
+          "position": {
+            "lat": 24.992675,
+            "lon": 121.307098
+          },
+          "stopId": "1090",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "中山路",
+          "position": {
+            "lat": 24.993407,
+            "lon": 121.309326
+          },
+          "stopId": "1098",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "景福宮",
+          "position": {
+            "lat": 24.994019,
+            "lon": 121.310323
+          },
+          "stopId": "5596",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 12
+          },
+          "name": "桃園郵局",
+          "position": {
+            "lat": 24.993582,
+            "lon": 121.311644
+          },
+          "stopId": "1598",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 14
+          },
+          "name": "復興中正路口(桃園火車站)",
+          "position": {
+            "lat": 24.990577,
+            "lon": 121.313636
+          },
+          "stopId": "3445",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 16
+          },
+          "name": "民生成功路口",
+          "position": {
+            "lat": 24.9925387,
+            "lon": 121.3137093
+          },
+          "stopId": "4850",
+          "vehiclePlate": "EAL-2518"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "東門國小",
+          "position": {
+            "lat": 24.993678,
+            "lon": 121.31564
+          },
+          "stopId": "1365",
+          "vehiclePlate": "EAR-0317"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中央街口(成功路二段)",
+          "position": {
+            "lat": 24.9944006,
+            "lon": 121.3179351
+          },
+          "stopId": "63146",
+          "vehiclePlate": "FAD-568"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "地方稅務局",
+          "position": {
+            "lat": 24.9949759,
+            "lon": 121.31976
+          },
+          "stopId": "4854",
+          "vehiclePlate": "FAD-568"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "體育館(北科附工)",
+          "position": {
+            "lat": 24.9958288,
+            "lon": 121.3225314
+          },
+          "stopId": "10139",
+          "vehiclePlate": "FAD-568"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "桃園巨蛋",
+          "position": {
+            "lat": 24.993664,
+            "lon": 121.324846
+          },
+          "stopId": "2986",
+          "vehiclePlate": "EAL-0573"
+        }
+      ],
+      "vehicles": [
+        {
+          "afterStop": 7,
+          "gpsTime": "2026-12-10T08:40:05Z",
+          "plate": "698-U7",
+          "position": {
+            "lat": 24.96172333333333,
+            "lon": 121.22717
+          },
+          "positionAgeS": 10,
+          "speedKmh": 1.0
+        },
+        {
+          "afterStop": 47,
+          "gpsTime": "2026-12-10T08:40:06Z",
+          "plate": "EAL-0573",
+          "position": {
+            "lat": 24.994175,
+            "lon": 121.32472
+          },
+          "positionAgeS": 9,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 10,
+          "gpsTime": "2026-12-10T08:40:13Z",
+          "plate": "EAL-0575",
+          "position": {
+            "lat": 24.964701666666667,
+            "lon": 121.2378
+          },
+          "positionAgeS": 2,
+          "speedKmh": 16.0
+        },
+        {
+          "afterStop": 44,
+          "gpsTime": "2026-12-10T08:40:06Z",
+          "plate": "FAD-568",
+          "position": {
+            "lat": 24.993908333333334,
+            "lon": 121.31621833333334
+          },
+          "positionAgeS": 9,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 43,
+          "gpsTime": "2026-12-10T08:40:00Z",
+          "plate": "EAR-0317",
+          "position": {
+            "lat": 24.993383333333334,
+            "lon": 121.31449833333333
+          },
+          "positionAgeS": 15,
+          "speedKmh": 28.0
+        },
+        {
+          "afterStop": null,
+          "gpsTime": "2026-12-10T08:40:09Z",
+          "plate": "EAL-5951",
+          "position": {
+            "lat": 24.994296666666667,
+            "lon": 121.324665
+          },
+          "positionAgeS": 6,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 3,
+          "gpsTime": "2026-12-10T08:40:03Z",
+          "plate": "EAL-0565",
+          "position": {
+            "lat": 24.959605,
+            "lon": 121.22280166666667
+          },
+          "positionAgeS": 12,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 8,
+          "gpsTime": "2026-12-10T08:40:06Z",
+          "plate": "KKA-3713",
+          "position": {
+            "lat": 24.963328333333333,
+            "lon": 121.23046833333333
+          },
+          "positionAgeS": 9,
+          "speedKmh": 37.0
+        },
+        {
+          "afterStop": 30,
+          "gpsTime": "2026-12-10T08:40:07Z",
+          "plate": "EAL-2518",
+          "position": {
+            "lat": 24.989675,
+            "lon": 121.28832166666666
+          },
+          "positionAgeS": 8,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 17,
+          "gpsTime": "2026-12-10T08:40:00Z",
+          "plate": "EAL-2513",
+          "position": {
+            "lat": 24.973565,
+            "lon": 121.26038166666666
+          },
+          "positionAgeS": 15,
+          "speedKmh": 17.0
+        },
+        {
+          "afterStop": 20,
+          "gpsTime": "2026-12-10T08:40:15Z",
+          "plate": "EAL-2512",
+          "position": {
+            "lat": 24.977003333333332,
+            "lon": 121.26923
+          },
+          "positionAgeS": 0,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 0,
+          "gpsTime": "2026-12-10T08:39:56Z",
+          "plate": "EAL-3722",
+          "position": {
+            "lat": 24.962040000000002,
+            "lon": 121.21102333333333
+          },
+          "positionAgeS": 19,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 0,
+          "gpsTime": "2026-12-10T08:40:06Z",
+          "plate": "EAL-3720",
+          "position": {
+            "lat": 24.95278,
+            "lon": 121.22174333333334
+          },
+          "positionAgeS": 9,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 0,
+          "gpsTime": "2026-12-10T08:40:03Z",
+          "plate": "EAL-3718",
+          "position": {
+            "lat": 24.954806666666666,
+            "lon": 121.222535
+          },
+          "positionAgeS": 12,
+          "speedKmh": 0.0
+        }
+      ]
+    },
+    {
+      "destination": "中壢分局",
+      "routeId": "LHY30102",
+      "stops": [
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 16,
+            "kind": "scheduled",
+            "minute": 42
+          },
+          "name": "桃園巨蛋",
+          "position": {
+            "lat": 24.993664,
+            "lon": 121.324846
+          },
+          "stopId": "2986",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 16,
+            "kind": "scheduled",
+            "minute": 43
+          },
+          "name": "萬壽山鶯路口",
+          "position": {
+            "lat": 24.9919768,
+            "lon": 121.3222978
+          },
+          "stopId": "6115",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "東山里",
+          "position": {
+            "lat": 24.9910787,
+            "lon": 121.3161796
+          },
+          "stopId": "4856",
+          "vehiclePlate": "EAL-3721"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "桃園公車站",
+          "position": {
+            "lat": 24.990276,
+            "lon": 121.312024
+          },
+          "stopId": "1268",
+          "vehiclePlate": "EAL-3721"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "成功路",
+          "position": {
+            "lat": 24.992675,
+            "lon": 121.312505
+          },
+          "stopId": "5605",
+          "vehiclePlate": "EAL-0567"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "關帝廟",
+          "position": {
+            "lat": 24.994145,
+            "lon": 121.313063
+          },
+          "stopId": "5609",
+          "vehiclePlate": "EAL-0567"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山民生路口",
+          "position": {
+            "lat": 24.994907,
+            "lon": 121.31159
+          },
+          "stopId": "1220",
+          "vehiclePlate": "EAL-0563"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "景福宮",
+          "position": {
+            "lat": 24.994065,
+            "lon": 121.310195
+          },
+          "stopId": "5615",
+          "vehiclePlate": "EAL-0563"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "中山路",
+          "position": {
+            "lat": 24.99343606583328,
+            "lon": 121.30919719884653
+          },
+          "stopId": "5618",
+          "vehiclePlate": "EAL-5950"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山南華街口",
+          "position": {
+            "lat": 24.992823,
+            "lon": 121.307121
+          },
+          "stopId": "5624",
+          "vehiclePlate": "EAL-5950"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山三民路口",
+          "position": {
+            "lat": 24.992427,
+            "lon": 121.305157
+          },
+          "stopId": "5627",
+          "vehiclePlate": "EAL-5950"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中山育樂街口",
+          "position": {
+            "lat": 24.992162,
+            "lon": 121.303827
+          },
+          "stopId": "1100",
+          "vehiclePlate": "EAL-5950"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "桃園市政府",
+          "position": {
+            "lat": 24.991979,
+            "lon": 121.301688
+          },
+          "stopId": "1078",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "土地改革館",
+          "position": {
+            "lat": 24.991579,
+            "lon": 121.298257
+          },
+          "stopId": "1107",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 5
+          },
+          "name": "中山正光路口",
+          "position": {
+            "lat": 24.991219,
+            "lon": 121.294426
+          },
+          "stopId": "1110",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 7
+          },
+          "name": "中山中平路口",
+          "position": {
+            "lat": 24.99119,
+            "lon": 121.29149
+          },
+          "stopId": "1114",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 9
+          },
+          "name": "中山國小",
+          "position": {
+            "lat": 24.989819,
+            "lon": 121.288152
+          },
+          "stopId": "1116",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "武陵高中",
+          "position": {
+            "lat": 24.988431,
+            "lon": 121.285256
+          },
+          "stopId": "1119",
+          "vehiclePlate": "702-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "宏太社區",
+          "position": {
+            "lat": 24.987551,
+            "lon": 121.283484
+          },
+          "stopId": "1125",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "茄苳溪",
+          "position": {
+            "lat": 24.985829,
+            "lon": 121.280705
+          },
+          "stopId": "1127",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "明光社區",
+          "position": {
+            "lat": 24.984718,
+            "lon": 121.279411
+          },
+          "stopId": "1131",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中華路",
+          "position": {
+            "lat": 24.982384,
+            "lon": 121.27688
+          },
+          "stopId": "1133",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "高城居易社區",
+          "position": {
+            "lat": 24.981125,
+            "lon": 121.275319
+          },
+          "stopId": "1135",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 4
+          },
+          "name": "龍祥里",
+          "position": {
+            "lat": 24.979297,
+            "lon": 121.272701
+          },
+          "stopId": "1139",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 5
+          },
+          "name": "中華龍壽街口",
+          "position": {
+            "lat": 24.97808,
+            "lon": 121.2706
+          },
+          "stopId": "1143",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 6
+          },
+          "name": "桃園醫院",
+          "position": {
+            "lat": 24.977155,
+            "lon": 121.26915
+          },
+          "stopId": "1144",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 7
+          },
+          "name": "漁管處",
+          "position": {
+            "lat": 24.975112,
+            "lon": 121.26503
+          },
+          "stopId": "5635",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 8
+          },
+          "name": "內壢",
+          "position": {
+            "lat": 24.973973,
+            "lon": 121.261147
+          },
+          "stopId": "5636",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "內壢火車站",
+          "position": {
+            "lat": 24.972767,
+            "lon": 121.257349
+          },
+          "stopId": "5638",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 12
+          },
+          "name": "上內壢",
+          "position": {
+            "lat": 24.971626,
+            "lon": 121.254897
+          },
+          "stopId": "1148",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 13
+          },
+          "name": "日月光公司",
+          "position": {
+            "lat": 24.970113,
+            "lon": 121.252145
+          },
+          "stopId": "1150",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 13
+          },
+          "name": "自立新村",
+          "position": {
+            "lat": 24.969323,
+            "lon": 121.250331
+          },
+          "stopId": "1154",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 14
+          },
+          "name": "內壢國中",
+          "position": {
+            "lat": 24.968573,
+            "lon": 121.248167
+          },
+          "stopId": "1159",
+          "vehiclePlate": "EAL-5952"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢工業區",
+          "position": {
+            "lat": 24.966986,
+            "lon": 121.243798
+          },
+          "stopId": "1166",
+          "vehiclePlate": "699-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "南園路口",
+          "position": {
+            "lat": 24.96631493273487,
+            "lon": 121.2418263128356
+          },
+          "stopId": "2965",
+          "vehiclePlate": "699-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中原",
+          "position": {
+            "lat": 24.965987,
+            "lon": 121.240938
+          },
+          "stopId": "1168",
+          "vehiclePlate": "699-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "台灣拉鍊",
+          "position": {
+            "lat": 24.9646257433299,
+            "lon": 121.23699565642193
+          },
+          "stopId": "1174",
+          "vehiclePlate": "EAL-5670"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢簡易庭",
+          "position": {
+            "lat": 24.963945,
+            "lon": 121.234778
+          },
+          "stopId": "1178",
+          "vehiclePlate": "EAL-5670"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "中壢聯合辦公大樓",
+          "position": {
+            "lat": 24.963061,
+            "lon": 121.229233
+          },
+          "stopId": "1183",
+          "vehiclePlate": "695-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "新街",
+          "position": {
+            "lat": 24.961708,
+            "lon": 121.227061
+          },
+          "stopId": "1188",
+          "vehiclePlate": "695-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢監理站",
+          "position": {
+            "lat": 24.95974,
+            "lon": 121.224998
+          },
+          "stopId": "1190",
+          "vehiclePlate": "695-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "atStop"
+          },
+          "name": "延平中山路口",
+          "position": {
+            "lat": 24.956276,
+            "lon": 121.223092
+          },
+          "stopId": "1205",
+          "vehiclePlate": "EAL-5890"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "中壢分局",
+          "position": {
+            "lat": 24.954379,
+            "lon": 121.222187
+          },
+          "stopId": "2254",
+          "vehiclePlate": "EAL-5890"
+        }
+      ],
+      "vehicles": [
+        {
+          "afterStop": null,
+          "gpsTime": "2026-12-10T08:40:04Z",
+          "plate": "EAL-5676",
+          "position": {
+            "lat": 24.955175,
+            "lon": 121.22253333333333
+          },
+          "positionAgeS": 11,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": null,
+          "gpsTime": "2026-12-10T08:40:07Z",
+          "plate": "KKA-3715",
+          "position": {
+            "lat": 24.954321666666665,
+            "lon": 121.22418666666667
+          },
+          "positionAgeS": 8,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 0,
+          "gpsTime": "2026-12-10T08:40:08Z",
+          "plate": "EAL-5675",
+          "position": {
+            "lat": 24.993205,
+            "lon": 121.32512666666666
+          },
+          "positionAgeS": 7,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 3,
+          "gpsTime": "2026-12-10T08:40:01Z",
+          "plate": "EAL-0567",
+          "position": {
+            "lat": 24.991405,
+            "lon": 121.312315
+          },
+          "positionAgeS": 14,
+          "speedKmh": 15.0
+        },
+        {
+          "afterStop": 11,
+          "gpsTime": "2026-12-10T08:40:14Z",
+          "plate": "702-U7",
+          "position": {
+            "lat": 24.991945,
+            "lon": 121.301495
+          },
+          "positionAgeS": 1,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 5,
+          "gpsTime": "2026-12-10T08:39:56Z",
+          "plate": "EAL-0563",
+          "position": {
+            "lat": 24.994655,
+            "lon": 121.312925
+          },
+          "positionAgeS": 19,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 32,
+          "gpsTime": "2026-12-10T08:40:02Z",
+          "plate": "699-U7",
+          "position": {
+            "lat": 24.96794166666667,
+            "lon": 121.24625166666667
+          },
+          "positionAgeS": 13,
+          "speedKmh": 29.0
+        },
+        {
+          "afterStop": null,
+          "gpsTime": "2026-12-10T08:39:57Z",
+          "plate": "KKA-3778",
+          "position": {
+            "lat": 24.974691666666665,
+            "lon": 121.26968166666667
+          },
+          "positionAgeS": 18,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 3,
+          "gpsTime": "2026-12-10T08:40:06Z",
+          "plate": "KKA-3515",
+          "position": {
+            "lat": 24.991035,
+            "lon": 121.31163166666667
+          },
+          "positionAgeS": 9,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 7,
+          "gpsTime": "2026-12-10T08:40:00Z",
+          "plate": "EAL-5950",
+          "position": {
+            "lat": 24.993943333333334,
+            "lon": 121.31005666666667
+          },
+          "positionAgeS": 15,
+          "speedKmh": 27.0
+        },
+        {
+          "afterStop": 35,
+          "gpsTime": "2026-12-10T08:40:00Z",
+          "plate": "EAL-5886",
+          "position": {
+            "lat": 24.965533333333333,
+            "lon": 121.23964333333333
+          },
+          "positionAgeS": 15,
+          "speedKmh": 11.0
+        },
+        {
+          "afterStop": 17,
+          "gpsTime": "2026-12-10T08:40:13Z",
+          "plate": "EAL-5952",
+          "position": {
+            "lat": 24.987593333333333,
+            "lon": 121.28350166666667
+          },
+          "positionAgeS": 2,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 18,
+          "gpsTime": "2026-12-10T08:40:01Z",
+          "plate": "KKA-3519",
+          "position": {
+            "lat": 24.987198333333332,
+            "lon": 121.28281833333334
+          },
+          "positionAgeS": 14,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 1,
+          "gpsTime": "2026-12-10T08:39:56Z",
+          "plate": "EAL-3721",
+          "position": {
+            "lat": 24.990995,
+            "lon": 121.31744
+          },
+          "positionAgeS": 19,
+          "speedKmh": 29.0
+        },
+        {
+          "afterStop": 40,
+          "gpsTime": "2026-12-10T08:33:41Z",
+          "plate": "EAL-5890",
+          "position": {
+            "lat": 24.95639,
+            "lon": 121.22324166666667
+          },
+          "positionAgeS": 394,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 0,
+          "gpsTime": "2026-12-10T08:40:11Z",
+          "plate": "KKA-3717",
+          "position": {
+            "lat": 24.993543333333335,
+            "lon": 121.32498833333334
+          },
+          "positionAgeS": 4,
+          "speedKmh": 0.0
+        },
+        {
+          "afterStop": 37,
+          "gpsTime": "2026-12-10T08:40:14Z",
+          "plate": "695-U7",
+          "position": {
+            "lat": 24.96345833333333,
+            "lon": 121.2305
+          },
+          "positionAgeS": 1,
+          "speedKmh": 40.0
+        },
+        {
+          "afterStop": 35,
+          "gpsTime": "2026-12-10T08:40:11Z",
+          "plate": "EAL-5670",
+          "position": {
+            "lat": 24.96510333333333,
+            "lon": 121.23826166666667
+          },
+          "positionAgeS": 4,
+          "speedKmh": 6.0
+        },
+        {
+          "afterStop": null,
+          "gpsTime": "2026-12-10T08:40:07Z",
+          "plate": "FAD-577",
+          "position": {
+            "lat": 24.98118,
+            "lon": 121.30265833333333
+          },
+          "positionAgeS": 8,
+          "speedKmh": 0.0
+        }
+      ]
+    }
+  ],
+  "name": "中壢 - 桃園",
+  "number": "1"
+}

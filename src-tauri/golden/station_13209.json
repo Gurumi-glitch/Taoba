@@ -1,0 +1,513 @@
+{
+  "ageS": 0,
+  "name": "復興中正路口(桃園火車站)",
+  "poles": [
+    {
+      "id": "1340",
+      "letter": "A",
+      "position": {
+        "lat": 24.990577,
+        "lon": 121.313636
+      },
+      "stopIds": [
+        "13209",
+        "2755",
+        "3201",
+        "3445",
+        "3446",
+        "3447",
+        "3448",
+        "3450",
+        "3451",
+        "3452",
+        "3601",
+        "64600",
+        "6583",
+        "9"
+      ]
+    },
+    {
+      "id": "1341",
+      "letter": "B",
+      "position": {
+        "lat": 24.990713,
+        "lon": 121.313449
+      },
+      "stopIds": [
+        "10",
+        "15668",
+        "3469",
+        "3490",
+        "3491",
+        "3501"
+      ]
+    },
+    {
+      "id": "104544",
+      "letter": "C",
+      "position": {
+        "lat": 24.990686,
+        "lon": 121.313654
+      },
+      "stopIds": [
+        "139136",
+        "296917"
+      ]
+    },
+    {
+      "id": "139642",
+      "letter": "D",
+      "position": {
+        "lat": 24.990664,
+        "lon": 121.31369
+      },
+      "stopIds": [
+        "274901"
+      ]
+    }
+  ],
+  "position": {
+    "lat": 24.990577,
+    "lon": 121.313636
+  },
+  "rows": [
+    {
+      "destination": "臺北市士林區",
+      "eta": {
+        "kind": "arriving"
+      },
+      "pole": "139642",
+      "routeGroup": "THB902301_1,THB902302_2",
+      "routeId": "THB902301_1",
+      "routeNo": "9023",
+      "stopId": "274901",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園區公所",
+      "eta": {
+        "kind": "arriving"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY10501",
+      "routeId": "LHY10501",
+      "routeNo": "T105",
+      "stopId": "9",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園市西北區",
+      "eta": {
+        "kind": "minutes",
+        "value": 4
+      },
+      "pole": "104544",
+      "routeGroup": "THB900901_1,THB900902_2",
+      "routeId": "THB900902_2",
+      "routeNo": "9009",
+      "stopId": "139136",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園巨蛋",
+      "eta": {
+        "kind": "minutes",
+        "value": 7
+      },
+      "pole": "1340",
+      "routeGroup": "LHY30101,LHY30102",
+      "routeId": "LHY30101",
+      "routeNo": "1",
+      "stopId": "3445",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "minutes",
+        "value": 10
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50231,LHY50232",
+      "routeId": "LHY50232",
+      "routeNo": "5023",
+      "stopId": "64600",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園市大有特區",
+      "eta": {
+        "kind": "minutes",
+        "value": 17
+      },
+      "pole": "104544",
+      "routeGroup": "THB9069A1_1,THB9069A2_2",
+      "routeId": "THB9069A2_2",
+      "routeNo": "9069A",
+      "stopId": "296917",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "minutes",
+        "value": 17
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50221,LHY50222",
+      "routeId": "LHY50222",
+      "routeNo": "5022",
+      "stopId": "64600",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園市大有特區",
+      "eta": {
+        "kind": "minutes",
+        "value": 20
+      },
+      "pole": "104544",
+      "routeGroup": "THB906901_1,THB906902_2",
+      "routeId": "THB906902_2",
+      "routeNo": "9069",
+      "stopId": "296917",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "復興中正路口(桃園火車站)",
+      "eta": {
+        "kind": "minutes",
+        "value": 24
+      },
+      "pole": "1341",
+      "routeGroup": "LHY53011,LHY53012",
+      "routeId": "LHY53012",
+      "routeNo": "5301",
+      "stopId": "3501",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園巨蛋",
+      "eta": {
+        "kind": "minutes",
+        "value": 27
+      },
+      "pole": "1340",
+      "routeGroup": "LHY34201",
+      "routeId": "LHY34201",
+      "routeNo": "101",
+      "stopId": "13209",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "復興中正路口(桃園火車站)",
+      "eta": {
+        "kind": "minutes",
+        "value": 56
+      },
+      "pole": "1341",
+      "routeGroup": "LHY1301",
+      "routeId": "LHY1301",
+      "routeNo": "130",
+      "stopId": "3490",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "minutes",
+        "value": 67
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50201,LHY50202",
+      "routeId": "LHY50202",
+      "routeNo": "5020",
+      "stopId": "3447",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "minutes",
+        "value": 76
+      },
+      "pole": "1340",
+      "routeGroup": "LHY502211,LHY502212",
+      "routeId": "LHY502212",
+      "routeNo": "5022A",
+      "stopId": "64600",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "復興中正路口(桃園火車站)",
+      "eta": {
+        "kind": "minutes",
+        "value": 79
+      },
+      "pole": "1340",
+      "routeGroup": "LHY501421",
+      "routeId": "LHY501421",
+      "routeNo": "5014B",
+      "stopId": "3445",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園巨蛋",
+      "eta": {
+        "kind": "minutes",
+        "value": 80
+      },
+      "pole": "1340",
+      "routeGroup": "LHY31201",
+      "routeId": "LHY31201",
+      "routeNo": "139",
+      "stopId": "13209",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃客總站",
+      "eta": {
+        "hour": 18,
+        "kind": "scheduled",
+        "minute": 43
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50681",
+      "routeId": "LHY50681",
+      "routeNo": "5068",
+      "stopId": "3201",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "林口長庚醫院",
+      "eta": {
+        "hour": 18,
+        "kind": "scheduled",
+        "minute": 49
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50571,LHY50572",
+      "routeId": "LHY50571",
+      "routeNo": "5057",
+      "stopId": "2755",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "八德轉運站",
+      "eta": {
+        "hour": 19,
+        "kind": "scheduled",
+        "minute": 5
+      },
+      "pole": "1341",
+      "routeGroup": "LHY101,LHY102",
+      "routeId": "LHY102",
+      "routeNo": "NL",
+      "stopId": "15668",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "上興路口",
+      "eta": {
+        "hour": 19,
+        "kind": "scheduled",
+        "minute": 5
+      },
+      "pole": "1340",
+      "routeGroup": "LHY129001",
+      "routeId": "LHY129001",
+      "routeNo": "129",
+      "stopId": "9",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "中路微型轉運站",
+      "eta": {
+        "hour": 20,
+        "kind": "scheduled",
+        "minute": 5
+      },
+      "pole": "1340",
+      "routeGroup": "LHY220101",
+      "routeId": "LHY220101",
+      "routeNo": "220A",
+      "stopId": "13209",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "hour": 20,
+        "kind": "scheduled",
+        "minute": 27
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50161,LHY50162",
+      "routeId": "LHY50162",
+      "routeNo": "5016",
+      "stopId": "3446",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "hour": 21,
+        "kind": "scheduled",
+        "minute": 18
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50711,LHY50712",
+      "routeId": "LHY50712",
+      "routeNo": "5071",
+      "stopId": "3451",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "hour": 22,
+        "kind": "scheduled",
+        "minute": 20
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50731,LHY50732",
+      "routeId": "LHY50732",
+      "routeNo": "5073",
+      "stopId": "3452",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃客總站",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1341",
+      "routeGroup": "LHY50651,LHY50652",
+      "routeId": "LHY50652",
+      "routeNo": "5065",
+      "stopId": "10",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "林口長庚醫院",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY505711",
+      "routeId": "LHY505711",
+      "routeNo": "5057A",
+      "stopId": "2755",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "林口長庚醫院",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY505721,LHY505722",
+      "routeId": "LHY505721",
+      "routeNo": "5057B",
+      "stopId": "2755",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50211,LHY50212",
+      "routeId": "LHY50212",
+      "routeNo": "5021",
+      "stopId": "3448",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50691,LHY50692",
+      "routeId": "LHY50692",
+      "routeNo": "5069",
+      "stopId": "3450",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "復興中正路口(桃園火車站)",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY507121",
+      "routeId": "LHY507121",
+      "routeNo": "5071B",
+      "stopId": "3451",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "復興中正路口(桃園火車站)",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY507311",
+      "routeId": "LHY507311",
+      "routeNo": "5073A",
+      "stopId": "3452",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "拉拉山口",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1341",
+      "routeGroup": "LHY53011,LHY53012",
+      "routeId": "LHY53011",
+      "routeNo": "5301",
+      "stopId": "3491",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "今日飯店",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50151,LHY50152",
+      "routeId": "LHY50152",
+      "routeNo": "5015",
+      "stopId": "3601",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "桃園巨蛋",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY30201,LHY30202",
+      "routeId": "LHY30201",
+      "routeNo": "1A",
+      "stopId": "6583",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "體育大學行政教學大樓",
+      "eta": {
+        "kind": "lastBusGone"
+      },
+      "pole": "1340",
+      "routeGroup": "LHY50651,LHY50652",
+      "routeId": "LHY50651",
+      "routeNo": "5065",
+      "stopId": "9",
+      "tripChangesKnown": true
+    }
+  ],
+  "stopId": "13209"
+}

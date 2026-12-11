@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod bench;
 pub mod schedule;
 
 use crate::domain::{
