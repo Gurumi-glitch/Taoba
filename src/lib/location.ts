@@ -1,6 +1,4 @@
-// Where the rider is, from the Tauri geolocation plugin, and where the map
-// opens when that is unknown. Desktop builds do not register the plugin, so
-// every call there rejects and the rider stays unknown.
+// Desktop builds skip the geolocation plugin, so every call there rejects.
 import {
   checkPermissions,
   getCurrentPosition,
@@ -11,7 +9,6 @@ import type { Point } from "./bindings/ipc";
 
 /** A fix less accurate than this, in metres, counts as no location. */
 const COARSE_M = 500;
-/** How long a fix may take, in ms. */
 const FIX_TIMEOUT_MS = 10_000;
 const CENTRE_KEY = "mapCentre";
 /** 復興中正路口(桃園火車站), from samples/stopArrivals_spot_13209.json */
@@ -21,19 +18,13 @@ const EARTH_RADIUS_M = 6_371_000;
 export type Rider =
   /** The location plugin is missing, as on desktop. */
   | { kind: "none" }
-  /** The rider has not allowed location, or it is switched off. */
   | { kind: "off" }
-  /** The fix is too rough to list nearby Stations. */
   | { kind: "coarse" }
   | { kind: "found"; at: Point; accuracy: number };
 
-/**
- * When to show the system prompt: `"ifNew"` only while the rider has never
- * answered it, `"now"` on the rider's own tap.
- */
+/** `ifNew` prompts only if never answered; `now` is the rider's own tap. */
 export type Ask = "ifNew" | "now";
 
-/** Finds the rider, asking for permission as `ask` says. */
 export async function locate(ask: Ask): Promise<Rider> {
   let status: PermissionStatus;
   try {
@@ -75,7 +66,6 @@ export function rememberCentre(at: Point): void {
   localStorage.setItem(CENTRE_KEY, JSON.stringify(at));
 }
 
-/** The great-circle distance between `from` and `to`, in metres. */
 export function metresBetween({ from, to }: { from: Point; to: Point }) {
   const rad = Math.PI / 180;
   const dLat = (to.lat - from.lat) * rad;

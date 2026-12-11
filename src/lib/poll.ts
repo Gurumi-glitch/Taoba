@@ -1,6 +1,3 @@
-// Refreshes the visible screen on an interval, backs off while the site
-// fails, and pauses while the page is hidden (app in the background, screen
-// off, window minimized).
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind } from "./bindings/ipc";
 
@@ -14,10 +11,9 @@ export type Poller = {
 };
 
 /**
- * Runs `refresh` now and again while the page is visible: `intervalMs`
- * after a success, [`RETRY_MS`] after successive failures, and never after
- * `formatChanged` until `now()`. A page that shows again refreshes at once.
- * `refresh` resolves to the failure kind, or `null` on success.
+ * Runs `refresh` while the page is visible: again `intervalMs` after a
+ * success, per RETRY_MS after failures, never after `formatChanged` until
+ * `now()`. `refresh` resolves to the failure kind, or `null` on success.
  */
 export function poll(
   refresh: () => Promise<FailureKind | null>,
@@ -80,10 +76,6 @@ export function poll(
   };
 }
 
-/**
- * Polls `command` as {@link poll} does, handing each answer and each
- * failure to `on` until stopped.
- */
 export function pollCommand<T>(
   command: () => Promise<T>,
   intervalMs: number,

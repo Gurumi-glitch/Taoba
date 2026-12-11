@@ -1,7 +1,3 @@
-//! Tauri app: registers the commands the UI calls, the ebus client, the
-//! checks, the trip changes, the device cache and the Favorites they share
-//! and, on phones, the location plugin, and starts the window.
-
 mod checks;
 mod commands;
 mod device_cache;
@@ -12,8 +8,6 @@ mod trip_changes;
 
 use tauri::Manager;
 
-/// Builds and runs the app until its last window closes.
-///
 /// # Errors
 ///
 /// Returns the Tauri error when the window or the runtime cannot start.
@@ -48,8 +42,7 @@ pub fn run() -> tauri::Result<()> {
         .run(tauri::generate_context!())
 }
 
-/// Adds the location plugin. Its desktop build answers a made-up position,
-/// so desktop goes without it and the UI finds no location source.
+/// The plugin's desktop build answers a made-up position, so desktop skips it.
 #[cfg(mobile)]
 fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(tauri_plugin_geolocation::init())

@@ -1,20 +1,15 @@
-// The one row of a screen whose Evidence panel is open, and that row's
-// Evidence, checked again every CHECK_MS while it stays open.
 import { answeredAt, evidence as evidenceOf } from "./api";
 import type { CommandError, Evidence, Row } from "./bindings/ipc";
 import { pollCommand } from "./poll";
 
-/** How often the open row's route is checked again. */
 const CHECK_MS = 60_000;
 
-/** A row as the Evidence panel needs it. */
 type Target = Pick<Row, "routeGroup" | "routeId" | "stopId">;
 
 export class OpenRow {
   opened = $state<Target | null>(null);
   /** `null` until the first check of `opened` returns. */
   evidence = $state<Evidence | null>(null);
-  /** Why the last check failed; `null` after a success. */
   error = $state<CommandError | null>(null);
   /** When the site gave `evidence`, in ms since the epoch. */
   checkedAt = $state(0);
@@ -53,7 +48,6 @@ export class OpenRow {
     );
   }
 
-  /** Opens `row`'s panel, or closes it when it is the open one. */
   toggle(row: Target): void {
     this.opened = this.isOpen(row)
       ? null
