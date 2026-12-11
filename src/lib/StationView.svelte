@@ -10,10 +10,10 @@
     StopId,
   } from "./bindings/ipc";
   import { pollCommand, type Poller } from "./poll";
-  import { ago, freshnessOf } from "./EtaCell.svelte";
+  import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
-  import { busMap, FRESH_S, type RouteMap } from "./routeMap";
+  import { busMap, type RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
@@ -85,6 +85,11 @@
       ? openRow.evidence.vehicle.positionAgeS + checkedS
       : null,
   );
+  const busAging = $derived(
+    busAgeS !== null && freshnessOf(busAgeS * 1000) !== "fresh"
+      ? positionAge(busAgeS)
+      : null,
+  );
 
   $effect(() => {
     const vehicle = openRow.evidence?.vehicle;
@@ -133,9 +138,7 @@
       if (shown) onroute(r, shown.name);
     }}
     check={open ? (openRow.evidence?.check ?? UNCHECKED) : UNCHECKED}
-    aging={open && busAgeS !== null && busAgeS > FRESH_S
-      ? `位置 ${ago(busAgeS)}`
-      : null}
+    aging={open ? busAging : null}
     {open}
     ontoggle={() => openRow.toggle(row)}
     letter={letters.get(row.pole) ?? null}

@@ -17,12 +17,11 @@
     RouteGroup,
     StopId,
   } from "./bindings/ipc";
-  import { ago, freshnessOf } from "./EtaCell.svelte";
+  import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
   import { OpenRow } from "./openRow.svelte";
   import { poll, pollCommand, type Poller } from "./poll";
-  import { FRESH_S } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
@@ -134,7 +133,8 @@
     const ageS = bus
       ? bus.positionAgeS + Math.floor((now - found.at) / 1000)
       : 0;
-    const aging = ageS > FRESH_S ? `位置 ${ago(ageS)}` : null;
+    const aging =
+      freshnessOf(ageS * 1000) === "fresh" ? null : positionAge(ageS);
     return { check: stop.check, aging };
   }
 </script>

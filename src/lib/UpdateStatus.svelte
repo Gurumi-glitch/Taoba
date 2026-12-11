@@ -2,11 +2,13 @@
   One line per list: how old the data is and where it comes from or, once
   updates have failed for over 60 s, why they fail and 立即更新.
 -->
+<script lang="ts" module>
+  export const SOURCE = "資料來源：桃園市政府公車動態系統";
+</script>
+
 <script lang="ts">
   import type { CommandError } from "./bindings/ipc";
   import { freshnessOf } from "./EtaCell.svelte";
-
-  const SOURCE = "資料來源：桃園市政府公車動態系統";
 
   let {
     updatedAt,

@@ -22,9 +22,9 @@
     Vehicle,
   } from "./bindings/ipc";
   import CheckNotes from "./CheckNotes.svelte";
-  import EtaCell, { ago, freshnessOf } from "./EtaCell.svelte";
+  import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { pollCommand, type Poller } from "./poll";
-  import { FRESH_S, routeMap, type RouteMap } from "./routeMap";
+  import { routeMap, type RouteMap } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
@@ -97,10 +97,6 @@
     map = direction ? routeMap({ direction, lines, elapsedS }) : null;
   });
 
-  function ageText(seconds: number): string {
-    return `位置 ${ago(seconds)}`;
-  }
-
   type Item =
     | {
         kind: "stop";
@@ -119,7 +115,10 @@
     );
     return direction.stops.flatMap((stop, i): Item[] => {
       const ageS = stop.vehiclePlate ? ages.get(stop.vehiclePlate) : undefined;
-      const aging = ageS !== undefined && ageS > FRESH_S ? ageText(ageS) : null;
+      const aging =
+        ageS !== undefined && freshnessOf(ageS * 1000) !== "fresh"
+          ? positionAge(ageS)
+          : null;
       const buses = direction.vehicles
         .filter((v) => v.afterStop === i)
         .map((vehicle): Item => {
@@ -235,8 +234,11 @@
         </div>
       {:else}
         <div class="tb-busline">
-          <span class="tb-bus" class:is-old={item.ageS > FRESH_S}>
-            {@render busIcon()}{item.vehicle.plate} · {ageText(item.ageS)}
+          <span
+            class="tb-bus"
+            class:is-old={freshnessOf(item.ageS * 1000) !== "fresh"}
+          >
+            {@render busIcon()}{item.vehicle.plate} · {positionAge(item.ageS)}
           </span>
         </div>
       {/if}

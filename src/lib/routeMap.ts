@@ -8,12 +8,8 @@ import type {
 } from "geojson";
 import type { GeoJSONSource, Map } from "maplibre-gl";
 import type { Direction, Point, RouteLine } from "./bindings/ipc";
+import { freshnessOf } from "./EtaCell.svelte";
 import type { Theme } from "./MapView.svelte";
-
-/** Position age in seconds up to which a bus is drawn as fresh. */
-export const FRESH_S = 60;
-/** Position age in seconds after which a bus is hidden from the map. */
-export const SHOWN_S = 300;
 
 type BusIcon = `bus:${"fresh" | "old"}:${string}`;
 
@@ -30,8 +26,9 @@ function point(p: Point): [number, number] {
 }
 
 function busIcon(plate: string, ageS: number): BusIcon | null {
-  if (ageS > SHOWN_S) return null;
-  return `bus:${ageS > FRESH_S ? "old" : "fresh"}:${plate}`;
+  const freshness = freshnessOf(ageS * 1000);
+  if (freshness === "stale") return null;
+  return `bus:${freshness === "fresh" ? "fresh" : "old"}:${plate}`;
 }
 
 function boundsOf(points: Point[]): RouteMap["bounds"] {

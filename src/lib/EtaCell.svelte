@@ -27,6 +27,11 @@
       : `${Math.floor(seconds / 60)} 分鐘前`;
   }
 
+  /** A bus position's age, as the rows and the route view show it. */
+  export function positionAge(ageS: number): string {
+    return `位置 ${ago(ageS)}`;
+  }
+
   /** The [`Freshness`] of data last fetched `ageMs` ago. */
   export function freshnessOf(ageMs: number): Freshness {
     if (ageMs > STALE_MS) {
