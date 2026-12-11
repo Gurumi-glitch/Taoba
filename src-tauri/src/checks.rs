@@ -187,8 +187,7 @@ impl Memory {
             plate: stop.vehicle_plate.clone(),
             reads: Vec::new(),
         });
-        let next_loop = trip.has_reached_stop() && matches!(stop.eta, Eta::Minutes { .. });
-        if trip.plate != stop.vehicle_plate || next_loop {
+        if trip.plate != stop.vehicle_plate || trip.starts_new_trip(&stop.eta) {
             trip.plate.clone_from(&stop.vehicle_plate);
             trip.reads.clear();
         }
@@ -211,10 +210,9 @@ impl Trip {
         self.reads.push(read);
     }
 
-    fn has_reached_stop(&self) -> bool {
-        self.reads
-            .last()
-            .is_some_and(|r| matches!(r.eta, Eta::Arriving | Eta::AtStop))
+    fn starts_new_trip(&self, eta: &Eta) -> bool {
+        let at_stop = self.reads.last().is_some_and(|r| r.eta == Eta::AtStop);
+        at_stop && matches!(eta, Eta::Minutes { .. })
     }
 
     fn slip(&self) -> Option<Slip> {

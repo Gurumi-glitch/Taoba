@@ -569,6 +569,18 @@ mod tests {
         assert_eq!(check["slip"], Value::Null);
     }
 
+    #[tokio::test]
+    async fn a_vehicle_back_to_minutes_after_arriving_has_slipped() {
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T16:45:14", "即將進站"),
+            ("2026-12-10T16:46:14", "4分"),
+        ])
+        .await;
+
+        assert_eq!(check["slip"], json!({"times": 1, "minutes": 3}));
+    }
+
     fn eal_0575(live: &mut Value) -> &mut Value {
         let vehicles = live["vehicles"]["go"].as_array_mut().unwrap();
         vehicles
