@@ -136,6 +136,24 @@ test("a single-Pole Station shows no letters", async () => {
   expect(screen.getByText("1 條路線")).toBeTruthy();
 });
 
+test("a single-Pole Station counts its routes, both ways of a route once", async () => {
+  serve({
+    stopId: "4856",
+    name: "東山里",
+    position: { lat: 24.97, lon: 121.26 },
+    poles: [pole("3504", null)],
+    rows: [
+      row("1", "3504", { kind: "minutes", value: 6 }),
+      { ...row("1", "3504", { kind: "minutes", value: 12 }), routeId: "R1b" },
+      row("5068", "3504", { kind: "minutes", value: 14 }),
+    ],
+    ageS: 0,
+  });
+  render(StationView, { onroute: () => {}, stopId: "4856" });
+
+  expect(await screen.findByText("2 條路線")).toBeTruthy();
+});
+
 test("a selected Pole's rows move to the top, still in time order", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
