@@ -1176,10 +1176,11 @@ mod tests {
         assert_eq!(route_nos, ["139", "101", "5068", "5057"]);
     }
 
-    #[tokio::test]
-    async fn a_whole_day_suspension_shows_the_reason() {
+    /// A fake site like [`trip_change_site`] at 18:05, whose 101 waits for
+    /// `time` and does not run all day.
+    async fn suspended_site(time: &str) -> MockServer {
         let site = fake_site().await;
-        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "18:45");
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", time);
         answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
         let mut sch = sample("schChange.json");
         sch["routes"]["LHY34201"]["whole_day"] = json!(true);
@@ -1191,12 +1192,30 @@ mod tests {
         .await;
         let tt = ResponseTemplate::new(200).set_body_json(sample("ttChange.json"));
         answer_at(&site, TT_CHANGE, tt).await;
+        site
+    }
+
+    #[tokio::test]
+    async fn a_whole_day_suspension_shows_the_reason() {
+        let site = suspended_site("18:45").await;
 
         let station = run_station(&site, "13209").await.unwrap();
 
         assert_eq!(
             row_of(&station, "101")["eta"],
             json!({"kind": "suspended", "reason": "駕駛臨時急事"})
+        );
+    }
+
+    #[tokio::test]
+    async fn a_bus_on_the_road_hides_a_whole_day_suspension() {
+        let site = suspended_site("27分").await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({"kind": "minutes", "value": 27})
         );
     }
 

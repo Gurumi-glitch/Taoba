@@ -171,8 +171,11 @@ impl Memory {
 
 /// The ETA a row shows instead of `eta` because of `day`'s changes:
 /// 今日停駛, or the cancelled **Trip** it waits for. `None` when none
-/// applies.
+/// applies, as when a bus is on its way.
 fn changed_eta(eta: &Eta, day: &DayChanges, reasons: &[Reason], now: SiteTime) -> Option<Eta> {
+    if eta.is_live() {
+        return None;
+    }
     if day.whole_day {
         let today = reasons.iter().find(|r| r.departure.day() == now.day());
         return Some(Eta::Suspended {
