@@ -1,9 +1,12 @@
 //! The rider's **Favorites**, kept in `favorites.json` in the app data
 //! folder. Only the rider's own adds and removes change the file.
-use crate::domain::{
-    Favorite,
-    RouteGroup,
-    StopId, //
+use crate::{
+    device_cache,
+    domain::{
+        Favorite,
+        RouteGroup,
+        StopId, //
+    }, //
 };
 use std::{
     io::ErrorKind,
@@ -130,17 +133,10 @@ fn read(path: &Path) -> Result<Vec<Favorite>, Error> {
     })
 }
 
-/// Writes `list` to a temp file and renames it to `path`, so a crash never
-/// leaves half a file.
 fn write(path: &Path, list: &[Favorite]) -> Result<(), Error> {
-    let temp = path.with_extension("tmp");
     let result = serde_json::to_vec_pretty(list)
         .map_err(std::io::Error::other)
-        .and_then(|bytes| {
-            path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-            std::fs::write(&temp, bytes)?;
-            std::fs::rename(&temp, path)
-        });
+        .and_then(|bytes| device_cache::replace(path, &bytes));
     result.map_err(|err| {
         tracing::warn!("{}: {err}", path.display());
         Error::NotSaved

@@ -84,8 +84,16 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<(T, bool)> {
     }
 }
 
-/// Keeps `value` at `path` through a temp file, so a crash never leaves half
-/// a file. A failure is only logged: the value is a copy.
+/// Writes `bytes` to `path` through a temp file, so a crash never leaves
+/// half a file.
+pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let temp = path.with_extension("tmp");
+    path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+    std::fs::write(&temp, bytes)?;
+    std::fs::rename(&temp, path)
+}
+
+/// Keeps `value` at `path`. A failure is only logged: the value is a copy.
 async fn write<T: Serialize>(path: PathBuf, value: &T) {
     let bytes = match serde_json::to_vec(value) {
         Ok(bytes) => bytes,
@@ -95,13 +103,7 @@ async fn write<T: Serialize>(path: PathBuf, value: &T) {
         }
     };
     let job = move || {
-        let temp = path.with_extension("tmp");
-        let result = path
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(&temp, bytes))
-            .and_then(|()| std::fs::rename(&temp, &path));
-        if let Err(err) = result {
+        if let Err(err) = replace(&path, &bytes) {
             tracing::warn!("{}: cannot keep: {err}", path.display());
         }
     };

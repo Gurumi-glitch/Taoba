@@ -180,7 +180,7 @@ impl Memory {
             return None;
         };
         let still = self.standing.get(&vehicle.plate).filter(|s| {
-            s.after_stop == after_stop && metres(s.position, vehicle.position) < STILL_M
+            s.after_stop == after_stop && s.position.metres_to(vehicle.position) < STILL_M
         });
         let Some(still) = still else {
             let start = Standstill {
@@ -259,14 +259,4 @@ impl Trip {
             minutes: u32::try_from(last - first).ok()?,
         })
     }
-}
-
-/// The distance between `a` and `b` in metres, close enough for tens of
-/// metres.
-fn metres(a: Point, b: Point) -> f64 {
-    const EARTH_M: f64 = 6_371_000.0;
-    let mid_lat = f64::midpoint(a.lat, b.lat).to_radians();
-    let x = (b.lon - a.lon).to_radians() * mid_lat.cos();
-    let y = (b.lat - a.lat).to_radians();
-    EARTH_M * x.hypot(y)
 }
