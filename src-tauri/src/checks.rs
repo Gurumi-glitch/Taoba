@@ -1,6 +1,4 @@
-//! Cross-checks: compares each ETA of a **Route** with the **Vehicle
-//! positions** the site sends with it, and states what it finds as facts.
-//! Keeps the reads of each **Trip** while the app runs.
+//! States facts only; keeps the reads of each **Trip** while the app runs.
 use crate::domain::{
     BackingVehicle,
     Check,
@@ -33,7 +31,6 @@ const STILL_M: f64 = 50.0;
 /// The shortest standstill, in seconds, that is reported.
 const STALL_FLOOR_S: i64 = 180;
 
-/// What the checks remember between reads while the app runs.
 #[derive(Default)]
 pub struct Checks {
     memory: Mutex<Memory>,
@@ -46,8 +43,6 @@ struct Memory {
     standing: HashMap<String, Standstill>,
 }
 
-/// A **Vehicle position** that later reports stayed near, before the next
-/// **Stop**.
 struct Standstill {
     after_stop: u32,
     position: Point,
@@ -69,7 +64,6 @@ struct Trip {
     reads: Vec<Read>,
 }
 
-/// An ETA as the site gave it at `at`.
 struct Read {
     at: SiteTime,
     eta: Eta,
@@ -94,9 +88,8 @@ impl Checks {
         }
     }
 
-    /// The [`Evidence`] of the ETA at `stop_id` in **Direction** `route_id`
-    /// of `route`, which [`Checks::check`] has checked; `None` when
-    /// `route` lacks that **Stop**.
+    /// For a `route` [`Checks::check`] has checked; `None` when it lacks
+    /// that **Stop**.
     pub fn evidence(
         &self,
         route: &Route,
@@ -226,8 +219,7 @@ impl Memory {
 }
 
 impl Trip {
-    /// Keeps `read` unless it is no newer than the last read or says the
-    /// same.
+    /// Keeps `read` unless it is no newer than the last or says the same.
     fn add(&mut self, read: Read) {
         if let Some(last) = self.reads.last() {
             let same = last.eta == read.eta && last.predicted() == read.predicted();

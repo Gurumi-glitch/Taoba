@@ -1,8 +1,5 @@
-//! **Trip changes** on the rows of a **Station**, of the 最愛 tab and of a
-//! **Route**: a cancelled next **Trip** and 今日停駛, with the operator's
-//! reason. Keeps what the site said for a while, so a screen that refreshes
-//! every 20 s asks it rarely, and asks only when the request cap lets a
-//! request go at once, so the refresh never waits.
+//! Asks the site only when a request can go at once, so the 20 s refresh
+//! never waits.
 use crate::{
     domain::{
         Clock,
@@ -39,7 +36,6 @@ const REASONS_KEPT_S: i64 = 30 * 60;
 /// The most **Directions** `getSchChange` answers in one request.
 const PER_REQUEST: usize = 12;
 
-/// What the site said about trip changes, while the app runs.
 #[derive(Default)]
 pub struct TripChanges {
     memory: Mutex<Memory>,
@@ -64,14 +60,12 @@ impl<T> Kept<T> {
     }
 }
 
-/// A row's **Direction** and the ETA it shows.
 struct Shown<'a> {
     route_id: &'a RouteId,
     eta: &'a Eta,
 }
 
 impl TripChanges {
-    /// Shows the trip changes on `station`'s rows.
     pub async fn apply_to_station(&self, ebus: &ebus::Client, station: &mut Station) {
         let now = station.site_time;
         let shown: Vec<Shown> = station
@@ -90,8 +84,6 @@ impl TripChanges {
         });
     }
 
-    /// Shows the trip changes on the rows of the 最愛 tab's `stations`, as
-    /// of `now`.
     pub async fn apply_to_favorites(
         &self,
         ebus: &ebus::Client,
@@ -116,7 +108,6 @@ impl TripChanges {
         }
     }
 
-    /// Shows the trip changes on the **Stops** of `route`.
     pub async fn apply_to_route(&self, ebus: &ebus::Client, route: &mut Route) {
         let now = route.site_time;
         let shown: Vec<Shown> = route
@@ -239,7 +230,6 @@ impl Memory {
         self.days.get(id)?.value.as_ref()
     }
 
-    /// Whether the site refused to tell the trip changes of `id`.
     fn is_refused(&self, id: &RouteId) -> bool {
         self.days.get(id).is_some_and(|k| k.value.is_none())
     }
