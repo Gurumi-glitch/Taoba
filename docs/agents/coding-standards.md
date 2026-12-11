@@ -137,7 +137,8 @@ request to the live site took 270 to 1440 ms and our own Rust code took under
 The same script times the Map on the built UI in headless Chromium, with IPC
 answered from the golden files: opening with an empty and with a filled tile
 cache, one zoom step, one zoom step without animation onto tiles already in
-the tile cache, and frame time while panning with route 1's buses on the Map.
+the tile cache, and frame time while panning with route 1's line and buses
+on the Map.
 The `basemap` protocol does not exist in Chromium, so a stand-in answers its
 URLs the way the Rust side does: from a tile folder that starts empty each run,
 fetching a missing tile from NLSC. NLSC is replayed from tiles recorded once

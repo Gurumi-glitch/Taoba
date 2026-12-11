@@ -3032,6 +3032,11 @@ mod tests {
         assert_golden("route_1", &run_route(&site, ROUTE_1).await.unwrap());
         let site = site_answering(ROUTE_LIVE, "routeLive_route102_withShape.json").await;
         assert_golden("route_102", &run_route(&site, "LHY30301").await.unwrap());
+        let site = fake_site().await;
+        answer_shape(&site, "routeDetails_route1.json", 1).await;
+        let dir = TempDir::new().unwrap();
+        let line = run_route_line(&site, &dir, ROUTE_1).await.unwrap();
+        assert_golden("route_line_1", &line);
         let site = site_answering(NEARBY, "nearby_taoyuanStation_300m.json").await;
         assert_golden("nearby", &run_nearby(&site).await.unwrap());
     }
