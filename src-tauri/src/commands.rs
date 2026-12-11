@@ -78,7 +78,7 @@ impl From<ebus::Error> for CommandError {
     fn from(err: ebus::Error) -> Self {
         let kind = match err {
             ebus::Error::Offline => Failure::Offline,
-            ebus::Error::Unavailable => Failure::Unavailable,
+            ebus::Error::Unavailable | ebus::Error::Refused => Failure::Unavailable,
             ebus::Error::FormatChanged => Failure::FormatChanged,
         };
         CommandError {
@@ -993,8 +993,8 @@ mod tests {
                 "stopId": "9",
                 "pole": "1340",
                 "eta": {"kind": "arriving"},
-                // This fake site has no getSchChange.
-                "tripChangesKnown": false,
+                // getSchChange fails on this fake site, but does not refuse.
+                "tripChangesKnown": true,
             })
         );
         assert_eq!(rows[10]["eta"], json!({"kind": "minutes", "value": 56}));
@@ -1328,6 +1328,18 @@ mod tests {
                 &json!(false)
             )
         );
+    }
+
+    #[tokio::test]
+    async fn trip_changes_that_fail_to_arrive_are_not_called_refused() {
+        let site = fake_site().await;
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "18:45");
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        answer_at(&site, SCH_CHANGE, ResponseTemplate::new(503)).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(row_of(&station, "101")["tripChangesKnown"], json!(true));
     }
 
     #[tokio::test]

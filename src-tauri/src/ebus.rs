@@ -74,6 +74,9 @@ pub enum Error {
     Offline,
     #[error("公車網站暫時沒有回應")]
     Unavailable,
+    /// The site answered with an `error` field instead of data.
+    #[error("{}", Error::Unavailable)]
+    Refused,
     #[error("公車網站改版了，這個 app 需要更新")]
     FormatChanged,
 }
@@ -154,8 +157,9 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// Returns an [`Error`] when the site cannot be reached, refuses, or
-    /// answers something other than trip changes.
+    /// Returns [`Error::Refused`] when the site will not tell them, and
+    /// another [`Error`] when it cannot be reached or answers something
+    /// other than trip changes.
     pub async fn sch_change(
         &self,
         routes: &[RouteId],
@@ -475,7 +479,7 @@ fn parse_body<T: DeserializeOwned>(endpoint: &str, bytes: &[u8]) -> Result<T, Er
     })?;
     if let Some(error) = value.get("error").and_then(serde_json::Value::as_str) {
         tracing::debug!("{endpoint}: site error {error}");
-        return Err(Error::Unavailable);
+        return Err(Error::Refused);
     }
     decode(endpoint, value)
 }

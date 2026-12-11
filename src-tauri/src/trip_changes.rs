@@ -41,7 +41,7 @@ pub struct TripChanges {
 
 #[derive(Default)]
 struct Memory {
-    /// `None` when the site did not say.
+    /// `None` when the site refused to say.
     days: HashMap<RouteId, Kept<Option<DayChanges>>>,
     reasons: HashMap<RouteId, Kept<Vec<Reason>>>,
 }
@@ -101,16 +101,22 @@ impl TripChanges {
 
 impl Memory {
     /// Keeps `found` for each of `routes`; a **Direction** the site left
-    /// out has no changes, and every one is unknown when the site failed.
+    /// out has no changes, and every one is unknown when the site refused.
+    /// Any other failure keeps what was known, to be asked again.
     fn keep_days(
         &mut self,
         routes: &[RouteId],
         found: Result<HashMap<RouteId, DayChanges>, ebus::Error>,
         now: SiteTime,
     ) {
-        let mut found = found
-            .inspect_err(|err| tracing::debug!("getSchChange: {err}"))
-            .ok();
+        let mut found = match found {
+            Ok(days) => Some(days),
+            Err(ebus::Error::Refused) => None,
+            Err(err) => {
+                tracing::debug!("getSchChange: {err}");
+                return;
+            }
+        };
         for id in routes {
             let value = found
                 .as_mut()
@@ -154,8 +160,13 @@ impl Memory {
         self.days.get(id)?.value.as_ref()
     }
 
+    /// Shows the trip changes of `row`'s **Direction**; a row the site has
+    /// not answered for yet stays as it is.
     fn edit(&self, row: &mut Row, now: SiteTime) {
-        let Some(day) = self.day(&row.route_id) else {
+        let Some(kept) = self.days.get(&row.route_id) else {
+            return;
+        };
+        let Some(day) = &kept.value else {
             row.trip_changes_known = false;
             return;
         };
