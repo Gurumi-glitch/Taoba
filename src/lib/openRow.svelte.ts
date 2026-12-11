@@ -19,11 +19,12 @@ export class OpenRow {
       this.error = null;
       if (!target) return;
       const checker = pollCommand(
-        () =>
+        (priority) =>
           evidenceOf({
             group: target.routeGroup,
             routeId: target.routeId,
             stopId: target.stopId,
+            priority,
           }),
         CHECK_MS,
         {

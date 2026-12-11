@@ -126,14 +126,16 @@ impl Client {
     }
 
     /// Any `stop_id` of the **Station** returns all of it.
-    pub async fn stop_arrivals(&self, stop_id: &StopId) -> Result<Station, Error> {
+    pub async fn stop_arrivals(
+        &self,
+        stop_id: &StopId,
+        purpose: Purpose,
+    ) -> Result<Station, Error> {
         let body = StopArrivalsRequest {
             stop_id,
             spot: true,
         };
-        let raw: Answer<StopArrivals> = self
-            .live(Purpose::Refresh, "api/stopArrivals", &body)
-            .await?;
+        let raw: Answer<StopArrivals> = self.live(purpose, "api/stopArrivals", &body).await?;
         let mut station = raw.value.into_station().ok_or_else(|| {
             tracing::warn!(
                 "stopArrivals: no server_time or no stop_ids for {}",
@@ -176,6 +178,7 @@ impl Client {
     pub async fn fav_times(
         &self,
         directions: &[&FavoriteDirection],
+        purpose: Purpose,
     ) -> Result<FavoriteEtas, Error> {
         let mut times = Vec::with_capacity(directions.len());
         let mut site_time = None;
@@ -196,7 +199,7 @@ impl Client {
                 value: raw,
                 age_s: age,
             } = self
-                .live::<FavTimes>(Purpose::Refresh, "api/favTimes", &body)
+                .live::<FavTimes>(purpose, "api/favTimes", &body)
                 .await?;
             age_s = age_s.max(age);
             if raw.items.len() != batch.len() {
@@ -213,13 +216,13 @@ impl Client {
         })
     }
 
-    pub async fn nearby(&self, at: Point, radius: u32) -> Result<Nearby, Error> {
+    pub async fn nearby(&self, at: Point, radius: u32, purpose: Purpose) -> Result<Nearby, Error> {
         let body = NearbyRequest {
             lat: at.lat,
             lon: at.lon,
             range: radius,
         };
-        let raw: Answer<NearbyResponse> = self.live(Purpose::Refresh, "api/nearby", &body).await?;
+        let raw: Answer<NearbyResponse> = self.live(purpose, "api/nearby", &body).await?;
         Ok(Nearby {
             radius_m: radius,
             widened_from_m: None,
@@ -252,7 +255,7 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Shapes = self.post(Purpose::Refresh, "api/routeLive", &body).await?;
+        let raw: Shapes = self.post(Purpose::Tap, "api/routeLive", &body).await?;
         let lines: Option<Vec<Vec<RouteLine>>> = raw
             .go_shape
             .into_iter()

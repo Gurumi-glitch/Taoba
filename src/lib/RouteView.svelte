@@ -53,7 +53,7 @@
   $effect(() => {
     const group = target.routeGroup;
     let current = true;
-    poller = pollCommand(() => route(group), REFRESH_MS, {
+    poller = pollCommand((priority) => route(group, priority), REFRESH_MS, {
       answer: (result) => {
         shown = result;
         updatedAt = answeredAtMs(result);

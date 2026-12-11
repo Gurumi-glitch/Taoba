@@ -50,6 +50,8 @@ export type Pole = { id: PoleId, letter: string | null, position: Point, stopIds
 
 export type PoleId = string;
 
+export type Priority = "tap" | "poll";
+
 export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
 
 export type RouteGroup = string;

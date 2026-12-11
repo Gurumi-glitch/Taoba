@@ -20,6 +20,7 @@
     Nearby,
     Point,
     PoleId,
+    Priority,
     Station,
     StopId,
   } from "./lib/bindings/ipc";
@@ -100,7 +101,7 @@
   let pendingLocate: Ask | null = "ifNew";
   let generation = 0;
 
-  async function refresh(): Promise<FailureKind | null> {
+  async function refresh(priority: Priority): Promise<FailureKind | null> {
     const mine = ++generation;
     if (pendingLocate) {
       await locatePending();
@@ -108,7 +109,7 @@
     }
     const at = untrack(() => searched);
     try {
-      const result = await nearby(at);
+      const result = await nearby(at, priority);
       if (mine !== generation) return null;
       found = result;
       updatedAt = answeredAtMs(result);
@@ -130,7 +131,7 @@
 
   function locateAgain(): void {
     pendingLocate = "now";
-    void refresh();
+    void refresh("tap");
   }
 
   async function goToRider(): Promise<void> {
@@ -140,7 +141,7 @@
 
   function searchArea(): void {
     searched = mapCentre;
-    void refresh();
+    void refresh("tap");
   }
 
   function openStationAt(id: StopId, row: Target | null = null): void {

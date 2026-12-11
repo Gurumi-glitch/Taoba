@@ -427,7 +427,7 @@ test("opens on the Stations near 桃園火車站 when there is no location", asy
   expect(row.textContent).not.toContain("條路線");
   expect(within(row).getByText("168").className).toContain("tb-pill");
   expect(within(row).getByText("4 分")).toBeTruthy();
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
   expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
   expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
 });
@@ -454,7 +454,9 @@ test("opens on the last map centre stored on the device", async () => {
   render(App);
 
   await screen.findByRole("link", { name: /大林延平路口/ });
-  expect(nearbyAsks()).toEqual([{ at: { lat: 25, lon: 121.2 } }]);
+  expect(nearbyAsks()).toEqual([
+    { at: { lat: 25, lon: 121.2 }, priority: "tap" },
+  ]);
 });
 
 test("tapping a row opens its Station, and back returns to 附近", async () => {
@@ -469,6 +471,7 @@ test("tapping a row opens its Station, and back returns to 附近", async () => 
   ).toBeTruthy();
   expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
     stopId: "13209",
+    priority: "tap",
   });
   await fireEvent.click(screen.getByRole("button", { name: "回到附近" }));
   expect(
@@ -502,7 +505,9 @@ test("with location, lists the Stations around the rider", async () => {
   render(App);
 
   await screen.findByRole("link", { name: /大林延平路口/ });
-  expect(nearbyAsks()).toEqual([{ at: { lat: 24.9885, lon: 121.3121 } }]);
+  expect(nearbyAsks()).toEqual([
+    { at: { lat: 24.9885, lon: 121.3121 }, priority: "tap" },
+  ]);
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
 });
 
@@ -512,7 +517,7 @@ test("shows the system prompt on first open, then never by itself", async () => 
 
   expect(await screen.findByRole("button", { name: "開啟定位" })).toBeTruthy();
   expect(asked("plugin:geolocation|request_permissions")).toBe(true);
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 });
 
 test("after a denial the app waits for 開啟定位", async () => {
@@ -526,6 +531,7 @@ test("after a denial the app waits for 開啟定位", async () => {
   await vi.waitFor(() =>
     expect(nearbyAsks()).toContainEqual({
       at: { lat: 24.9885, lon: 121.3121 },
+      priority: "tap",
     }),
   );
   expect(
@@ -542,7 +548,7 @@ test("a fix worse than 500 m counts as no location", async () => {
     await screen.findByText("只有大約位置，附近站牌可能不準"),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "開啟精確位置" })).toBeTruthy();
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 });
 
 test("on a desktop the 附近 tab closes the Station", async () => {
@@ -590,6 +596,7 @@ test("tapping a route number opens its route in the sheet, and back returns", as
   ).toBeTruthy();
   expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
     group: "LHY10501",
+    priority: "tap",
   });
   await fireEvent.click(
     screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
@@ -651,6 +658,7 @@ test("picking a route opens the route view, and back returns to the results", as
   ).toBeTruthy();
   expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
     group: "LHY10501",
+    priority: "tap",
   });
   await fireEvent.click(screen.getByRole("button", { name: "回到搜尋結果" }));
   expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
@@ -676,6 +684,7 @@ test("picking a Station opens the Station view", async () => {
   ).toBeTruthy();
   expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
     stopId: "4856",
+    priority: "tap",
   });
 });
 
@@ -753,6 +762,7 @@ test("tapping a 最愛 row opens its Station with that row's evidence", async ()
     group: "LHY10501",
     routeId: "LHY10501",
     stopId: "13209",
+    priority: "tap",
   });
 });
 

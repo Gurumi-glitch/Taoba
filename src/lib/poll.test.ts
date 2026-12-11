@@ -29,6 +29,18 @@ test("refreshes at once, then every interval while it succeeds", async () => {
   poller.stop();
 });
 
+test("the first refresh and now() are taps, the timed ones polls", async () => {
+  const refresh = refreshAnswering("unavailable");
+  const poller = poll(refresh, 20_000);
+
+  await callsAfter(refresh, 20);
+  await callsAfter(refresh, 20);
+  poller.now();
+
+  expect(refresh.mock.calls).toEqual([["tap"], ["poll"], ["poll"], ["tap"]]);
+  poller.stop();
+});
+
 test("retries a failing site after 20 s, 40 s, 80 s, then every 5 min", async () => {
   const refresh = refreshAnswering(
     "unavailable",

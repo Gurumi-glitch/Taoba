@@ -10,6 +10,7 @@ use crate::{
         ListedStation,
         Nearby,
         Point,
+        Priority,
         Route,
         RouteGroup,
         RouteId,
@@ -110,7 +111,7 @@ pub async fn add_favorite(
     stop_id: StopId,
     group: RouteGroup,
 ) -> Result<Vec<Favorite>, CommandError> {
-    let station = ebus.stop_arrivals(&stop_id).await?;
+    let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
         .favorite(&group)
         .ok_or(favorites::Error::NotAtStation)?;
@@ -131,10 +132,11 @@ pub async fn favorite_times(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
     favorites: tauri::State<'_, Favorites>,
+    priority: Priority,
 ) -> Result<FavoriteTimes, CommandError> {
     let list = favorites.list().await?;
     let directions: Vec<&FavoriteDirection> = list.iter().flat_map(|f| &f.directions).collect();
-    let times = ebus.fav_times(&directions).await?;
+    let times = ebus.fav_times(&directions, priority.into()).await?;
     let mut stations = favorite_stations(&list, times.etas);
     if let Some(now) = times.site_time {
         trip_changes
@@ -152,8 +154,9 @@ pub async fn station(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
     stop_id: StopId,
+    priority: Priority,
 ) -> Result<Station, CommandError> {
-    let mut station = ebus.stop_arrivals(&stop_id).await?;
+    let mut station = ebus.stop_arrivals(&stop_id, priority.into()).await?;
     trip_changes.apply_to_station(&ebus, &mut station).await;
     Ok(station)
 }
@@ -165,12 +168,14 @@ const WIDE_RADIUS_M: u32 = 1000;
 pub async fn nearby(
     ebus: tauri::State<'_, ebus::Client>,
     at: Point,
+    priority: Priority,
 ) -> Result<Nearby, CommandError> {
-    let near = ebus.nearby(at, NEAR_RADIUS_M).await?;
+    let purpose = priority.into();
+    let near = ebus.nearby(at, NEAR_RADIUS_M, purpose).await?;
     if !near.stations.is_empty() {
         return Ok(near);
     }
-    let mut wide = ebus.nearby(at, WIDE_RADIUS_M).await?;
+    let mut wide = ebus.nearby(at, WIDE_RADIUS_M, purpose).await?;
     wide.widened_from_m = Some(NEAR_RADIUS_M);
     Ok(wide)
 }
@@ -181,8 +186,9 @@ pub async fn route(
     checks: tauri::State<'_, Checks>,
     trip_changes: tauri::State<'_, TripChanges>,
     group: RouteGroup,
+    priority: Priority,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group, Purpose::Refresh).await?;
+    let mut route = ebus.route_live(&group, priority.into()).await?;
     checks.check(&mut route);
     trip_changes.apply_to_route(&ebus, &mut route).await;
     Ok(route)
@@ -206,8 +212,9 @@ pub async fn evidence(
     group: RouteGroup,
     route_id: RouteId,
     stop_id: StopId,
+    priority: Priority,
 ) -> Result<Evidence, CommandError> {
-    let mut route = ebus.route_live(&group, Purpose::Refresh).await?;
+    let mut route = ebus.route_live(&group, priority.into()).await?;
     checks.check(&mut route);
     checks.evidence(&route, &route_id, &stop_id).ok_or_else(|| {
         tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
@@ -385,9 +392,12 @@ mod tests {
 
     async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
         let app = app_for(site);
-        to_ui(station(app.state(), app.state(), StopId(stop_id.to_owned())).await)
+        to_ui(station(app.state(), app.state(), StopId(stop_id.to_owned()), TAP).await)
     }
 
+    const TAP: Priority = Priority::Tap;
+    const POLL: Priority = Priority::Poll;
+    const FAVORITES_POLL: Duration = Duration::from_secs(20);
     const ROUTE_LIVE: &str = "/ibusWeb/api/routeLive/";
     const ROUTE_1: &str = "LHY30101,LHY30102";
 
@@ -407,6 +417,7 @@ mod tests {
                 app.state(),
                 app.state(),
                 RouteGroup(group.to_owned()),
+                TAP,
             )
             .await,
         )
@@ -611,10 +622,11 @@ mod tests {
         let stop = || StopId(STOP_16.to_owned());
         let direction = || RouteId("LHY30101".to_owned());
 
-        let mut shown = to_ui(route(app.state(), app.state(), app.state(), group()).await).unwrap();
+        let mut shown =
+            to_ui(route(app.state(), app.state(), app.state(), group(), TAP).await).unwrap();
         wait_s(&app, 19);
         let checked = run_check_route(&app, ROUTE_1).await.unwrap();
-        evidence(app.state(), app.state(), group(), direction(), stop())
+        evidence(app.state(), app.state(), group(), direction(), stop(), TAP)
             .await
             .unwrap();
 
@@ -630,7 +642,7 @@ mod tests {
     async fn a_station_fetched_under_20_s_ago_is_not_asked_again() {
         let site = site_at_13209().await;
         let app = app_for(&site);
-        let run = || station(app.state(), app.state(), StopId("13209".to_owned()));
+        let run = || station(app.state(), app.state(), StopId("13209".to_owned()), TAP);
 
         run().await.unwrap();
         wait_s(&app, 19);
@@ -643,7 +655,7 @@ mod tests {
     async fn a_kept_station_carries_the_age_of_the_answer() {
         let site = site_at_13209().await;
         let app = app_for(&site);
-        let run = || station(app.state(), app.state(), StopId("13209".to_owned()));
+        let run = || station(app.state(), app.state(), StopId("13209".to_owned()), TAP);
 
         let first = to_ui(run().await).unwrap();
         wait_s(&app, 19);
@@ -663,6 +675,7 @@ mod tests {
             RouteGroup(ROUTE_1.to_owned()),
             RouteId("LHY30101".to_owned()),
             StopId(stop_id.to_owned()),
+            TAP,
         )
         .await;
         to_ui(result)
@@ -1220,7 +1233,7 @@ mod tests {
             .mount(site)
             .await;
         wait_s(app, 60);
-        let result = station(app.state(), app.state(), StopId("13209".to_owned())).await;
+        let result = station(app.state(), app.state(), StopId("13209".to_owned()), TAP).await;
         to_ui(result).unwrap()
     }
 
@@ -1662,7 +1675,7 @@ mod tests {
         app.manage(ebus::Client::new(home, clock).unwrap());
         app.manage(TripChanges::default());
 
-        let result = station(app.state(), app.state(), StopId("1".to_owned())).await;
+        let result = station(app.state(), app.state(), StopId("1".to_owned()), TAP).await;
 
         assert_eq!(
             serde_json::to_value(result.unwrap_err()).unwrap(),
@@ -1687,7 +1700,7 @@ mod tests {
             lat: 24.989,
             lon: 121.3133,
         };
-        to_ui(nearby(app.state(), at).await)
+        to_ui(nearby(app.state(), at, TAP).await)
     }
 
     #[tokio::test]
@@ -1882,6 +1895,7 @@ mod tests {
     }
 
     const ROUTES_BY_CLASS: &str = "/ibusWeb/ibus_gis/getRoutesByClass/";
+    const ROUTE_GROUP: &str = "/ibusWeb/ibus_gis/getRouteGroup/";
 
     async fn answer_class(site: &MockServer, class: &str, body: Value) {
         Mock::given(method("POST"))
@@ -1895,7 +1909,7 @@ mod tests {
     async fn fake_route_list() -> MockServer {
         let site = fake_site().await;
         Mock::given(method("GET"))
-            .and(path("/ibusWeb/ibus_gis/getRouteGroup/"))
+            .and(path(ROUTE_GROUP))
             .respond_with(ResponseTemplate::new(200).set_body_json(sample("routeGroup.json")))
             .mount(&site)
             .await;
@@ -2167,7 +2181,7 @@ mod tests {
     }
 
     async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
-        let times = to_ui(favorite_times(app.state(), app.state(), app.state()).await);
+        let times = to_ui(favorite_times(app.state(), app.state(), app.state(), TAP).await);
         times.map(|t| t["stations"].clone())
     }
 
@@ -2369,10 +2383,18 @@ mod tests {
                 at,
             });
             let ok = ResponseTemplate::new(200);
+            let with_shape = request
+                .body_json::<Value>()
+                .is_ok_and(|b| b["withShape"] == json!(true));
             match path.as_str() {
                 "/ibusWeb/" => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
                 FAV_TIMES => every_fav_in_5_minutes(request),
+                ROUTE_LIVE if with_shape => ok.set_body_json(sample("routeDetails_route1.json")),
                 ROUTE_LIVE => ok.set_body_json(sample("routeLive_route1_running.json")),
+                NEARBY => ok.set_body_json(sample("nearby_taoyuanStation_300m.json")),
+                ALL_STOPS => ok.set_body_json(sample("allStops_first30.json")),
+                ROUTE_GROUP => ok.set_body_json(sample("routeGroup.json")),
+                ROUTES_BY_CLASS => ok.set_body_json(sample("rbc.json")),
                 STOP_ARRIVALS => ok.set_body_json(sample("stopArrivals_spot_13209.json")),
                 SCH_CHANGE => ok.set_body_json(sample("schChange.json")),
                 TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
@@ -2404,6 +2426,7 @@ mod tests {
             save_favorites(dir, saved);
             let app = app_on(&site, Arc::clone(&clock));
             app.manage(Favorites::new(dir.path()));
+            app.manage(DeviceCache::new(dir.path().to_owned()));
             Rig {
                 _site: site,
                 app,
@@ -2476,7 +2499,10 @@ mod tests {
         let refreshes = async {
             for _ in 0..30 {
                 let asked = rig.clock.now();
-                run_times(&rig.app).await.unwrap();
+                let app = &rig.app;
+                favorite_times(app.state(), app.state(), app.state(), POLL)
+                    .await
+                    .unwrap();
                 let took = rig.clock.now().saturating_sub(asked);
                 longest_refresh.set(longest_refresh.get().max(took));
                 rig.sleep_s(20).await;
@@ -2491,8 +2517,8 @@ mod tests {
 
         side_by_side(&rig.clock, refreshes, checks).await;
 
-        assert_eq!(rig.busiest_minute(), 12);
-        assert_eq!(longest_refresh.get(), Duration::ZERO);
+        assert!(rig.busiest_minute() <= 12);
+        assert!(longest_refresh.get() <= 2 * FAVORITES_POLL);
         assert_eq!(rig.times_at(FAV_TIMES).len(), 60);
         let checked = rig.times_at(ROUTE_LIVE).len();
         assert!((15..150).contains(&checked), "{checked} cross-checks");
@@ -2521,7 +2547,13 @@ mod tests {
 
     async fn open_13209_after_1_s(rig: &Rig) {
         rig.sleep_s(1).await;
-        let opened = station(rig.app.state(), rig.app.state(), StopId("13209".to_owned())).await;
+        let opened = station(
+            rig.app.state(),
+            rig.app.state(),
+            StopId("13209".to_owned()),
+            TAP,
+        )
+        .await;
         to_ui(opened).unwrap();
     }
 
@@ -2549,7 +2581,7 @@ mod tests {
         let direction = RouteId("LHY30101".to_owned());
         let stop = StopId(STOP_16.to_owned());
         let app = &rig.app;
-        evidence(app.state(), app.state(), group, direction, stop)
+        evidence(app.state(), app.state(), group, direction, stop, TAP)
             .await
             .unwrap();
     }
@@ -2565,6 +2597,47 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
+    async fn launch_on_nearby(rig: &Rig) {
+        let at = Point {
+            lat: 24.99,
+            lon: 121.31,
+        };
+        nearby(rig.app.state(), at, TAP).await.unwrap();
+        stations(rig.app.state(), rig.app.state()).await.unwrap();
+        routes(rig.app.state(), rig.app.state()).await.unwrap();
+    }
+
+    const ROUTE_ANSWERED_WITHIN: Duration = Duration::from_secs(3);
+
+    async fn open_13209_then_a_route(rig: &Rig) {
+        open_13209_after_1_s(rig).await;
+        rig.sleep_s(2).await;
+        let tapped = rig.clock.now();
+        let app = &rig.app;
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        route(app.state(), app.state(), app.state(), group(), TAP)
+            .await
+            .unwrap();
+        route_line(app.state(), app.state(), group()).await.unwrap();
+        let took = rig.clock.now().saturating_sub(tapped);
+        assert!(took < ROUTE_ANSWERED_WITHIN, "the route took {took:?}");
+    }
+
+    #[tokio::test]
+    async fn a_route_tapped_after_launch_does_not_wait_for_the_catalogue() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        side_by_side(
+            &rig.clock,
+            launch_on_nearby(&rig),
+            open_13209_then_a_route(&rig),
+        )
+        .await;
+
+        assert!(rig.busiest_minute() <= 12);
+    }
+
     #[tokio::test]
     async fn a_station_refresh_never_waits_for_trip_changes() {
         let dir = TempDir::new().unwrap();
@@ -2572,9 +2645,15 @@ mod tests {
         let refreshes = async {
             for group in 0..9 {
                 let group = RouteGroup(format!("R{group}"));
-                route(rig.app.state(), rig.app.state(), rig.app.state(), group)
-                    .await
-                    .unwrap();
+                route(
+                    rig.app.state(),
+                    rig.app.state(),
+                    rig.app.state(),
+                    group,
+                    TAP,
+                )
+                .await
+                .unwrap();
             }
         };
 

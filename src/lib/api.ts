@@ -10,6 +10,7 @@ import type {
   ListedStation,
   Nearby,
   Point,
+  Priority,
   Route,
   RouteGroup,
   RouteId,
@@ -23,16 +24,16 @@ export function appInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("app_info");
 }
 
-export function station(stopId: StopId): Promise<Station> {
-  return invoke<Station>("station", { stopId });
+export function station(stopId: StopId, priority: Priority): Promise<Station> {
+  return invoke<Station>("station", { stopId, priority });
 }
 
-export function nearby(at: Point): Promise<Nearby> {
-  return invoke<Nearby>("nearby", { at });
+export function nearby(at: Point, priority: Priority): Promise<Nearby> {
+  return invoke<Nearby>("nearby", { at, priority });
 }
 
-export function route(group: RouteGroup): Promise<Route> {
-  return invoke<Route>("route", { group });
+export function route(group: RouteGroup, priority: Priority): Promise<Route> {
+  return invoke<Route>("route", { group, priority });
 }
 
 export function checkRoute(group: RouteGroup): Promise<Route> {
@@ -43,6 +44,7 @@ export function evidence(target: {
   group: RouteGroup;
   routeId: RouteId;
   stopId: StopId;
+  priority: Priority;
 }): Promise<Evidence> {
   return invoke<Evidence>("evidence", target);
 }
@@ -79,8 +81,8 @@ export function removeFavorite(
   });
 }
 
-export function favoriteTimes(): Promise<FavoriteTimes> {
-  return invoke<FavoriteTimes>("favorite_times");
+export function favoriteTimes(priority: Priority): Promise<FavoriteTimes> {
+  return invoke<FavoriteTimes>("favorite_times", { priority });
 }
 
 export function answeredAtMs(answer: { ageS: number }): number {

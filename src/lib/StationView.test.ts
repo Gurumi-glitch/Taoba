@@ -492,7 +492,7 @@ describe("the Evidence panel", () => {
     const container = await open("5068");
 
     expect(checked).toEqual([
-      { group: "R5068", routeId: "R5068", stopId: "3504-1" },
+      { group: "R5068", routeId: "R5068", stopId: "3504-1", priority: "tap" },
     ]);
     expect(panelTexts(container)).toEqual([
       "車牌",
@@ -549,7 +549,7 @@ describe("the Evidence panel", () => {
     const opener = rowOf(container, "5068").querySelector("[aria-expanded]");
     expect(opener?.getAttribute("aria-expanded")).toBe("true");
     expect(checked).toEqual([
-      { group: "R5068", routeId: "R5068", stopId: "3504-1" },
+      { group: "R5068", routeId: "R5068", stopId: "3504-1", priority: "tap" },
     ]);
     expect(screen.getByText("EAL-0573")).toBeTruthy();
   });

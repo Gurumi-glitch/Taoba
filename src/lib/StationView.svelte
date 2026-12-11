@@ -55,7 +55,7 @@
   $effect(() => {
     const id = stopId;
     openRow.opened = openedRow;
-    poller = pollCommand(() => station(id), REFRESH_MS, {
+    poller = pollCommand((priority) => station(id, priority), REFRESH_MS, {
       answer: (result) => {
         shown = result;
         updatedAt = answeredAtMs(result);

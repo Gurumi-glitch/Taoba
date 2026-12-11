@@ -1,3 +1,4 @@
+use crate::domain::Priority;
 use std::{
     collections::VecDeque,
     future::Future,
@@ -12,9 +13,10 @@ use std::{
 
 const MAX_REQUESTS_PER_WINDOW: usize = 12;
 const WINDOW: Duration = Duration::from_secs(60);
-const REFRESHES_KEPT_FREE: usize = 2;
-const REQUESTS_PER_REFRESH: usize = 2;
-const TRIP_CHANGE_RESERVE: usize = REFRESHES_KEPT_FREE * REQUESTS_PER_REFRESH;
+const REQUESTS_PER_TAP: usize = 2;
+const TAPS_KEPT_FREE: usize = 2;
+const TAP_RESERVE: usize = REQUESTS_PER_TAP * TAPS_KEPT_FREE;
+const TRIP_CHANGE_RESERVE: usize = TAP_RESERVE;
 const CROSS_CHECK_RESERVE: usize = 6;
 
 pub trait Timer: Send + Sync {
@@ -46,6 +48,7 @@ impl Timer for SystemClock {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Purpose {
+    Tap,
     Refresh,
     TripChange,
     CrossCheck,
@@ -53,10 +56,21 @@ pub enum Purpose {
 
 impl Purpose {
     fn limit(self) -> usize {
+        const { assert!(CROSS_CHECK_RESERVE > TRIP_CHANGE_RESERVE) };
         match self {
-            Purpose::Refresh => MAX_REQUESTS_PER_WINDOW,
+            Purpose::Tap => MAX_REQUESTS_PER_WINDOW,
+            Purpose::Refresh => MAX_REQUESTS_PER_WINDOW - TAP_RESERVE,
             Purpose::TripChange => MAX_REQUESTS_PER_WINDOW - TRIP_CHANGE_RESERVE,
             Purpose::CrossCheck => MAX_REQUESTS_PER_WINDOW - CROSS_CHECK_RESERVE,
+        }
+    }
+}
+
+impl From<Priority> for Purpose {
+    fn from(priority: Priority) -> Self {
+        match priority {
+            Priority::Tap => Purpose::Tap,
+            Priority::Poll => Purpose::Refresh,
         }
     }
 }

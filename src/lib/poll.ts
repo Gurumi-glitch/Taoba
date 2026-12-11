@@ -1,5 +1,5 @@
 import { isCommandError } from "./api";
-import type { CommandError, FailureKind } from "./bindings/ipc";
+import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 
 const FIRST_RETRY_MS = 20_000;
 const DOUBLED_RETRIES = 3;
@@ -15,7 +15,7 @@ export type Poller = {
 };
 
 export function poll(
-  refresh: () => Promise<FailureKind | null>,
+  refresh: (priority: Priority) => Promise<FailureKind | null>,
   intervalMs: number,
 ): Poller {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -23,10 +23,10 @@ export function poll(
   let failures = 0;
   let halted = false;
 
-  async function run(): Promise<void> {
+  async function run(priority: Priority): Promise<void> {
     pause();
     const mine = generation;
-    const failure = await refresh();
+    const failure = await refresh(priority);
     if (mine === generation) {
       schedule(failure);
     }
@@ -36,12 +36,12 @@ export function poll(
     halted = failure === "formatChanged";
     if (failure === null) {
       failures = 0;
-      timer = setTimeout(run, intervalMs);
+      timer = setTimeout(run, intervalMs, "poll");
     } else if (!halted) {
       failures += 1;
       const wait =
         RETRY_WAITS_MS[Math.min(failures, RETRY_WAITS_MS.length) - 1];
-      timer = setTimeout(run, wait);
+      timer = setTimeout(run, wait, "poll");
     }
   }
 
@@ -55,18 +55,18 @@ export function poll(
     if (document.visibilityState !== "visible") {
       pause();
     } else if (!halted) {
-      void run();
+      void run("tap");
     }
   }
 
   document.addEventListener("visibilitychange", onVisibilityChange);
   if (document.visibilityState === "visible") {
-    void run();
+    void run("tap");
   }
   return {
     now: () => {
       failures = 0;
-      void run();
+      void run("tap");
     },
     stop: () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -76,14 +76,14 @@ export function poll(
 }
 
 export function pollCommand<T>(
-  command: () => Promise<T>,
+  command: (priority: Priority) => Promise<T>,
   intervalMs: number,
   on: { answer: (answer: T) => void; error: (err: CommandError) => void },
 ): Poller {
   let stopped = false;
-  const poller = poll(async () => {
+  const poller = poll(async (priority) => {
     try {
-      const answer = await command();
+      const answer = await command(priority);
       if (!stopped) on.answer(answer);
       return null;
     } catch (err) {

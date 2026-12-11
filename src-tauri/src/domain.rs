@@ -5,6 +5,14 @@ use serde::{
 use std::collections::BTreeSet;
 use ts_rs::TS;
 
+#[derive(Debug, Clone, Copy, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub enum Priority {
+    Tap,
+    Poll,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct StopId(pub String);

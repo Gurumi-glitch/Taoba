@@ -86,7 +86,7 @@ beforeEach(() => {
   mockIPC((cmd, args) => {
     if (cmd === "route") {
       routeCalls += 1;
-      expect(args).toEqual({ group: "LHY30101,LHY30102" });
+      expect(args).toMatchObject({ group: "LHY30101,LHY30102" });
       return served;
     }
     return cmd === "route_line" ? [] : undefined;
