@@ -56,7 +56,7 @@ pub fn app_info(app: tauri::AppHandle) -> AppInfo {
 #[derive(Debug, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct CommandError {
-    kind: Failure,
+    kind: FailureKind,
     message: String,
 }
 
@@ -64,8 +64,8 @@ pub struct CommandError {
 /// [`favorites::Error`]. The UI reads it to decide whether to retry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
-#[ts(export, export_to = "ipc.ts", rename = "FailureKind")]
-pub enum Failure {
+#[ts(export, export_to = "ipc.ts")]
+pub enum FailureKind {
     Offline,
     Unavailable,
     FormatChanged,
@@ -77,9 +77,9 @@ pub enum Failure {
 impl From<ebus::Error> for CommandError {
     fn from(err: ebus::Error) -> Self {
         let kind = match err {
-            ebus::Error::Offline => Failure::Offline,
-            ebus::Error::Unavailable | ebus::Error::Refused => Failure::Unavailable,
-            ebus::Error::FormatChanged => Failure::FormatChanged,
+            ebus::Error::Offline => FailureKind::Offline,
+            ebus::Error::Unavailable | ebus::Error::Refused => FailureKind::Unavailable,
+            ebus::Error::FormatChanged => FailureKind::FormatChanged,
         };
         CommandError {
             kind,
@@ -91,9 +91,9 @@ impl From<ebus::Error> for CommandError {
 impl From<favorites::Error> for CommandError {
     fn from(err: favorites::Error) -> Self {
         let kind = match err {
-            favorites::Error::Unreadable => Failure::Unreadable,
-            favorites::Error::NotSaved => Failure::NotSaved,
-            favorites::Error::NotAtStation => Failure::NotAtStation,
+            favorites::Error::Unreadable => FailureKind::Unreadable,
+            favorites::Error::NotSaved => FailureKind::NotSaved,
+            favorites::Error::NotAtStation => FailureKind::NotAtStation,
         };
         CommandError {
             kind,

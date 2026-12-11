@@ -121,13 +121,17 @@ export function isCommandError(err: unknown): err is CommandError {
   if (!("kind" in err) || !("message" in err)) {
     return false;
   }
-  const kinds: unknown[] = [
-    "offline",
-    "unavailable",
-    "formatChanged",
-    "unreadable",
-    "notSaved",
-    "notAtStation",
-  ] satisfies FailureKind[];
-  return kinds.includes(err.kind) && typeof err.message === "string";
+  const kinds: Record<FailureKind, true> = {
+    offline: true,
+    unavailable: true,
+    formatChanged: true,
+    unreadable: true,
+    notSaved: true,
+    notAtStation: true,
+  };
+  return (
+    typeof err.kind === "string" &&
+    Object.hasOwn(kinds, err.kind) &&
+    typeof err.message === "string"
+  );
 }
