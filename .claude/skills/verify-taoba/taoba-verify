@@ -10,6 +10,7 @@ Usage: taoba-verify COMMAND RUN_DIR [ARGS]
   text RUN_DIR XPATH         print the text of every element XPATH matches
   click RUN_DIR XPATH        click the first element XPATH matches
   type RUN_DIR XPATH TEXT    type TEXT into the first element XPATH matches
+  clear RUN_DIR XPATH        empty the first input XPATH matches
   snapshot RUN_DIR OUT.txt   save the window title and the visible text
   shot RUN_DIR OUT.png       save a screenshot of the app's web view
   size RUN_DIR WIDTHxHEIGHT  resize the app window, e.g. 390x844
@@ -43,6 +44,7 @@ SCREEN = "1280x900x24"
 SCHEMES = {"light": "Adwaita", "dark": "Adwaita:dark"}
 # W3C WebDriver key that holds an element reference.
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+BACKSPACE = "\ue003"
 
 
 class Failure(Exception):
@@ -76,8 +78,14 @@ def free_port():
 
 
 def source_fingerprint():
-    """Hashes HEAD plus uncommitted changes, to spot a stale build."""
-    parts = [["rev-parse", "HEAD"], ["status", "--porcelain"], ["diff", "HEAD"]]
+    """Hashes the last commit and uncommitted changes that reach the build.
+
+    Docs and this skill never reach the build, so editing them leaves the
+    running app current.
+    """
+    paths = ["--", ".", ":!.claude", ":!*.md"]
+    parts = [["log", "-1", "--format=%H", *paths],
+             ["status", "--porcelain", *paths], ["diff", "HEAD", *paths]]
     digest = hashlib.sha256()
     for args in parts:
         digest.update(subprocess.run(["git", *args], cwd=REPO, check=True,
@@ -146,7 +154,8 @@ def start_xvfb():
     proc = subprocess.Popen(
         ["Xvfb", f":{number}", "-displayfd", str(write_fd),
          "-screen", "0", SCREEN, "-nolisten", "tcp"],
-        pass_fds=(write_fd,), stderr=subprocess.DEVNULL,
+        pass_fds=(write_fd,), stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         start_new_session=True)
     os.close(write_fd)
     with os.fdopen(read_fd) as pipe:
@@ -287,6 +296,21 @@ def type_text(run, xpath, typed):
               {"text": typed})
 
 
+def clear(run, xpath):
+    """Empties the input, then types a space and deletes it.
+
+    WebDriver's clear fires no input event, so the app would keep the old
+    text; the typed key makes the app read the empty box.
+    """
+    state = load_state(run)
+    ids = find(state, xpath)
+    if not ids:
+        raise Failure(f"no match for {xpath}")
+    element = session(state, f"/element/{ids[0]}")
+    webdriver(state, f"{element}/clear", "POST", {})
+    webdriver(state, f"{element}/value", "POST", {"text": " " + BACKSPACE})
+
+
 def snapshot(run, out):
     state = load_state(run)
     body = find(state, "//body")[0]
@@ -333,8 +357,8 @@ def stop(run):
 
 
 COMMANDS = {"launch": launch, "doctor": doctor, "wait": wait, "text": text,
-            "click": click, "type": type_text, "snapshot": snapshot,
-            "shot": shot, "size": size, "stop": stop}
+            "click": click, "type": type_text, "clear": clear,
+            "snapshot": snapshot, "shot": shot, "size": size, "stop": stop}
 
 
 def accepts(command, count):

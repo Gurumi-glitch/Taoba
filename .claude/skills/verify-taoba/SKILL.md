@@ -85,7 +85,12 @@ $H wait  $RUN '<xpath>' [seconds]   # default 20 s
 $H text  $RUN '<xpath>'             # prints each match's visible text
 $H click $RUN '<xpath>'             # clicks the first match
 $H type  $RUN '<xpath>' '<text>'    # types into the first match
+$H clear $RUN '<xpath>'             # empties the first matching input
 ```
+
+`type` appends to what the box holds. Run `clear` before typing a new
+search text. `clear` also types a space and deletes it, so the app sees the
+empty box. WebDriver's own clear fires no input event.
 
 ```sh
 $H size  $RUN 390x844               # resize the window; 1280x800 at launch
@@ -99,6 +104,8 @@ The app switches to the phone layout below 960 px wide. Xvfb's screen is
   `app_info` returns.
 - Put the condition in the XPath:
   `//dt[.="版本"]/following-sibling::dd[1][normalize-space(.)!="…"]`.
+- `//*[contains(.,"…")]` also matches every ancestor, so `text` prints
+  the whole page. Name the element: `//span[contains(.,"秒前更新")]`.
 - Run commands from `bash`. zsh treats `$VAR[...]` as a subscript and
   breaks XPath built from a variable.
 
@@ -135,6 +142,9 @@ Ends the WebDriver session and kills the process groups `launch` recorded
 It deletes `$RUN/home/`, the binary copy and `state.json`, and keeps
 `$RUN/evidence/` and `$RUN/logs/`. Run it after failed attempts too. If
 `launch` failed halfway, `stop` still cleans up what it recorded.
+App data does not survive `stop`, and `launch` refuses a dir that still
+has `state.json`. To relaunch with saved data, copy it out first (see
+[favorites.md](features/favorites.md)).
 
 ## Gotchas
 
