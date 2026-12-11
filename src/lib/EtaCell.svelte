@@ -1,6 +1,7 @@
 <!--
   The ETA of a row: big text or badge, colour and small word per state. A
-  cancelled Trip is struck through in red with 取消; 今日停駛 carries its
+  cancelled Trip shows its departure from the first Stop, the only time the
+  site gives, struck through in red with 取消．首站發車; 今日停駛 carries its
   reason.
   A live ETA says 未核對 until checked and turns orange with 網站預估 when no
   vehicle backs it. Countdowns grey on `aging` data and turn into 資料過舊 on
@@ -82,7 +83,7 @@
           state: "is-cancel",
           big: clockText(eta.at),
           badge: false,
-          sub: "取消",
+          sub: "取消．首站發車",
         };
       case "lastBusGone":
         return { state: "is-idle", big: "末班已過", badge: false, sub: null };

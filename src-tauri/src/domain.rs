@@ -671,7 +671,9 @@ pub enum Eta {
     Scheduled { hour: u32, minute: u32 },
     /// 末班已過.
     LastBusGone,
-    /// The next **Trip** is cancelled.
+    /// The next **Trip** is cancelled. The site gives no time at this
+    /// **Stop** for it, so the row shows and sorts by `at` and goes once
+    /// `at` passes.
     Cancelled {
         /// The cancelled **Trip**'s departure from the first **Stop**.
         at: Clock,

@@ -57,7 +57,7 @@ const cases: Case[] = [
     },
     big: "18:15",
     bigClass: "tb-eta-big",
-    sub: "取消",
+    sub: "取消．首站發車",
     state: "is-cancel",
   },
   {
