@@ -72,6 +72,7 @@
       bind:this={names[i]}
       class="caption name"
       class:hidden={!placed[i]?.shown}
+      class:picked={stop.properties.stopId === picked}
       style:left="{placed[i]?.x ?? 0}px"
       style:top="{placed[i]?.y ?? 0}px"
     >
@@ -99,5 +100,8 @@
   }
   .hidden {
     visibility: hidden;
+  }
+  .picked {
+    z-index: 1;
   }
 </style>

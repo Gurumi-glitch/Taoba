@@ -572,7 +572,7 @@ test("switching Direction swaps the names", async () => {
   expect(namesShown(view.container)).toEqual(["桃園巨蛋"]);
 });
 
-test("a picked Stop centres the map at z16 or closer, and its name shows", async () => {
+test("a picked Stop centres the map at z16 or closer, its name shows above the buses", async () => {
   const { view, map, props } = showRoute({ stops: stopsAt([121.3, 121.3002]) });
   await tick();
 
@@ -581,6 +581,8 @@ test("a picked Stop centres the map at z16 or closer, and its name shows", async
 
   expect(map?.camera).toEqual({ center: [121.3002, 24.99], zoom: 16 });
   expect(namesShown(view.container)).toEqual(["站1"]);
+  const above = view.container.querySelectorAll(".name.picked");
+  expect([...above].map((n) => n.textContent?.trim())).toEqual(["站1"]);
 });
 
 test("picking the same Stop again after a pan centres it again", async () => {
