@@ -7,9 +7,8 @@
 </script>
 
 <script lang="ts">
-  import { answeredAtMs, route, routeLine } from "./api";
+  import { route, routeLine } from "./api";
   import type {
-    CommandError,
     Route,
     RouteLine,
     RouteStop,
@@ -19,7 +18,7 @@
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
-  import { pollCommand, type Poller } from "./poll";
+  import { LiveAnswer, now } from "./liveAnswer.svelte";
   import { routeMap, type RouteMap } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -41,53 +40,34 @@
     onstar?: (stop: StarTarget) => void;
   } = $props();
 
-  let shown = $state<Route | null>(null);
+  const live = new LiveAnswer<Route>();
   let lines = $state<RouteLine[]>([]);
   const showListWithoutLine = () => {};
-  let error = $state<CommandError | null>(null);
-  let updatedAt = $state(0);
-  let now = $state(Date.now());
   let chosen = $state<RouteId | null>(null);
-  let poller: Poller | undefined;
 
   $effect(() => {
     const group = target.routeGroup;
     let current = true;
-    poller = pollCommand((priority) => route(group, priority), REFRESH_MS, {
-      answer: (result) => {
-        shown = result;
-        updatedAt = answeredAtMs(result);
-        now = Date.now();
-        error = null;
-      },
-      error: (err) => (error = err),
-    });
+    const stop = live.start((priority) => route(group, priority), REFRESH_MS);
     routeLine(group).then((result) => {
       if (current) lines = result;
     }, showListWithoutLine);
     return () => {
       current = false;
-      poller?.stop();
+      stop();
     };
-  });
-
-  $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
-    return () => clearInterval(tick);
   });
 
   const selectedId = $derived(chosen ?? target.routeId);
   const direction = $derived(
-    shown?.directions.find((d) => d.routeId === selectedId) ??
-      shown?.directions[0],
+    live.answer?.directions.find((d) => d.routeId === selectedId) ??
+      live.answer?.directions[0],
   );
-  const elapsedS = $derived(
-    Math.max(0, Math.floor((now - updatedAt) / MS_PER_SECOND)),
-  );
-  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 
   $effect(() => {
-    map = direction ? routeMap({ direction, lines, elapsedS }) : null;
+    map = direction
+      ? routeMap({ direction, lines, elapsedS: live.elapsedS })
+      : null;
   });
 
   type Item =
@@ -103,7 +83,7 @@
   const items: Item[] = $derived.by(() => {
     if (!direction) return [];
     const ages = new Map(
-      direction.vehicles.map((v) => [v.plate, v.positionAgeS + elapsedS]),
+      direction.vehicles.map((v) => [v.plate, v.positionAgeS + live.elapsedS]),
     );
     return direction.stops.flatMap((stop, i): Item[] => {
       const ageS = stop.vehiclePlate ? ages.get(stop.vehiclePlate) : undefined;
@@ -114,7 +94,7 @@
       const buses = direction.vehicles
         .filter((v) => v.afterStop === i)
         .map((vehicle): Item => {
-          const ageS = vehicle.positionAgeS + elapsedS;
+          const ageS = vehicle.positionAgeS + live.elapsedS;
           return { kind: "bus", key: `bus:${vehicle.plate}`, vehicle, ageS };
         });
       const star = {
@@ -128,8 +108,8 @@
   });
 
   const caption = $derived(
-    shown && direction
-      ? `${shown.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
+    live.answer && direction
+      ? `${live.answer.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
       : "",
   );
 </script>
@@ -162,9 +142,9 @@
       </div>
     {/if}
   </header>
-  {#if shown && direction}
+  {#if live.answer && direction}
     <div class="tb-tabs tabs" role="tablist">
-      {#each shown.directions as d (d.routeId)}
+      {#each live.answer.directions as d (d.routeId)}
         <button
           class="tb-tab"
           class:is-active={d.routeId === direction.routeId}
@@ -178,12 +158,17 @@
       {/each}
     </div>
   {/if}
-  {#if shown || error}
+  {#if live.answer || live.error}
     <div class="top-line">
-      <UpdateStatus {updatedAt} {now} {error} onretry={() => poller?.now()} />
+      <UpdateStatus
+        updatedAt={live.answeredAtMs}
+        now={now()}
+        error={live.error}
+        onretry={() => live.retry()}
+      />
     </div>
   {/if}
-  {#if shown && direction}
+  {#if live.answer && direction}
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
         <div class="tb-row stop" class:with-star={onstar}>
@@ -194,7 +179,7 @@
           </span>
           <EtaCell
             eta={item.stop.eta}
-            {freshness}
+            freshness={live.freshness}
             check={item.stop.check}
             aging={item.aging}
           />
@@ -217,7 +202,7 @@
         </div>
       {/if}
     {/each}
-  {:else if !error}
+  {:else if !live.error}
     <p class="body-sm muted message">…</p>
   {/if}
 </div>

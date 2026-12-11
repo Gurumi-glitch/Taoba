@@ -43,13 +43,16 @@ const BACKED: Evidence = {
 };
 
 let asked: string[] = [];
+let checked: string[] = [];
 let openRow: OpenRow;
 let stop: () => void;
 
 beforeEach(() => {
   asked = [];
-  mockIPC((cmd) => {
+  checked = [];
+  mockIPC((cmd, args) => {
     asked.push(cmd);
+    if (cmd === "evidence") checked.push(stopOf(args));
     if (cmd === "route_line") return LINES;
     if (cmd === "evidence") return BACKED;
     return undefined;
@@ -61,7 +64,14 @@ beforeEach(() => {
 afterEach(() => {
   stop();
   clearMocks();
+  vi.useRealTimers();
 });
+
+function stopOf(args: unknown): string {
+  return typeof args === "object" && args !== null && "stopId" in args
+    ? String(args.stopId)
+    : "";
+}
 
 function toggle(): void {
   openRow.toggle(ROW, HERE);
@@ -96,4 +106,17 @@ test("tapping the open row again closes it and clears the map", async () => {
   expect(openRow.opened).toBeNull();
   expect(openRow.evidence).toBeNull();
   expect(openRow.map).toBeNull();
+});
+
+test("opening another row stops the old row's check and starts its own", async () => {
+  vi.useFakeTimers();
+  toggle();
+  await vi.advanceTimersByTimeAsync(0);
+  const other = { ...ROW, stopId: "LHY30101-other" };
+
+  openRow.toggle(other, HERE);
+  flushSync();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(checked).toEqual([ROW.stopId, other.stopId, other.stopId]);
 });

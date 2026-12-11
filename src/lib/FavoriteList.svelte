@@ -7,10 +7,9 @@
   } from "./api";
   import type {
     Check,
-    CommandError,
     Favorite,
     FavoriteRow,
-    FavoriteStation,
+    FavoriteTimes,
     Route,
     RouteGroup,
     StopId,
@@ -19,7 +18,8 @@
   import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
   import { OpenRow } from "./openRow.svelte";
-  import { poll, pollCommand, type Poller } from "./poll";
+  import { LiveAnswer, now } from "./liveAnswer.svelte";
+  import { poll } from "./poll";
   import type { RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -49,26 +49,13 @@
 
   type Checked = { route: Route; at: number };
 
-  let shown = $state<FavoriteStation[]>([]);
+  const live = new LiveAnswer<FavoriteTimes>();
   let checked = $state<Record<RouteGroup, Checked>>({});
-  let error = $state<CommandError | null>(null);
-  let updatedAt = $state(0);
-  let now = $state(Date.now());
-  let poller: Poller | undefined;
   const openRow = new OpenRow();
 
   $effect(() => {
     if (favorites.length === 0) return;
-    poller = pollCommand(favoriteTimes, REFRESH_MS, {
-      answer: (result) => {
-        shown = result.stations;
-        updatedAt = answeredAtMs(result);
-        now = Date.now();
-        error = null;
-      },
-      error: (err) => (error = err),
-    });
-    return () => poller?.stop();
+    return live.start(favoriteTimes, REFRESH_MS);
   });
 
   $effect(() => {
@@ -95,18 +82,11 @@
   });
 
   $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
-    return () => clearInterval(tick);
-  });
-
-  $effect(() => {
     bus = openRow.map;
   });
 
-  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
-
   const stations = $derived.by(() => {
-    const listed = shown.map((station) => ({
+    const listed = (live.answer?.stations ?? []).map((station) => ({
       station,
       metres:
         rider.kind === "found"
@@ -125,7 +105,7 @@
     if (!found || !direction || !stop) return { check: UNCHECKED, aging: null };
     const bus = direction.vehicles.find((v) => v.plate === stop.vehiclePlate);
     const ageS = bus
-      ? bus.positionAgeS + Math.floor((now - found.at) / MS_PER_SECOND)
+      ? bus.positionAgeS + Math.floor((now() - found.at) / MS_PER_SECOND)
       : 0;
     const aging =
       freshnessOf(ageS * MS_PER_SECOND) === "fresh" ? null : positionAge(ageS);
@@ -145,8 +125,13 @@
     </button>
   </div>
 {:else}
-  {#if updatedAt !== 0 || error}
-    <UpdateStatus {updatedAt} {now} {error} onretry={() => poller?.now()} />
+  {#if live.answeredAtMs !== 0 || live.error}
+    <UpdateStatus
+      updatedAt={live.answeredAtMs}
+      now={now()}
+      error={live.error}
+      onretry={() => live.retry()}
+    />
   {/if}
   {#each stations as { station, metres } (station.stopId)}
     <a
@@ -170,7 +155,7 @@
           : checkOf(row)}
       <StopRow
         {row}
-        {freshness}
+        freshness={live.freshness}
         {onroute}
         check={found.check}
         aging={found.aging}
