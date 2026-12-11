@@ -12,7 +12,7 @@
     evidence: Evidence | null;
     error: CommandError | null;
     elapsedS: number;
-    onshow: (at: Point) => void;
+    onshow?: (at: Point) => void;
     tripChangesKnown: boolean;
   } = $props();
 
@@ -54,7 +54,7 @@
         {/each}
       </dd>
     </dl>
-    {#if vehicle}
+    {#if vehicle && onshow}
       <div class="actions">
         <button
           class="tb-btn"

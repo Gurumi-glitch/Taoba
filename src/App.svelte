@@ -208,6 +208,7 @@
 
   function showTab(next: Tab): void {
     tab = next;
+    query = "";
     closeStation();
   }
 
@@ -339,7 +340,7 @@
       onstation={openStationAt}
     />
   {:else}
-    {#if !searching && (layout === "desktop" || openStation === null)}
+    {#if layout === "desktop" || (!searching && openStation === null)}
       <div class="tb-tabs" role="tablist">
         {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
           <button
@@ -383,11 +384,11 @@
     {:else if openStation !== null}
       <StationView
         stopId={openStation}
-        onback={layout === "phone" || searching ? closeStation : undefined}
+        onback={layout === "phone" ? closeStation : undefined}
         {backTo}
         onroute={({ routeGroup, routeId, routeNo }, stationName) =>
           openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
-        onshow={(at) => (focus = at)}
+        onshow={layout === "phone" ? (at) => (focus = at) : undefined}
         bind:shown={station}
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}

@@ -645,6 +645,22 @@ test("picking a Station opens the Station view", async () => {
   });
 });
 
+test("on a desktop a Station picked from search keeps the tabs, no back", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await searchFor("東山");
+
+  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  expect(screen.getByRole("tab", { name: "附近" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "回到搜尋結果" })).toBeNull();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
 test("a search with no match says so, and clearing it returns to 附近", async () => {
   render(App);
   const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });

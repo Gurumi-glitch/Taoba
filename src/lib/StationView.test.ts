@@ -6,6 +6,7 @@ import type {
   CommandError,
   Eta,
   Evidence,
+  Point,
   Pole,
   Row,
   Station,
@@ -406,7 +407,10 @@ describe("the Evidence panel", () => {
     return found;
   }
 
-  async function open(routeNo: string, onshow = vi.fn()): Promise<HTMLElement> {
+  async function open(
+    routeNo: string,
+    onshow?: (at: Point) => void,
+  ): Promise<HTMLElement> {
     const { container } = render(StationView, {
       onroute: () => {},
       onshow,
@@ -498,6 +502,13 @@ describe("the Evidence panel", () => {
     await fireEvent.click(screen.getByRole("button", { name: "在地圖上看" }));
 
     expect(onshow).toHaveBeenCalledWith({ lat: 24.96, lon: 121.24 });
+  });
+
+  test("without a map to centre there is no 在地圖上看", async () => {
+    await open("5068");
+
+    expect(screen.getByText("EAL-0573")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "在地圖上看" })).toBeNull();
   });
 
   test("a row with no backing vehicle says so", async () => {

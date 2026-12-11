@@ -26,7 +26,7 @@
     onback,
     backTo = "附近",
     onroute,
-    onshow = () => {},
+    onshow,
     shown = $bindable(null),
     updatedAt = $bindable(0),
     selected = $bindable(null),
