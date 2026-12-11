@@ -45,9 +45,11 @@ parts or none.
 
 GitHub skips every workflow when the head commit of a push or pull request
 event contains the bracketed `skip ci` string anywhere, even in a sentence that
-only mentions it. Use it only on a planning commit, such as an ADR or a spec,
-pushed to `main` before implementation starts. Never leave it at the head of a
-branch you push for a pull request.
+only mentions it. Use it only on a commit pushed to `main` that changes no
+code: documentation, an ADR or spec, images and other assets. Source, tests,
+scripts, `.github/workflows/`, dependencies and build or app configuration
+count as code. Never leave it at the head of a branch you push for a pull
+request.
 
 ## Example
 
