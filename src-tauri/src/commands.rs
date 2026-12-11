@@ -641,6 +641,60 @@ mod tests {
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
     }
 
+    const SITE_DELAY: Duration = Duration::from_millis(300);
+
+    async fn answer_route_slowly(site: &MockServer, response: ResponseTemplate) {
+        answer_at(site, ROUTE_LIVE, response.set_delay(SITE_DELAY)).await;
+    }
+
+    #[tokio::test]
+    async fn screens_asking_for_one_route_at_once_share_one_request() {
+        let site = fake_site().await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        let ok = ResponseTemplate::new(200).set_body_json(&live);
+        answer_route_slowly(&site, ok).await;
+        let app = app_for(&site);
+        let group = || RouteGroup(ROUTE_1.to_owned());
+
+        let (shown, checked) = tokio::join!(
+            route(app.state(), app.state(), app.state(), group(), TAP),
+            check_route(app.state(), app.state(), group()),
+        );
+
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        assert_eq!(to_ui(shown).unwrap(), to_ui(checked).unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_failed_shared_request_reaches_both_screens_and_is_not_kept() {
+        let site = fake_site().await;
+        answer_route_slowly(&site, ResponseTemplate::new(500)).await;
+        let app = app_for(&site);
+
+        let (shown, checked) =
+            tokio::join!(to_route(&app, ROUTE_1), run_check_route(&app, ROUTE_1));
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        assert_eq!(shown.unwrap_err(), checked.unwrap_err());
+
+        to_route(&app, ROUTE_1).await.unwrap_err();
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
+    #[tokio::test]
+    async fn screens_asking_for_different_routes_at_once_ask_separately() {
+        let site = fake_site().await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        let ok = ResponseTemplate::new(200).set_body_json(&live);
+        answer_route_slowly(&site, ok).await;
+        let app = app_for(&site);
+
+        let (one, other) = tokio::join!(to_route(&app, ROUTE_1), to_route(&app, "LHY30301"));
+        one.unwrap();
+        other.unwrap();
+
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
     #[tokio::test]
     async fn a_station_fetched_under_20_s_ago_is_not_asked_again() {
         let site = site_at_13209().await;
