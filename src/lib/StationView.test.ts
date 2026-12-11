@@ -15,6 +15,18 @@ import StationView from "./StationView.svelte";
 
 afterEach(clearMocks);
 
+const scrolled: Element[] = [];
+
+beforeEach(() => {
+  scrolled.length = 0;
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: function (this: Element) {
+      scrolled.push(this);
+    },
+  });
+});
+
 function pole(id: string, letter: string | null): Pole {
   return {
     id,
@@ -144,6 +156,18 @@ test("a selected Pole's rows move to the top, still in time order", async () => 
     true,
     false,
     false,
+  ]);
+});
+
+test("picking a Pole scrolls its rows' heading into view", async () => {
+  serve(THREE_POLES);
+  const view = render(StationView, { onroute: () => {}, stopId: "13209" });
+  await screen.findByText("復興中正路口(桃園火車站)");
+
+  await view.rerender({ selected: "1341" });
+
+  expect(scrolled.map((e) => e.textContent?.trim())).toEqual([
+    expect.stringContaining("站牌 B 的車"),
   ]);
 });
 

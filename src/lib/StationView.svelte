@@ -131,6 +131,13 @@
   const picked = $derived(
     shown?.poles.find((p) => p.id === selected && p.letter) ?? null,
   );
+  const pickedLetter = $derived(picked?.letter ?? null);
+  let pickedHeading = $state<HTMLElement>();
+
+  $effect(() => {
+    if (pickedLetter) pickedHeading?.scrollIntoView({ block: "nearest" });
+  });
+
   const top: Row[] = $derived(
     shown?.rows.filter((r) => picked && r.pole === picked.id) ?? [],
   );
@@ -215,7 +222,7 @@
   {/if}
   {#if shown}
     {#if picked}
-      <div class="tb-section picked">
+      <div class="tb-section picked" bind:this={pickedHeading}>
         <span class="ink">站牌 {picked.letter} 的車</span>
         <button
           class="show-all"
