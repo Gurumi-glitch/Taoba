@@ -5,3 +5,4 @@ tools/eta-logger/
 BRIEF.md
 node_modules/
 dist/
+.claude/worktrees/
