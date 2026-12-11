@@ -1404,6 +1404,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_failed_reason_request_is_not_repeated_on_the_next_refresh() {
+        let site = fake_site().await;
+        let sch = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+        answer_at(&site, SCH_CHANGE, sch).await;
+        answer_at(&site, TT_CHANGE, ResponseTemplate::new(400)).await;
+        let app = app_for(&site);
+        let sent = || async {
+            let tt = route_ids_sent(&site, TT_CHANGE).await.len();
+            (tt, session_loads(&site).await)
+        };
+
+        station_at(&app, &site, "2026-12-10T18:05:00").await;
+        let first = sent().await;
+        let station = station_at(&app, &site, "2026-12-10T18:06:00").await;
+
+        assert_eq!(sent().await, first);
+        assert_eq!(row_of(&station, "101")["eta"]["kind"], "cancelled");
+    }
+
+    #[tokio::test]
+    async fn a_failed_reason_request_is_asked_again_after_5_minutes() {
+        let site = fake_site().await;
+        let sch = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+        answer_at(&site, SCH_CHANGE, sch).await;
+        answer_at(&site, TT_CHANGE, ResponseTemplate::new(503)).await;
+        let app = app_for(&site);
+
+        station_at(&app, &site, "2026-12-10T18:05:00").await;
+        station_at(&app, &site, "2026-12-10T18:10:00").await;
+
+        assert_eq!(route_ids_sent(&site, TT_CHANGE).await.len(), 2);
+    }
+
+    #[tokio::test]
     async fn trip_changes_the_site_refuses_are_unknown_and_change_no_row() {
         let site = fake_site().await;
         let arrivals = station_101_waits_for("2026-12-10T18:05:00", "18:45");
