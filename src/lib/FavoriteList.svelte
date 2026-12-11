@@ -1,7 +1,8 @@
 <!--
   The 最愛 tab: each Station with Favorites, nearest first when the rider's
   location is known, else in the order added, with its rows in time order.
-  Every row is checked against the buses of its route.
+  Every row is checked against the buses of its route; tapping a row opens
+  its Evidence panel.
 -->
 <script lang="ts">
   import { answeredAt, checkRoute, favoriteTimes, isCommandError } from "./api";
@@ -11,12 +12,15 @@
     Favorite,
     FavoriteRow,
     FavoriteStation,
+    Point,
     Route,
     RouteGroup,
     StopId,
   } from "./bindings/ipc";
   import { ago, freshnessOf } from "./EtaCell.svelte";
+  import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
+  import { OpenRow } from "./openRow.svelte";
   import { poll, pollCommand, type Poller } from "./poll";
   import { FRESH_S } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
@@ -34,6 +38,7 @@
     onroute,
     onremove,
     onnearby,
+    onshow = () => {},
   }: {
     favorites: Favorite[];
     rider: Rider;
@@ -43,6 +48,8 @@
     onremove: (favorite: Pick<Favorite, "station" | "routeGroup">) => void;
     /** Switches to the 附近 tab. */
     onnearby: () => void;
+    /** Centres the map on a bus. */
+    onshow?: (at: Point) => void;
   } = $props();
 
   /** A route's buses and when they were fetched, in ms since the epoch. */
@@ -54,6 +61,7 @@
   let updatedAt = $state(0);
   let now = $state(Date.now());
   let poller: Poller | undefined;
+  const openRow = new OpenRow();
 
   $effect(() => {
     if (favorites.length === 0) return;
@@ -98,6 +106,9 @@
   });
 
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
+  const checkedS = $derived(
+    Math.max(0, Math.floor((now - openRow.checkedAt) / 1000)),
+  );
 
   /** The Stations, each with its distance when the rider is found. */
   const stations = $derived.by(() => {
@@ -159,15 +170,27 @@
     </a>
     {#each station.rows as row (row.routeId)}
       {@const found = checkOf(row)}
+      {@const open = openRow.isOpen(row)}
       <StopRow
         {row}
         {freshness}
         {onroute}
         check={found.check}
         aging={found.aging}
+        {open}
+        ontoggle={() => openRow.toggle(row)}
         letter={row.letter}
         centered
       />
+      {#if open}
+        <EvidencePanel
+          evidence={openRow.evidence}
+          error={openRow.error}
+          elapsedS={checkedS}
+          {onshow}
+          tripChangesKnown={row.tripChangesKnown}
+        />
+      {/if}
     {/each}
     {#each station.missing as lost (lost.routeGroup)}
       <div class="tb-row missing">

@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { answeredAt, evidence as evidenceOf, station } from "./api";
+  import { answeredAt, station } from "./api";
   import type {
     Check,
     CommandError,
-    Evidence,
     Point,
     PoleId,
     Row,
@@ -13,17 +12,13 @@
   import { pollCommand, type Poller } from "./poll";
   import { ago, freshnessOf } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
+  import { OpenRow } from "./openRow.svelte";
   import { busMap, FRESH_S, type RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   const REFRESH_MS = 20_000;
-  /** How often the open row's route is checked again. */
-  const CHECK_MS = 60_000;
   const UNCHECKED: Check = { kind: "unchecked" };
-
-  /** The row whose Evidence panel is open. */
-  type Opened = Pick<Row, "routeGroup" | "routeId" | "stopId">;
 
   let {
     stopId,
@@ -60,14 +55,11 @@
   let updatedAt = $state(0);
   let now = $state(Date.now());
   let poller: Poller | undefined;
-  let opened = $state<Opened | null>(null);
-  let evidence = $state<Evidence | null>(null);
-  let evidenceError = $state<CommandError | null>(null);
-  let checkedAt = $state(0);
+  const openRow = new OpenRow();
 
   $effect(() => {
     const id = stopId;
-    opened = null;
+    openRow.opened = null;
     poller = pollCommand(() => station(id), REFRESH_MS, {
       answer: (result) => {
         shown = result;
@@ -85,49 +77,17 @@
     return () => clearInterval(tick);
   });
 
-  $effect(() => {
-    const target = opened;
-    evidence = null;
-    evidenceError = null;
-    if (!target) return;
-    const checker = pollCommand(
-      () =>
-        evidenceOf({
-          group: target.routeGroup,
-          routeId: target.routeId,
-          stopId: target.stopId,
-        }),
-      CHECK_MS,
-      {
-        answer: (result) => {
-          evidence = result;
-          checkedAt = answeredAt(result);
-          evidenceError = null;
-        },
-        error: (err) => (evidenceError = err),
-      },
-    );
-    return () => checker.stop();
-  });
-
-  function toggle(row: Row): void {
-    opened =
-      opened?.routeId === row.routeId
-        ? null
-        : {
-            routeGroup: row.routeGroup,
-            routeId: row.routeId,
-            stopId: row.stopId,
-          };
-  }
-
-  const checkedS = $derived(Math.max(0, Math.floor((now - checkedAt) / 1000)));
+  const checkedS = $derived(
+    Math.max(0, Math.floor((now - openRow.checkedAt) / 1000)),
+  );
   const busAgeS = $derived(
-    evidence?.vehicle ? evidence.vehicle.positionAgeS + checkedS : null,
+    openRow.evidence?.vehicle
+      ? openRow.evidence.vehicle.positionAgeS + checkedS
+      : null,
   );
 
   $effect(() => {
-    const vehicle = evidence?.vehicle;
+    const vehicle = openRow.evidence?.vehicle;
     bus =
       vehicle && busAgeS !== null
         ? busMap({
@@ -165,19 +125,19 @@
 </script>
 
 {#snippet stopRow(row: Row)}
-  {@const open = row.routeId === opened?.routeId}
+  {@const open = openRow.isOpen(row)}
   <StopRow
     {row}
     {freshness}
     onroute={(r) => {
       if (shown) onroute(r, shown.name);
     }}
-    check={open ? (evidence?.check ?? UNCHECKED) : UNCHECKED}
+    check={open ? (openRow.evidence?.check ?? UNCHECKED) : UNCHECKED}
     aging={open && busAgeS !== null && busAgeS > FRESH_S
       ? `位置 ${ago(busAgeS)}`
       : null}
     {open}
-    ontoggle={() => toggle(row)}
+    ontoggle={() => openRow.toggle(row)}
     letter={letters.get(row.pole) ?? null}
     selected={row.pole === picked?.id}
     starred={isStarred(row)}
@@ -185,8 +145,8 @@
   />
   {#if open}
     <EvidencePanel
-      {evidence}
-      error={evidenceError}
+      evidence={openRow.evidence}
+      error={openRow.error}
       elapsedS={checkedS}
       {onshow}
       tripChangesKnown={row.tripChangesKnown}

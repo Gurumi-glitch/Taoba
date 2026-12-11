@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type {
   Check,
+  Evidence,
   Favorite,
   FavoriteRow,
   FavoriteStation,
@@ -97,11 +98,32 @@ function route1(check: Check): Route {
 
 let routeAnswer: Promise<Route>;
 
+const BACKED: Evidence = {
+  check: { kind: "backed", slip: null, stalledMinutes: null },
+  vehicle: {
+    plate: "EAL-0573",
+    position: { lat: 24.96, lon: 121.24 },
+    positionAgeS: 9,
+    speed: 18.2,
+    passed: { name: "桃園公車站", stopsAway: 5 },
+  },
+  history: [],
+  ageS: 0,
+};
+
+/** The arguments of each `evidence` command sent. */
+let evidenceAsked: unknown[] = [];
+
 beforeEach(() => {
   routeAnswer = new Promise(() => {});
-  mockIPC((cmd) => {
+  evidenceAsked = [];
+  mockIPC((cmd, args) => {
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
+    if (cmd === "evidence") {
+      evidenceAsked.push(args);
+      return BACKED;
+    }
     return undefined;
   });
 });
@@ -163,6 +185,29 @@ test("a row shows what checking it against the buses found", async () => {
 
   await screen.findByText("沒有車在路上");
   expect(listed(container)[2]).toBe("1 B 往 桃園 沒有車在路上 12 分 網站預估");
+});
+
+test("tapping a row opens its Evidence panel and checks its ETA", async () => {
+  const onshow = vi.fn();
+  const { container } = show({ onshow });
+  await screen.findByText("東山里");
+
+  const opener = screen.getByRole("button", { name: /往 中壢分局/ });
+  await fireEvent.click(opener);
+
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  expect(evidenceAsked).toEqual([
+    {
+      group: "LHY30101,LHY30102",
+      routeId: "LHY30101",
+      stopId: "LHY30101-stop",
+    },
+  ]);
+  await fireEvent.click(screen.getByRole("button", { name: /在地圖上看/ }));
+  expect(onshow).toHaveBeenCalledWith({ lat: 24.96, lon: 121.24 });
+  await fireEvent.click(opener);
+  expect(container.querySelector(".tb-evidence")).toBeNull();
 });
 
 test("移除 removes the Favorite the site no longer finds", async () => {

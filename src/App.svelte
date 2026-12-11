@@ -372,6 +372,7 @@
           (route = { routeGroup, routeId, routeNo, backTo })}
         onremove={(f) => void changeFavorites(removeFavorite(f))}
         onnearby={() => showTab("nearby")}
+        onshow={(at) => (focus = at)}
       />
     {:else if openStation === null && tab === "nearby"}
       <NearbyList
