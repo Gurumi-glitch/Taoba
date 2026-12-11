@@ -208,6 +208,7 @@ const EVIDENCE_T105: Evidence = {
 let saved: Favorite[] = [];
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
+let stationsAnswer: ListedStation[] = STATIONS;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -264,7 +265,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "routes":
         return ROUTES;
       case "stations":
-        return STATIONS;
+        return stationsAnswer;
       case "favorites":
       case "add_favorite":
       case "remove_favorite":
@@ -332,6 +333,7 @@ beforeEach(() => {
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
   fixAt = RIDER;
+  stationsAnswer = STATIONS;
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -788,6 +790,18 @@ test("starting a search from an open Station closes it", async () => {
     screen.queryByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeNull();
   expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a one-character search shows 50 Stations and says how many more", async () => {
+  stationsAnswer = Array.from({ length: 877 }, (_, i) => ({
+    name: `中山路${i}`,
+    stopId: `${i}`,
+    at: TAOYUAN_STATION,
+  }));
+  render(App);
+
+  expect(await searchFor("路")).toHaveLength(50);
+  expect(screen.getByText("還有 827 筆，請輸入更多字")).toBeTruthy();
 });
 
 test("on a desktop the search box sits in the panel", () => {
