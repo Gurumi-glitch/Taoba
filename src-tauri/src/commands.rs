@@ -541,6 +541,37 @@ mod tests {
         assert_eq!(go_check(&route, 15), &backed());
     }
 
+    const NEXT_LOOP: [(&str, &str); 3] = [
+        ("2026-12-10T16:40:14", "7分"),
+        ("2026-12-10T16:47:14", "進站中"),
+        ("2026-12-10T16:48:14", "58分"),
+    ];
+
+    async fn read_next_loop(
+        site: &MockServer,
+        app: &tauri::App<tauri::test::MockRuntime>,
+    ) -> Value {
+        let mut route = Value::Null;
+        for (server_time, time) in NEXT_LOOP {
+            let live = route_1_at(server_time, |live| {
+                live["go"][15]["time"] = json!([time, ""]);
+            });
+            answer_route(site, &live).await;
+            route = to_route(app, ROUTE_1).await.unwrap();
+        }
+        route
+    }
+
+    #[tokio::test]
+    async fn the_same_vehicle_on_its_next_loop_has_not_slipped() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+
+        let route = read_next_loop(&site, &app).await;
+
+        assert_eq!(go_check(&route, 15)["slip"], Value::Null);
+    }
+
     fn eal_0575(live: &mut Value) -> &mut Value {
         let vehicles = live["vehicles"]["go"].as_array_mut().unwrap();
         vehicles
@@ -713,6 +744,22 @@ mod tests {
                 ],
                 "ageS": 0,
             })
+        );
+    }
+
+    #[tokio::test]
+    async fn evidence_of_the_next_loop_shows_only_its_own_etas() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        read_next_loop(&site, &app).await;
+
+        let found = to_evidence(&app, STOP_16).await.unwrap();
+
+        assert_eq!(
+            found["history"],
+            json!([
+                {"hour": 16, "minute": 48, "eta": {"kind": "minutes", "value": 58}},
+            ])
         );
     }
 
