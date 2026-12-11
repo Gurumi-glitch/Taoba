@@ -533,27 +533,6 @@ describe("the Evidence panel", () => {
     expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
   });
 
-  test("a Station opened for a row shows that row's evidence at once", async () => {
-    const { container } = render(StationView, {
-      onroute: () => {},
-      stopId: "4856",
-      openedRow: {
-        routeGroup: "R5068",
-        routeId: "R5068",
-        routeNo: "5068",
-        stopId: "3504-1",
-      },
-    });
-    await advance(0);
-
-    const opener = rowOf(container, "5068").querySelector("[aria-expanded]");
-    expect(opener?.getAttribute("aria-expanded")).toBe("true");
-    expect(checked).toEqual([
-      { group: "R5068", routeId: "R5068", stopId: "3504-1", priority: "tap" },
-    ]);
-    expect(screen.getByText("EAL-0573")).toBeTruthy();
-  });
-
   test("a row with no backing vehicle says so", async () => {
     evidence = UNBACKED;
     const container = await open("5068");

@@ -747,26 +747,28 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
-test("tapping a 最愛 row opens its Station with that row's evidence", async () => {
+test("tapping a 最愛 row opens it in place on 最愛, and again closes it", async () => {
   saved = [T105_AT_13209];
   render(App);
+  const opener = await screen.findByRole("button", { name: /往 桃園區公所/ });
 
-  await fireEvent.click(
-    await screen.findByRole("button", { name: /往 桃園區公所/ }),
-  );
+  await fireEvent.click(opener);
 
-  expect(
-    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
-  ).toBeTruthy();
   expect(await screen.findByText("EAL-0573")).toBeTruthy();
-  const opener = screen.getByRole("button", { name: /往 桃園區公所/ });
   expect(opener.getAttribute("aria-expanded")).toBe("true");
-  expect(sent.find((s) => s.cmd === "evidence")?.args).toEqual({
+  const tab = screen.getByRole("tab", { name: "最愛" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+  expect(document.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+  expect(asked("station")).toBe(false);
+  expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
     group: "LHY10501",
-    routeId: "LHY10501",
-    stopId: "13209",
-    priority: "tap",
   });
+
+  await fireEvent.click(opener);
+
+  expect(opener.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByText("EAL-0573")).toBeNull();
 });
 
 function backgroundThenForeground(): void {

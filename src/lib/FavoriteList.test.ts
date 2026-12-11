@@ -11,6 +11,7 @@ import type {
 } from "./bindings/ipc";
 import FavoriteList from "./FavoriteList.svelte";
 import type { Rider } from "./location";
+import type { RouteMap } from "./routeMap";
 
 const SAVED: Favorite[] = [
   {
@@ -117,6 +118,7 @@ beforeEach(() => {
   mockIPC((cmd, args) => {
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
+    if (cmd === "route_line") return [];
     if (cmd === "evidence") {
       evidenceAsked.push(args);
       return BACKED;
@@ -183,22 +185,44 @@ test("a row shows what checking it against the buses found", async () => {
   expect(listed(container)[2]).toBe("1 B 往 桃園 沒有車在路上 12 分 網站預估");
 });
 
-test("tapping a row opens its Station with that row", async () => {
+test("tapping a row opens it in place, with its bus for the map", async () => {
   const onopen = vi.fn();
-  const { container } = show({ onopen });
-
-  await fireEvent.click(
-    await screen.findByRole("button", { name: /往 中壢分局/ }),
-  );
-
-  expect(onopen).toHaveBeenCalledWith("4856", {
-    routeGroup: "LHY30101,LHY30102",
-    routeId: "LHY30101",
-    routeNo: "1",
-    stopId: "LHY30101-stop",
+  const seen: { bus: RouteMap | null } = { bus: null };
+  const { container } = render(FavoriteList, {
+    favorites: SAVED,
+    rider: NOWHERE,
+    onopen,
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    get bus() {
+      return seen.bus;
+    },
+    set bus(next) {
+      seen.bus = next;
+    },
   });
+  const opener = await screen.findByRole("button", { name: /往 中壢分局/ });
+
+  await fireEvent.click(opener);
+
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+  expect(opener.getAttribute("aria-expanded")).toBe("true");
+  expect(evidenceAsked).toEqual([
+    {
+      group: "LHY30101,LHY30102",
+      routeId: "LHY30101",
+      stopId: "LHY30101-stop",
+      priority: "tap",
+    },
+  ]);
+  expect(seen.bus?.buses.map((b) => b.chip)).toEqual(["1 · EAL-0573"]);
+  expect(onopen).not.toHaveBeenCalled();
+
+  await fireEvent.click(opener);
+
   expect(container.querySelector(".tb-evidence")).toBeNull();
-  expect(evidenceAsked).toEqual([]);
+  expect(seen.bus).toBeNull();
 });
 
 test("移除 removes the Favorite the site no longer finds", async () => {

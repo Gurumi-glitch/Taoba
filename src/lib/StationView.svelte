@@ -1,19 +1,18 @@
 <script lang="ts">
-  import { answeredAtMs, routeLine, station } from "./api";
+  import { answeredAtMs, station } from "./api";
   import type {
     Check,
     CommandError,
     PoleId,
     Row,
-    RouteLine,
     Station,
     StopId,
   } from "./bindings/ipc";
   import { pollCommand, type Poller } from "./poll";
-  import { freshnessOf, positionAge } from "./EtaCell.svelte";
+  import { freshnessOf } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
-  import { OpenRow, type Target } from "./openRow.svelte";
-  import { rowMap, type RouteMap } from "./routeMap";
+  import { OpenRow } from "./openRow.svelte";
+  import type { RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
@@ -26,7 +25,6 @@
     onback,
     backTo = "附近",
     onroute,
-    openedRow = null,
     shown = $bindable(null),
     updatedAt = $bindable(0),
     selected = $bindable(null),
@@ -38,7 +36,6 @@
     onback?: () => void;
     backTo?: string;
     onroute: (row: RowData, stationName: string) => void;
-    openedRow?: Target | null;
     shown?: Station | null;
     updatedAt?: number;
     selected?: PoleId | null;
@@ -54,7 +51,7 @@
 
   $effect(() => {
     const id = stopId;
-    openRow.opened = openedRow;
+    openRow.opened = null;
     poller = pollCommand((priority) => station(id, priority), REFRESH_MS, {
       answer: (result) => {
         shown = result;
@@ -72,56 +69,8 @@
     return () => clearInterval(tick);
   });
 
-  const checkedS = $derived(
-    Math.max(0, Math.floor((now - openRow.checkedAtMs) / MS_PER_SECOND)),
-  );
-  const busAgeS = $derived(
-    openRow.evidence?.vehicle
-      ? openRow.evidence.vehicle.positionAgeS + checkedS
-      : null,
-  );
-  const busAging = $derived(
-    busAgeS !== null && freshnessOf(busAgeS * MS_PER_SECOND) !== "fresh"
-      ? positionAge(busAgeS)
-      : null,
-  );
-
-  let lines = $state<RouteLine[]>([]);
-  const showRowWithoutLine = () => {};
-
   $effect(() => {
-    const group = openRow.opened?.routeGroup;
-    lines = [];
-    if (!group) return;
-    let current = true;
-    routeLine(group).then((result) => {
-      if (current) lines = result;
-    }, showRowWithoutLine);
-    return () => {
-      current = false;
-    };
-  });
-
-  $effect(() => {
-    const opened = openRow.opened;
-    const vehicle = openRow.evidence?.vehicle;
-    bus =
-      opened && shown
-        ? rowMap({
-            lines,
-            routeId: opened.routeId,
-            routeNo: opened.routeNo,
-            here: shown.position,
-            bus:
-              vehicle && busAgeS !== null
-                ? {
-                    plate: vehicle.plate,
-                    position: vehicle.position,
-                    ageS: busAgeS,
-                  }
-                : null,
-          })
-        : null;
+    bus = openRow.map;
   });
 
   const letters = $derived(
@@ -166,9 +115,11 @@
       if (shown) onroute(r, shown.name);
     }}
     check={open ? (openRow.evidence?.check ?? UNCHECKED) : UNCHECKED}
-    aging={open ? busAging : null}
+    aging={open ? openRow.aging : null}
     {open}
-    ontoggle={() => openRow.toggle(row)}
+    ontoggle={() => {
+      if (shown) openRow.toggle(row, shown.position);
+    }}
     letter={letters.get(row.pole) ?? null}
     selected={row.pole === picked?.id}
     starred={isStarred(row)}
@@ -178,7 +129,7 @@
     <EvidencePanel
       evidence={openRow.evidence}
       error={openRow.error}
-      elapsedS={checkedS}
+      elapsedS={openRow.elapsedS}
       tripChangesKnown={row.tripChangesKnown}
     />
   {/if}

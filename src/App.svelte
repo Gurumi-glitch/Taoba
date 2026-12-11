@@ -38,7 +38,6 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
-  import type { Target } from "./lib/openRow.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
@@ -63,7 +62,7 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeMap = $state<RouteMap | null>(null);
-  let stationBus = $state<RouteMap | null>(null);
+  let rowBus = $state<RouteMap | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
   );
@@ -83,7 +82,6 @@
   let error: CommandError | null = $state(null);
   let updatedAt = $state(0);
   let openStation: StopId | null = $state(null);
-  let openedRow: Target | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
   const searching = $derived(query.trim() !== "");
@@ -144,13 +142,12 @@
     void refresh("tap");
   }
 
-  function openStationAt(id: StopId, row: Target | null = null): void {
+  function openStationAt(id: StopId): void {
     openStation = id;
-    openedRow = row;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
-    stationBus = null;
+    rowBus = null;
     sheetStop = "station";
   }
 
@@ -162,11 +159,10 @@
 
   function closeStation(): void {
     openStation = null;
-    openedRow = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
-    stationBus = null;
+    rowBus = null;
     sheetStop = "half";
     if (panel) panel.scrollTop = 0;
   }
@@ -385,6 +381,7 @@
           openRoute({ routeGroup, routeId, routeNo, backTo })}
         onremove={(f) => void changeFavorites(removeFavorite(f))}
         onnearby={() => showTab("nearby")}
+        bind:bus={rowBus}
       />
     {:else if openStation === null && tab === "nearby"}
       <NearbyList
@@ -404,11 +401,10 @@
         {backTo}
         onroute={({ routeGroup, routeId, routeNo }, stationName) =>
           openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
-        {openedRow}
         bind:shown={station}
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}
-        bind:bus={stationBus}
+        bind:bus={rowBus}
         isStarred={(row) => savedAt(row) !== undefined}
         onstar={toggleStar}
       />
@@ -440,7 +436,7 @@
       {onmove}
       onlocate={goToRider}
       onsearch={panned ? searchArea : undefined}
-      route={route ? routeMap : stationBus}
+      route={route ? routeMap : rowBus}
       open={opened}
     />
   </div>
