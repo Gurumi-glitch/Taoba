@@ -1216,6 +1216,24 @@ mod tests {
         assert_eq!(ids.len(), 34);
     }
 
+    #[tokio::test]
+    async fn trip_change_batches_are_asked_at_the_same_time() {
+        const SITE_DELAY: Duration = Duration::from_secs(1);
+        let site = fake_site().await;
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "27分");
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        let sch = ResponseTemplate::new(200)
+            .set_body_json(sample("schChange.json"))
+            .set_delay(SITE_DELAY);
+        answer_at(&site, SCH_CHANGE, sch).await;
+        let started = std::time::Instant::now();
+
+        run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(route_ids_sent(&site, SCH_CHANGE).await.len(), 3);
+        assert!(started.elapsed() < SITE_DELAY * 2);
+    }
+
     async fn trip_change_app() -> (MockServer, tauri::App<tauri::test::MockRuntime>) {
         let site = fake_site().await;
         answer_trip_changes(&site).await;

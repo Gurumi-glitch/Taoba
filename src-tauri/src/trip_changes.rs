@@ -13,6 +13,7 @@ use crate::{
     },
     ebus, //
 };
+use futures_util::future::join_all;
 use std::{
     collections::{
         BTreeSet,
@@ -135,14 +136,16 @@ impl TripChanges {
                 .cloned()
                 .collect()
         };
-        for chunk in stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS) {
-            let found = ebus.sch_change(chunk).await;
-            if matches!(found, Err(ebus::Error::Busy)) {
-                return;
+        let chunks = stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS);
+        let asked = chunks.clone().map(|chunk| ebus.sch_change(chunk));
+        let answers = join_all(asked).await;
+        let wanting = {
+            let mut memory = self.memory();
+            for (chunk, found) in chunks.zip(answers) {
+                memory.keep_days(chunk, found, now);
             }
-            self.memory().keep_days(chunk, found, now);
-        }
-        let wanting = self.memory().wanting_reasons(rows, now);
+            memory.wanting_reasons(rows, now)
+        };
         for chunk in wanting.chunks(ebus::Client::TT_CHANGE_MAX_DIRECTIONS) {
             match ebus.tt_change(chunk).await {
                 Ok(found) => self.memory().keep_reasons(chunk, found, now),
