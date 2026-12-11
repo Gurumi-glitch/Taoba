@@ -1,15 +1,8 @@
 // Measures how fast the built UI draws the Map in headless Chromium.
 //   node scripts/map-bench.mjs base|new|record
-// It writes src-tauri/target/bench/map-<label>.json. Tauri IPC is answered
-// from src-tauri/golden/. The app's basemap protocol is stood in for by a
-// route that, like the Rust handler, answers from a tile folder that starts
-// empty each run and fetches a missing tile from NLSC. NLSC is replayed from
-// tiles recorded under src-tauri/target/bench/nlsc/, each answered after the
-// warm NLSC latency; a tile missing from the recording fails the run. The
-// record label fetches every NLSC tile live instead and records it. A view
-// counts as drawn at the last frame whose WebGL draw and uniform calls differ
-// from the frame before, so MapLibre repainting an unchanged picture does not
-// count.
+// MapLibre keeps repainting an unchanged picture for a while after tiles
+// change, so a view counts as drawn at the last frame whose WebGL draw and
+// uniform calls differ from the frame before.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -38,7 +31,6 @@ const DRAG_STEPS = 120;
 const DRAG_STEP_PX = 2;
 
 const label = process.argv[2];
-const out = `src-tauri/target/bench/map-${label}.json`;
 const recording = label === "record";
 const missing = new Set();
 
@@ -101,25 +93,34 @@ function watchTiles(page) {
   return tiles;
 }
 
-async function keep(file, body) {
+async function writeTile(file, body) {
   await mkdir(dirname(file), { recursive: true });
   await writeFile(file, body);
 }
 
-async function fromNlsc(route, url) {
-  const file = join(RECORDING, new URL(url).pathname);
-  if (!recording) {
-    const body = await readFile(file).catch(() => null);
-    if (!body) missing.add(url);
-    await sleep(NLSC_LATENCY_MS);
-    return body;
-  }
-  const nlsc = await route.fetch({ url }).catch(() => null);
-  if (!nlsc?.ok()) return null;
-  const body = await nlsc.body();
-  await keep(file, body);
+function recorded(url) {
+  return join(RECORDING, new URL(url).pathname);
+}
+
+async function replayNlsc(route, url) {
+  const body = await readFile(recorded(url)).catch(() => null);
+  if (!body) missing.add(url);
+  await sleep(NLSC_LATENCY_MS);
   return body;
 }
+
+async function recordNlsc(route, url) {
+  const nlsc = await route.fetch({ url }).catch(() => null);
+  if (!nlsc?.ok()) {
+    missing.add(url);
+    return null;
+  }
+  const body = await nlsc.body();
+  await writeTile(recorded(url), body);
+  return body;
+}
+
+const fromNlsc = recording ? recordNlsc : replayNlsc;
 
 function answer(route, body) {
   if (!body) return route.fulfill({ status: 502, headers: ANY_ORIGIN });
@@ -138,7 +139,7 @@ async function answerTile(route, dir) {
   if (kept) return answer(route, kept);
   const url = `${NLSC_WMTS}${layer}/default/GoogleMapsCompatible/${z}/${y}/${x}`;
   const body = await fromNlsc(route, url);
-  if (body) await keep(file, body);
+  if (body) await writeTile(file, body);
   return answer(route, body);
 }
 
@@ -153,7 +154,8 @@ async function settle({ page, tiles }, since) {
     const arrived = tiles.done.filter((t) => t.at >= since);
     const lastTile = Math.max(since, ...arrived.map((t) => t.at));
     const quiet = Date.now() - last >= SETTLE_MS;
-    if (tiles.pending.size === 0 && last > lastTile && quiet) {
+    const drawn = last > lastTile && changedAt >= since;
+    if (tiles.pending.size === 0 && drawn && quiet) {
       return { ms: changedAt - since, tiles: arrived.map((t) => t.ms) };
     }
   }
@@ -234,7 +236,7 @@ async function run(browser, answers, url) {
   await rm(dir, { recursive: true });
   if (missing.size > 0) {
     throw new Error(
-      `tiles missing from ${RECORDING}; run node scripts/map-bench.mjs record: ${[...missing].join(" ")}`,
+      `tiles not in ${RECORDING}; run node scripts/map-bench.mjs record: ${[...missing].join(" ")}`,
     );
   }
   return { cold: first.drawn, warm: again.drawn, zoom, cachedZoom, frames };
@@ -277,12 +279,15 @@ const server = await preview({ logLevel: "silent" });
 const browser = await chromium.launch({ args: SWIFTSHADER });
 try {
   const runs = [];
-  for (let i = 0; i < RUNS; i++) {
+  for (let i = 0; i < (recording ? 1 : RUNS); i++) {
     runs.push(await run(browser, answers, server.resolvedUrls.local[0]));
   }
-  const result = summary(runs);
-  await writeFile(out, `${JSON.stringify(result, null, 2)}\n`);
-  process.stdout.write(`${out}\n${JSON.stringify(result, null, 2)}\n`);
+  if (!recording) {
+    const result = summary(runs);
+    const out = `src-tauri/target/bench/map-${label}.json`;
+    await writeFile(out, `${JSON.stringify(result, null, 2)}\n`);
+    process.stdout.write(`${out}\n${JSON.stringify(result, null, 2)}\n`);
+  }
 } finally {
   await browser.close();
   await server.close();
