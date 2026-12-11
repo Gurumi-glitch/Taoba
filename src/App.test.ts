@@ -627,6 +627,30 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
+/** Hides the page, as the phone does in the background, then shows it. */
+function backgroundThenForeground(): void {
+  for (const state of ["hidden", "visible"]) {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(
+      state === "hidden" ? "hidden" : "visible",
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+}
+
+test("finds the rider again when 最愛 returns to the foreground", async () => {
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByText("復興中正路口(桃園火車站)");
+  const fixes = () =>
+    sent.filter((s) => s.cmd.endsWith("get_current_position"));
+  await waitFor(() => expect(fixes()).toHaveLength(1));
+
+  backgroundThenForeground();
+
+  await waitFor(() => expect(fixes()).toHaveLength(2));
+});
+
 test("opens on 附近 with no Favorite; an empty 最愛 offers 看附近站牌", async () => {
   render(App);
 

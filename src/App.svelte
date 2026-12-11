@@ -110,9 +110,7 @@
   async function refresh(): Promise<FailureKind | null> {
     const mine = ++generation;
     if (pendingLocate) {
-      const ask = pendingLocate;
-      pendingLocate = null;
-      place(await locate(ask));
+      await locatePending();
       if (mine !== generation) return null;
     }
     const at = untrack(() => searched);
@@ -259,9 +257,17 @@
     };
   });
 
+  /** Runs the pending location lookup, if any. */
+  async function locatePending(): Promise<void> {
+    const ask = pendingLocate;
+    pendingLocate = null;
+    if (ask) place(await locate(ask));
+  }
+
   $effect(() => {
     function onVisibilityChange(): void {
       if (document.visibilityState === "hidden") pendingLocate = "ifNew";
+      else if (tab === "favorites") void locatePending();
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>
