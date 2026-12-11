@@ -35,10 +35,10 @@ The pre-push hook, installed by `npm ci`, runs it; never push with
 `secret-scan.yml` runs the script again, `ci.yml` runs `scripts/gate.sh` and
 `pr-body.yml` checks the PR body.
 
-## Reviews under implement-spec
+## Reviews of subagent work
 
-When work runs through `/mattpocock-skills:implement-spec`, the orchestrator
-runs `/mattpocock-skills:code-review` and `/verify-taoba` once, at the end, on
-the integration branch. Implementer subagents run neither; they stop at the
-gates in `docs/agents/coding-standards.md`. Put this rule in every implementer
-brief.
+When subagents implement tickets, the orchestrator runs
+`/mattpocock-skills:code-review` and `/verify-taoba` once, after the last
+ticket, on the branch the PR will merge, before it opens that PR. Implementer
+subagents run neither; they stop at the gates in
+`docs/agents/coding-standards.md`. Put this rule in every implementer brief.
