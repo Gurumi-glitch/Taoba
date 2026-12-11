@@ -5,7 +5,7 @@ import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { ComponentProps } from "svelte";
 import type { ListedStation } from "./bindings/ipc";
-import type { MapBus } from "./routeMap";
+import type { MapBus, RouteMap } from "./routeMap";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -194,6 +194,7 @@ function mapProps(
     onlocate: () => {},
     route: null,
     open: { kind: "none" },
+    picked: null,
     ...more,
   };
 }
@@ -503,4 +504,136 @@ test("showing buses raises no Svelte warning", async () => {
   await tick();
 
   expect(warn).not.toHaveBeenCalled();
+});
+
+const NAME_PX = { width: 60, height: 16 };
+
+function stopsAt(lons: number[]): RouteMap["stops"] {
+  return {
+    type: "FeatureCollection",
+    features: lons.map((lon, i) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [lon, 24.99] },
+      properties: { stopId: `s${i}`, name: `站${i}` },
+    })),
+  };
+}
+
+function routeWithStops(lons: number[]): RouteMap {
+  return {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: stopsAt(lons),
+    buses: [],
+    bounds: null,
+  };
+}
+
+function namesShown(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".name:not(.hidden)")].map(
+    (n) => n.textContent?.trim() ?? "",
+  );
+}
+
+function showStops(more: Partial<ComponentProps<typeof MapView>>) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+    NAME_PX.width,
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+    NAME_PX.height,
+  );
+  const props = $state(
+    mapProps("light", { kind: "none" }, { open: { kind: "route" }, ...more }),
+  );
+  const view = render(MapView, props);
+  const map = maps.at(-1);
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+  map?.load();
+  return { view, map, props };
+}
+
+test("each Stop of the route has its name beside its dot", async () => {
+  const { view } = showStops({ route: routeWithStops([121.3, 121.31]) });
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站0", "站1"]);
+});
+
+test("names that would overlap hide, and zooming in shows them", async () => {
+  const { view, map } = showStops({
+    route: routeWithStops([121.3, 121.3002, 121.31]),
+  });
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站0", "站2"]);
+
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z17;
+  map?.fire("move");
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["站0", "站1", "站2"]);
+});
+
+test("switching Direction swaps the names", async () => {
+  const { view, props } = showStops({ route: routeWithStops([121.3]) });
+  await tick();
+
+  props.route = {
+    ...routeWithStops([]),
+    stops: {
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          geometry: { type: "Point", coordinates: [121.4, 24.99] },
+          properties: { stopId: "x", name: "桃園巨蛋" },
+        },
+      ],
+    },
+  };
+  await tick();
+
+  expect(namesShown(view.container)).toEqual(["桃園巨蛋"]);
+});
+
+test("a picked Stop centres the map at z16 or closer, and its name shows", async () => {
+  const { view, map, props } = showStops({
+    route: routeWithStops([121.3, 121.3002]),
+  });
+  await tick();
+
+  props.picked = { stopId: "s1", position: { lat: 24.99, lon: 121.3002 } };
+  await tick();
+
+  expect(map?.camera).toEqual({ center: [121.3002, 24.99], zoom: 16 });
+  expect(namesShown(view.container)).toEqual(["站1"]);
+});
+
+test("picking the same Stop again after a pan centres it again", async () => {
+  const { map, props } = showStops({ route: routeWithStops([121.3]) });
+  const at = { lat: 24.99, lon: 121.3 };
+  props.picked = { stopId: "s0", position: at };
+  await tick();
+  map?.jumpTo({ center: [121.5, 25], zoom: 18 });
+
+  props.picked = { stopId: "s0", position: at };
+  await tick();
+
+  expect(map?.camera).toEqual({ center: [121.3, 24.99], zoom: 18 });
+});
+
+test("a sheet that leaves no room keeps the map until it lowers", async () => {
+  const { map, props } = showStops({
+    route: routeWithStops([121.3]),
+    coveredBottomPx: PHONE_HEIGHT_PX - 20,
+  });
+  props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
+  await tick();
+
+  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
+
+  props.coveredBottomPx = 452;
+  await tick();
+
+  expect(map?.camera.center).toEqual([121.3, 24.99]);
+  expect(map?.padding).toMatchObject({ top: 64, bottom: 452 });
 });

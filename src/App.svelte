@@ -21,6 +21,7 @@
     Point,
     PoleId,
     Priority,
+    RouteStop,
     Station,
     StopId,
   } from "./lib/bindings/ipc";
@@ -35,6 +36,7 @@
   import MapView, {
     type Layout,
     type Opened,
+    type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
@@ -62,6 +64,7 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeMap = $state<RouteMap | null>(null);
+  let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state<RouteMap | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
@@ -169,13 +172,20 @@
 
   function openRoute(target: RouteTarget): void {
     route = target;
+    pickedStop = null;
     sheetStop = "half";
   }
 
   function closeRoute(): void {
     route = null;
     routeMap = null;
+    pickedStop = null;
     if (openStation !== null) sheetStop = "station";
+  }
+
+  function pickStop({ stopId, position }: RouteStop): void {
+    pickedStop = { stopId, position };
+    if (sheetStop === "full") sheetStop = "half";
   }
 
   function search(typed: string): void {
@@ -344,6 +354,7 @@
       bind:map={routeMap}
       isStarred={(stop) => savedAt(stop) !== undefined}
       onstar={toggleStar}
+      onstop={pickStop}
     />
   {:else if searching && openStation === null}
     <SearchResults
@@ -438,6 +449,7 @@
       onsearch={panned ? searchArea : undefined}
       route={route ? routeMap : rowBus}
       open={opened}
+      picked={pickedStop}
     />
   </div>
   {#if layout === "phone"}

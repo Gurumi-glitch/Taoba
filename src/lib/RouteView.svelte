@@ -32,12 +32,14 @@
     map = $bindable(null),
     isStarred = () => false,
     onstar,
+    onstop = () => {},
   }: {
     target: RouteTarget;
     onback: () => void;
     map?: RouteMap | null;
     isStarred?: (stop: StarTarget) => boolean;
     onstar?: (stop: StarTarget) => void;
+    onstop?: (stop: RouteStop) => void;
   } = $props();
 
   const live = new LiveAnswer<Route>();
@@ -172,17 +174,19 @@
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
         <div class="tb-row stop" class:with-star={onstar}>
-          <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
-          <span class="tb-row-main">
-            <span class="body">{item.stop.name}</span>
-            <CheckNotes eta={item.stop.eta} check={item.stop.check} />
-          </span>
-          <EtaCell
-            eta={item.stop.eta}
-            freshness={live.freshness}
-            check={item.stop.check}
-            aging={item.aging}
-          />
+          <button class="pick" type="button" onclick={() => onstop(item.stop)}>
+            <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
+            <span class="tb-row-main">
+              <span class="body">{item.stop.name}</span>
+              <CheckNotes eta={item.stop.eta} check={item.stop.check} />
+            </span>
+            <EtaCell
+              eta={item.stop.eta}
+              freshness={live.freshness}
+              check={item.stop.check}
+              aging={item.aging}
+            />
+          </button>
           {#if onstar}
             <Star
               routeNo={target.routeNo}
@@ -234,10 +238,24 @@
     padding-left: var(--space-2);
   }
   .stop {
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
   .with-star {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pick {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: inherit;
+    align-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
   }
   .message {
     margin: 0;

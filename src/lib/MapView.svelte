@@ -2,7 +2,7 @@
   import { setWorkerUrl } from "maplibre-gl";
   import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
-  import type { Station } from "./bindings/ipc";
+  import type { RouteStop, Station } from "./bindings/ipc";
 
   export type Layout = "phone" | "desktop";
   export type Theme = "light" | "dark";
@@ -10,6 +10,7 @@
     | { kind: "none" }
     | { kind: "station"; station: Pick<Station, "name" | "position"> | null }
     | { kind: "route" };
+  export type PickedStop = Pick<RouteStop, "stopId" | "position">;
 
   setWorkerUrl(workerUrl);
 </script>
@@ -48,6 +49,7 @@
     type RouteMap,
   } from "./routeMap";
   import MapBuses from "./MapBuses.svelte";
+  import MapStopNames from "./MapStopNames.svelte";
   import { RADIANS_PER_DEGREE } from "./units";
 
   let {
@@ -66,6 +68,7 @@
     onsearch,
     route,
     open,
+    picked,
   }: {
     layout: Layout;
     theme: Theme;
@@ -82,6 +85,7 @@
     onsearch?: () => void;
     route: RouteMap | null;
     open: Opened;
+    picked: PickedStop | null;
   } = $props();
 
   const BASEMAP_PAINT = {
@@ -120,6 +124,7 @@
   let failed = $state(false);
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLat; zoom: number } | null = null;
+  let movedTo: { stop: PickedStop; coveredBottomPx: number } | null = null;
 
   $effect(() => {
     try {
@@ -203,9 +208,8 @@
 
   $effect(() => {
     if (!map) return;
+    if (!hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
-    const freePx = container.clientHeight - top - coveredBottomPx;
-    if (freePx < POLE_MARKER_PX) return;
     map.setPadding({
       top,
       right: 0,
@@ -234,8 +238,29 @@
   });
 
   $effect(() => {
+    if (!map || !picked || !hasRoomForMark()) return;
+    if (
+      movedTo?.stop === picked &&
+      movedTo.coveredBottomPx === coveredBottomPx
+    ) {
+      return;
+    }
+    movedTo = { stop: picked, coveredBottomPx };
+    const { lon, lat } = picked.position;
+    map.jumpTo({
+      center: [lon, lat],
+      zoom: Math.max(map.getZoom(), DEFAULT_FRAME_ZOOM),
+    });
+  });
+
+  $effect(() => {
     map?.jumpTo({ center: [focus.lon, focus.lat], zoom: NEARBY_RADIUS_ZOOM });
   });
+
+  function hasRoomForMark(): boolean {
+    const top = SEARCH_BOX_BOTTOM_PX[layout];
+    return container.clientHeight - top - coveredBottomPx >= POLE_MARKER_PX;
+  }
 
   $effect(() => {
     if (!map || !loaded) return;
@@ -349,6 +374,7 @@
   {/if}
 </div>
 {#if map && loaded && route}
+  <MapStopNames {map} stops={route.stops} first={picked?.stopId ?? null} />
   <MapBuses {map} buses={route.buses} />
 {/if}
 {#if onsearch}
