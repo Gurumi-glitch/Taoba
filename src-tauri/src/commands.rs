@@ -1351,6 +1351,41 @@ mod tests {
         assert!(started.elapsed() < SCH_CHANGE_DELAY * 2);
     }
 
+    struct SessionPerLoad(std::sync::atomic::AtomicUsize);
+
+    impl wiremock::Respond for SessionPerLoad {
+        fn respond(&self, _: &wiremock::Request) -> ResponseTemplate {
+            let load = self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let cookie = format!("csrftoken=tok{load}; Path=/");
+            ResponseTemplate::new(200).insert_header("set-cookie", cookie.as_str())
+        }
+    }
+
+    #[tokio::test]
+    async fn trip_change_batches_sent_on_an_expired_session_reload_it_once() {
+        let site = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/ibusWeb/"))
+            .respond_with(SessionPerLoad(0.into()))
+            .mount(&site)
+            .await;
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "27分");
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+        let expired = ResponseTemplate::new(400).set_delay(SITE_DELAY);
+        Mock::given(method("POST"))
+            .and(path(SCH_CHANGE))
+            .and(header("X-CSRFToken", "tok0"))
+            .respond_with(expired)
+            .mount(&site)
+            .await;
+        let sch = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+        answer_at(&site, SCH_CHANGE, sch).await;
+
+        run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(session_loads(&site).await, 2);
+    }
+
     async fn trip_change_app() -> (MockServer, tauri::App<tauri::test::MockRuntime>) {
         let site = fake_site().await;
         answer_trip_changes(&site).await;

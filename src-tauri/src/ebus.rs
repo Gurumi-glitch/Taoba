@@ -386,13 +386,15 @@ impl Client {
         body: &impl Serialize,
     ) -> Result<T, Error> {
         self.open_session(purpose).await?;
-        let mut response = self.send_post(purpose, endpoint, body).await?;
+        let token = self.csrf_token().unwrap_or_default();
+        let mut response = self.send_post(purpose, endpoint, body, &token).await?;
         if matches!(
             response.status(),
             StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
         ) {
-            self.load_session(purpose).await?;
-            response = self.send_post(purpose, endpoint, body).await?;
+            self.renew_session(purpose, &token).await?;
+            let token = self.csrf_token().unwrap_or_default();
+            response = self.send_post(purpose, endpoint, body, &token).await?;
         }
         read_body(endpoint, response).await
     }
@@ -416,12 +418,13 @@ impl Client {
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
+        token: &str,
     ) -> Result<reqwest::Response, Error> {
         self.schedule.slot(purpose).await?;
         tracing::debug!("{purpose:?} POST {endpoint}");
         self.http
             .post(format!("{}{endpoint}/", self.home))
-            .header("X-CSRFToken", self.csrf_token().unwrap_or_default())
+            .header("X-CSRFToken", token)
             .header(reqwest::header::REFERER, self.home.as_str())
             .header(reqwest::header::ACCEPT, "application/json")
             .json(body)
@@ -436,6 +439,14 @@ impl Client {
         }
         let _loading = self.session.lock().await;
         if self.csrf_token().is_none() {
+            self.load_session(purpose).await?;
+        }
+        Ok(())
+    }
+
+    async fn renew_session(&self, purpose: Purpose, expired: &str) -> Result<(), Error> {
+        let _loading = self.session.lock().await;
+        if self.csrf_token().unwrap_or_default() == expired {
             self.load_session(purpose).await?;
         }
         Ok(())
