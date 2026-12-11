@@ -17,6 +17,7 @@
 <script lang="ts">
   import {
     GPUInitializationError,
+    LngLat,
     Map,
     Marker,
     type GeoJSONSource,
@@ -109,6 +110,7 @@
   let loaded = $state(false);
   let failed = $state(false);
   let framed: { key: string; coveredBottomPx: number } | null = null;
+  let beforeFrame: { center: LngLat; zoom: number } | null = null;
 
   $effect(() => {
     try {
@@ -184,6 +186,8 @@
     });
     const key = JSON.stringify(frameBox);
     if (!frameBox) {
+      if (beforeFrame) map.jumpTo(beforeFrame);
+      beforeFrame = null;
       framed = null;
       return;
     }
@@ -196,6 +200,7 @@
       animate: false,
     };
     if (!map.cameraForBounds(frameBox, options)) return;
+    beforeFrame ??= { center: map.getCenter(), zoom: map.getZoom() };
     framed = { key, coveredBottomPx };
     map.fitBounds(frameBox, options);
   });

@@ -17,8 +17,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     container: HTMLElement | undefined;
     onLoad: (() => void) | undefined;
     framedMaxZoom: number | undefined;
+    camera: { center: unknown; zoom: unknown };
 
-    constructor({ style, container }: MapOptions) {
+    constructor({ style, container, center, zoom }: MapOptions) {
+      this.camera = { center, zoom };
       const layer =
         typeof style === "object" && style.layers.find((l) => l.id === "nlsc");
       if (layer && "paint" in layer) this.paint = { ...layer.paint };
@@ -42,8 +44,21 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       return {};
     }
 
-    fitBounds(_bounds: unknown, options: { maxZoom?: number }) {
+    fitBounds(bounds: unknown, options: { maxZoom?: number }) {
       this.framedMaxZoom = options.maxZoom;
+      this.camera = { center: bounds, zoom: options.maxZoom };
+    }
+
+    jumpTo({ center, zoom }: { center: unknown; zoom: unknown }) {
+      this.camera = { center, zoom };
+    }
+
+    getCenter() {
+      return this.camera.center;
+    }
+
+    getZoom() {
+      return this.camera.zoom;
     }
 
     getContainer() {
@@ -121,12 +136,12 @@ const DARK = {
   "raster-brightness-max": 0.1,
 };
 
-function showMap(
+function mapProps(
   theme: Theme,
   rider: Rider = { kind: "none" },
   more: Partial<ComponentProps<typeof MapView>> = {},
-) {
-  return render(MapView, {
+): ComponentProps<typeof MapView> {
+  return {
     layout: "phone",
     theme,
     coveredBottomPx: 0,
@@ -142,7 +157,15 @@ function showMap(
     route: null,
     open: { kind: "none" },
     ...more,
-  });
+  };
+}
+
+function showMap(
+  theme: Theme,
+  rider: Rider = { kind: "none" },
+  more: Partial<ComponentProps<typeof MapView>> = {},
+) {
+  return render(MapView, mapProps(theme, rider, more));
 }
 
 const NEAR: ListedStation[] = [
@@ -281,4 +304,20 @@ test("the selected Pole's letter is drawn above the others", async () => {
   const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
   expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
   expect(letters.at(-1)?.ariaPressed).toBe("true");
+});
+
+test("closing a Station puts the map back where the list was", async () => {
+  const props = $state(mapProps("dark"));
+  render(MapView, props);
+  await tick();
+  const panned = { center: [121.32, 24.98], zoom: 15 };
+  maps.at(-1)?.jumpTo(panned);
+
+  props.poles = POLES_25_M_APART;
+  await tick();
+  expect(maps.at(-1)?.camera).not.toEqual(panned);
+
+  props.poles = [];
+  await tick();
+  expect(maps.at(-1)?.camera).toEqual(panned);
 });
