@@ -659,7 +659,6 @@ struct RawSpot {
     lon: f64,
     distance_m: u32,
     rep_stop_id: String,
-    route_count: u32,
     nearest: Option<RawNearest>,
 }
 
@@ -681,7 +680,6 @@ impl RawSpot {
                 lon: self.lon,
             },
             distance_m: self.distance_m,
-            route_count: self.route_count,
             next: self.nearest.map(|n| NextBus {
                 eta: eta_of(n.time.as_deref()),
                 route_no: n.route_no,

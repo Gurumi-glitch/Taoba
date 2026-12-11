@@ -507,7 +507,6 @@ pub struct NearbyStation {
     pub stop_id: StopId,
     pub at: Point,
     pub distance_m: u32,
-    pub route_count: u32,
     pub next: Option<NextBus>,
 }
 

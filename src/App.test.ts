@@ -30,7 +30,6 @@ const AROUND_STATION: Nearby = {
       stopId: "3674",
       at: { lat: 24.98759, lon: 121.31372 },
       distanceM: 162,
-      routeCount: 14,
       next: { routeNo: "168", eta: { kind: "minutes", value: 4 } },
     },
     {
@@ -38,7 +37,6 @@ const AROUND_STATION: Nearby = {
       stopId: "13209",
       at: { lat: 24.990577, lon: 121.313636 },
       distanceM: 178,
-      routeCount: 34,
       next: { routeNo: "9023", eta: { kind: "arriving" } },
     },
     {
@@ -46,7 +44,6 @@ const AROUND_STATION: Nearby = {
       stopId: "9572",
       at: { lat: 24.9907, lon: 121.3138 },
       distanceM: 190,
-      routeCount: 1,
       next: {
         routeNo: "129",
         eta: { kind: "scheduled", hour: 17, minute: 46 },
@@ -57,7 +54,6 @@ const AROUND_STATION: Nearby = {
       stopId: "7036",
       at: { lat: 24.9893, lon: 121.3155 },
       distanceM: 282,
-      routeCount: 2,
       next: null,
     },
   ],
@@ -405,7 +401,8 @@ test("opens on the Stations near 桃園火車站 when there is no location", asy
   render(App);
 
   const row = await screen.findByRole("link", { name: /大林延平路口/ });
-  expect(row.textContent).toContain("162 公尺 · 14 條路線");
+  expect(row.textContent).toContain("162 公尺");
+  expect(row.textContent).not.toContain("條路線");
   expect(within(row).getByText("168").className).toContain("tb-pill");
   expect(within(row).getByText("4 分")).toBeTruthy();
   expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION }]);

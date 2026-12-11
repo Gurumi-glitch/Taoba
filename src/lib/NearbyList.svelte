@@ -1,10 +1,5 @@
 <script lang="ts">
-  import type {
-    CommandError,
-    Nearby,
-    NearbyStation,
-    StopId,
-  } from "./bindings/ipc";
+  import type { CommandError, Nearby, StopId } from "./bindings/ipc";
   import { distanceText, type Rider } from "./location";
   import { agedView, etaView, freshnessOf } from "./EtaCell.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -34,10 +29,6 @@
     const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
     return () => clearInterval(tick);
   });
-
-  function detail(station: NearbyStation): string {
-    return `${distanceText(station.distanceM)} · ${station.routeCount} 條路線`;
-  }
 
   const widened = $derived(
     found?.widenedFromM
@@ -76,7 +67,7 @@
     >
       <div class="tb-row-main">
         <span class="body name">{station.name}</span>
-        <span class="tb-dest">{detail(station)}</span>
+        <span class="tb-dest">{distanceText(station.distanceM)}</span>
       </div>
       {#if station.next}
         {@const eta = agedView(etaView(station.next.eta), freshness, null)}

@@ -38,7 +38,7 @@ export type MissingRoute = { routeGroup: RouteGroup, routeNo: string, };
 
 export type Nearby = { radiusM: number, widenedFromM: number | null, stations: Array<NearbyStation>, ageS: number, };
 
-export type NearbyStation = { name: string, stopId: StopId, at: Point, distanceM: number, routeCount: number, next: NextBus | null, };
+export type NearbyStation = { name: string, stopId: StopId, at: Point, distanceM: number, next: NextBus | null, };
 
 export type NextBus = { routeNo: string, eta: Eta, };
 

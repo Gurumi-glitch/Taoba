@@ -12,7 +12,6 @@ const FOUND: Nearby = {
       stopId: "4856",
       at: { lat: 24.97, lon: 121.26 },
       distanceM: 120,
-      routeCount: 9,
       next: { routeNo: "156", eta: { kind: "minutes", value: 3 } },
     },
   ],
@@ -55,4 +54,10 @@ test("hides the next bus's countdown after 5 min without an update", () => {
   const { container } = show(301, UNAVAILABLE);
 
   expect(nextBus(container)?.textContent?.trim()).toBe("—");
+});
+
+test("a row gives the distance and no route count", () => {
+  const { container } = show(0, null);
+
+  expect(container.querySelector(".tb-dest")?.textContent).toBe("120 公尺");
 });

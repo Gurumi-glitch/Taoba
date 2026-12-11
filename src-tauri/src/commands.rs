@@ -1720,7 +1720,6 @@ mod tests {
                 "stopId": "13209",
                 "at": {"lat": 24.990_577, "lon": 121.313_636},
                 "distanceM": 178,
-                "routeCount": 34,
                 "next": {"routeNo": "9023", "eta": {"kind": "arriving"}},
             })
         );
