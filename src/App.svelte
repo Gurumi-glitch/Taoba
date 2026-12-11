@@ -168,12 +168,12 @@
   });
 
   function closeStation(): void {
+    if (openStation !== null) sheetStop = "half";
     openStation = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
     rowBus = null;
-    sheetStop = "half";
     if (panel) panel.scrollTop = 0;
   }
 

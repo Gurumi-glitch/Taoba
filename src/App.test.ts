@@ -764,6 +764,32 @@ test("a search with no match says so, and clearing it returns to 附近", async 
   ).toBeTruthy();
 });
 
+test("typing in search with the sheet raised keeps the sheet raised", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+
+  await searchFor("1");
+
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+test("starting a search from an open Station closes it", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+
+  await searchFor("東山");
+
+  expect(
+    screen.queryByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeNull();
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
 test("on a desktop the search box sits in the panel", () => {
   window.innerWidth = 1280;
   render(App);
