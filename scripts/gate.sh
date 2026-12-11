@@ -23,6 +23,31 @@ if ((total_comments * 20 > total)); then
 	echo "comments: $total_comments of $total lines, over 5 %" >&2
 	bad=1
 fi
+forbid() {
+	local hits status=0
+	hits=$(git grep -nE "$1" -- "${@:3}") || status=$?
+	((status <= 1))
+	if ((status == 0)); then
+		printf '%s\n%s\n' "$2" "$hits" >&2
+		bad=1
+	fi
+}
+forbid 'ebus\.tycg\.gov\.tw' "only the ebus client calls the site" \
+	src src-tauri/src ':!src-tauri/src/ebus.rs'
+forbid '[Tt][Dd][Xx]|transportdata' "TDX is not a data source" \
+	src src-tauri/src
+forbid 'Result<[^;{]*, ?String>' "use a thiserror enum, not a String error" \
+	src-tauri/src
+forbid '^\s*pub use ' "import from the defining module; no re-exports" \
+	src-tauri/src
+forbid '/home/' "use a TempDir, not a home path" src src-tauri/src
+forbid '#[0-9a-fA-F]{3,8}\b' "use a var(--...) token from tokens.css" \
+	'src/*.svelte' 'src/*.css' 'src/*.ts'
+forbid 'bigint' "no u64 or i64 in types sent to the UI" src/lib/bindings
+for commit in $(git rev-list --no-merges origin/main..HEAD); do
+	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
+		bad=1
+done
 ((bad == 0))
 
 npx prettier --check .

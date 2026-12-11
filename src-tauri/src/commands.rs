@@ -329,12 +329,10 @@ mod tests {
         fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
             Box::pin(async move {
                 self.time.lock().unwrap().sleepers.push(at);
-                loop {
-                    let tick = self.ticks.notified();
-                    if self.now() >= at {
-                        break;
-                    }
+                let mut tick = self.ticks.notified();
+                while self.now() < at {
                     tick.await;
+                    tick = self.ticks.notified();
                 }
                 let mut time = self.time.lock().unwrap();
                 let i = time.sleepers.iter().position(|s| *s == at).unwrap();
@@ -2433,6 +2431,14 @@ mod tests {
             let at = self.clock.now() + Duration::from_secs(seconds);
             self.clock.sleep_until(at).await;
         }
+
+        async fn check_routes(&self, count: usize) {
+            for route in 0..count {
+                run_check_route(&self.app, &format!("R{route}"))
+                    .await
+                    .unwrap();
+            }
+        }
     }
 
     async fn side_by_side(
@@ -2478,11 +2484,7 @@ mod tests {
         };
         let checks = async {
             while rig.clock.now() < Duration::from_secs(600) {
-                for route in 0..15 {
-                    run_check_route(&rig.app, &format!("R{route}"))
-                        .await
-                        .unwrap();
-                }
+                rig.check_routes(15).await;
                 rig.sleep_s(60).await;
             }
         };

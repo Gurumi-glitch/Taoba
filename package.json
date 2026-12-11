@@ -12,6 +12,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "gate": "bash scripts/gate.sh",
+    "prepare": "git config core.hooksPath scripts/hooks",
     "version": "cargo set-version --manifest-path src-tauri/Cargo.toml $npm_package_version && git add src-tauri/Cargo.toml src-tauri/Cargo.lock"
   },
   "dependencies": {

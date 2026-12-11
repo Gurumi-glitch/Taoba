@@ -48,6 +48,8 @@ dbg_macro = "deny"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 as_conversions = "deny"
+excessive_nesting = "deny"
+module_name_repetitions = "deny"
 missing_errors_doc = "allow"
 
 [profile.release]

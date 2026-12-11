@@ -3,6 +3,8 @@ import svelte from "eslint-plugin-svelte";
 import globals from "globals";
 import ts from "typescript-eslint";
 
+const MAX_NESTING_DEPTH = 3;
+
 export default ts.config(
   { ignores: ["dist", "src-tauri", "tools", "src/lib/bindings"] },
   js.configs.recommended,
@@ -14,12 +16,28 @@ export default ts.config(
   },
   { files: ["*.config.*"], languageOptions: { globals: globals.node } },
   {
+    files: ["src/**/*.ts", "src/**/*.svelte"],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        extraFileExtensions: [".svelte"],
+      },
+    },
+    rules: {
+      "@typescript-eslint/switch-exhaustiveness-check": [
+        "error",
+        { considerDefaultExhaustiveForUnions: false },
+      ],
+    },
+  },
+  {
     files: ["**/*.svelte", "**/*.svelte.ts"],
     languageOptions: { parserOptions: { parser: ts.parser } },
   },
   {
     rules: {
       "no-console": "error",
+      "max-depth": ["error", MAX_NESTING_DEPTH],
       "@typescript-eslint/consistent-type-assertions": [
         "error",
         { assertionStyle: "never" },
@@ -37,6 +55,24 @@ export default ts.config(
           ignoreArrayIndexes: true,
           ignoreDefaultValues: true,
           ignoreTypeIndexes: true,
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.ts", "src/**/*.svelte"],
+    ignores: ["src/lib/api.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@tauri-apps/api/core",
+              importNames: ["invoke"],
+              message: "Call the command through src/lib/api.ts.",
+            },
+          ],
         },
       ],
     },
