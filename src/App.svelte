@@ -278,19 +278,16 @@
     };
   });
 
-  async function locatePending(): Promise<void> {
+  async function locatePending(placing = place): Promise<void> {
     const ask = pendingLocate;
     pendingLocate = null;
-    if (ask) place(await locate(ask));
+    if (ask) placing(await locate(ask));
   }
 
   $effect(() => {
     function onVisibilityChange(): void {
       if (document.visibilityState === "hidden") pendingLocate = "ifNew";
-      else if (tab === "favorites" && pendingLocate) {
-        pendingLocate = null;
-        void locate("ifNew").then(placeFix);
-      }
+      else if (tab === "favorites") void locatePending(placeFix);
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>
