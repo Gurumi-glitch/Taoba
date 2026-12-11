@@ -18,10 +18,10 @@
 <script lang="ts">
   import {
     GPUInitializationError,
-    LngLat,
     Map,
     Marker,
     type GeoJSONSource,
+    type LngLatLike,
     type RasterLayerSpecification,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
@@ -124,7 +124,7 @@
   let failed = $state(false);
   let padded: { top: number; bottom: number } | null = null;
   let framed: { key: string; coveredBottomPx: number } | null = null;
-  let beforeFrame: { center: LngLat; zoom: number } | null = null;
+  let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
   let movedTo: {
     stop: PickedStop;
     coveredBottomPx: number;
@@ -225,6 +225,7 @@
       map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
     }
     if (!frameBox) {
+      if (open.kind === "route") return;
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;
       framed = null;
@@ -261,8 +262,18 @@
   });
 
   $effect(() => {
-    map?.jumpTo({ center: [focus.lon, focus.lat], zoom: NEARBY_RADIUS_ZOOM });
+    const camera = {
+      center: [focus.lon, focus.lat] satisfies LngLatLike,
+      zoom: NEARBY_RADIUS_ZOOM,
+    };
+    if (beforeFrame) beforeFrame = camera;
+    else map?.jumpTo(camera);
   });
+
+  function locateRider(): void {
+    beforeFrame = null;
+    onlocate();
+  }
 
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
@@ -456,7 +467,7 @@
       type="button"
       aria-label="回到我的位置"
       style:bottom="calc({coveredBottomPx}px + var(--space-3))"
-      onclick={onlocate}
+      onclick={locateRider}
     >
       <svg
         viewBox="0 0 24 24"

@@ -794,3 +794,78 @@ test("new buses on the same route keep its sources and padding", async () => {
     setData: setData.mock.calls.length,
   }).toEqual({ setPadding: 0, setData: 0 });
 });
+
+const STATION_OPEN = {
+  kind: "station",
+  station: { name: "東山里", position: { lat: 24.96, lon: 121.3 } },
+} as const;
+const FIX = { lat: 24.9885, lon: 121.3121 };
+
+test("a location fix keeps a framed Station, closing it goes to the fix", async () => {
+  const props = $state(mapProps("dark"));
+  render(MapView, props);
+  await tick();
+  props.open = STATION_OPEN;
+  await tick();
+  const framed = maps.at(-1)?.camera;
+
+  props.focus = FIX;
+  await tick();
+  expect(maps.at(-1)?.camera).toEqual(framed);
+
+  props.open = { kind: "none" };
+  await tick();
+  expect(maps.at(-1)?.camera).toEqual({
+    center: [FIX.lon, FIX.lat],
+    zoom: 16,
+  });
+});
+
+test("a location fix keeps a framed route", async () => {
+  const bounds: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.3, 25],
+  ];
+  const { map, props } = showRoute({ bounds });
+  await tick();
+
+  props.focus = FIX;
+  await tick();
+
+  expect(map?.camera.center).toEqual(bounds);
+});
+
+test("a route opened from a Station keeps the Station framed until it answers", async () => {
+  const props = $state(mapProps("dark"));
+  render(MapView, props);
+  await tick();
+  props.open = STATION_OPEN;
+  await tick();
+  const framed = maps.at(-1)?.camera;
+
+  props.open = { kind: "route" };
+  await tick();
+
+  expect(maps.at(-1)?.camera).toEqual(framed);
+});
+
+test("回到我的位置 leaves the frame for the rider's position", async () => {
+  const props = $state(
+    mapProps(
+      "dark",
+      { kind: "found", at: FIX, accuracy: 10 },
+      { open: STATION_OPEN },
+    ),
+  );
+  props.onlocate = () => (props.focus = FIX);
+  render(MapView, props);
+  await tick();
+
+  screen.getByRole("button", { name: "回到我的位置" }).click();
+  await tick();
+
+  expect(maps.at(-1)?.camera).toEqual({
+    center: [FIX.lon, FIX.lat],
+    zoom: 16,
+  });
+});
