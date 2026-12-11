@@ -132,6 +132,11 @@
     focus = next.at;
   }
 
+  function placeFix(next: Rider): void {
+    place(next);
+    if (next.kind === "found") nearbyPoller?.now();
+  }
+
   function locateAgain(): void {
     pendingLocate = "now";
     nearbyPoller?.now();
@@ -259,9 +264,7 @@
         tab = "favorites";
         pendingLocate = null;
         const found = await locate("ifNew");
-        if (!current) return;
-        place(found);
-        if (found.kind === "found") nearbyPoller?.now();
+        if (current) placeFix(found);
       },
       (err: unknown) => {
         if (!isCommandError(err)) throw err;
@@ -284,7 +287,10 @@
   $effect(() => {
     function onVisibilityChange(): void {
       if (document.visibilityState === "hidden") pendingLocate = "ifNew";
-      else if (tab === "favorites") void locatePending();
+      else if (tab === "favorites" && pendingLocate) {
+        pendingLocate = null;
+        void locate("ifNew").then(placeFix);
+      }
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>

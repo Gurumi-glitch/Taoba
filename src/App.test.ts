@@ -174,6 +174,7 @@ type Phone = {
 
 let sent: { cmd: string; args: unknown }[] = [];
 let fixGate: Promise<void> = Promise.resolve();
+let fixAt: Point = RIDER;
 
 const T105_AT_13209: Favorite = {
   station: "13209",
@@ -282,8 +283,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return fixGate.then(() => ({
           timestamp: 0,
           coords: {
-            latitude: RIDER.lat,
-            longitude: RIDER.lon,
+            latitude: fixAt.lat,
+            longitude: fixAt.lon,
             accuracy: phone.accuracy ?? 20,
           },
         }));
@@ -330,6 +331,7 @@ beforeEach(() => {
   stationFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
+  fixAt = RIDER;
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -932,4 +934,27 @@ test("搜尋這個區域 never shows on 最愛", async () => {
   );
 
   expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+});
+
+test("a foreground fix that lands after the rider opened 附近 asks again", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  fixAt = FAR_CENTRE;
+  backgroundThenForeground();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toEqual([{ at: RIDER, priority: "tap" }]);
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(nearbyAsks()).toEqual([
+    { at: RIDER, priority: "tap" },
+    { at: FAR_CENTRE, priority: "tap" },
+  ]);
 });
