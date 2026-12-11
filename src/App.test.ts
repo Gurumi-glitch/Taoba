@@ -573,7 +573,7 @@ test("a failed permission request shows an error on 附近", async () => {
   backend({ permission: "prompt", requestFails: true });
   render(App);
 
-  expect(await screen.findByText("程式出錯，無法更新")).toBeTruthy();
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
 });
 
 test("a fix worse than 500 m counts as no location", async () => {
