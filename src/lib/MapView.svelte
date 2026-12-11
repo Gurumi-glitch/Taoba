@@ -97,6 +97,7 @@
     },
   } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
   const BASEMAP_LAYERS = ["nlsc", "nlsc-detail"];
+  const MAX_PIXEL_RATIO = 2;
   const NEARBY_RADIUS_ZOOM = 16;
   const DEFAULT_FRAME_ZOOM = 16;
   const POLE_SPREAD_ZOOM = 18;
@@ -123,9 +124,13 @@
   $effect(() => {
     try {
       const start = untrack(() => focus);
-      const paint = BASEMAP_PAINT[untrack(() => theme)];
+      const paint = {
+        ...BASEMAP_PAINT[untrack(() => theme)],
+        "raster-fade-duration": 0,
+      };
       const created = new Map({
         container,
+        pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
         center: [start.lon, start.lat],
         zoom: NEARBY_RADIUS_ZOOM,
         maxZoom: NLSC_DETAIL_MAX_ZOOM,

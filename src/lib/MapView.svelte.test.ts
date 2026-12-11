@@ -243,7 +243,8 @@ test("an open route hides the Stations", () => {
 });
 
 function bothLayers(paint: Record<string, unknown>) {
-  return { nlsc: paint, "nlsc-detail": paint };
+  const drawn = { ...paint, "raster-fade-duration": 0 };
+  return { nlsc: drawn, "nlsc-detail": drawn };
 }
 
 test("the dark theme draws the grey basemap inverted", () => {
