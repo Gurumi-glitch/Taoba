@@ -16,6 +16,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     sources: Record<string, { setData: () => void }> = {};
     container: HTMLElement | undefined;
     onLoad: (() => void) | undefined;
+    framedMaxZoom: number | undefined;
 
     constructor({ style, container }: MapOptions) {
       const layer =
@@ -35,6 +36,14 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     load() {
       this.onLoad?.();
+    }
+
+    cameraForBounds() {
+      return {};
+    }
+
+    fitBounds(_bounds: unknown, options: { maxZoom?: number }) {
+      this.framedMaxZoom = options.maxZoom;
     }
 
     getContainer() {
@@ -227,4 +236,30 @@ test("the map's own layers take the theme's colours when it changes", async () =
   expect(JSON.stringify(layers["route-buses"]?.["icon-image"])).toContain(
     "light",
   );
+});
+
+const POLES_25_M_APART = [
+  { id: "1340", letter: "A", position: { lat: 24.9893, lon: 121.3136 } },
+  { id: "1341", letter: "B", position: { lat: 24.9895, lon: 121.3138 } },
+].map((p) => ({ ...p, stopIds: [] }));
+
+test("an open multi-Pole Station frames its Poles up to z18", () => {
+  showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+
+  expect(maps.at(-1)?.framedMaxZoom).toBe(18);
+});
+
+test("a single-Pole Station stays within the basemap's sharp zooms", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    {
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.96, lon: 121.3 } },
+      },
+    },
+  );
+
+  expect(maps.at(-1)?.framedMaxZoom).toBe(16);
 });

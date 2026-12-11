@@ -90,6 +90,7 @@
     },
   } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
   const NEARBY_RADIUS_ZOOM = 16;
+  const POLE_SPREAD_ZOOM = 18;
   const ACCURACY_CIRCLE_POINTS = 64;
   const METRES_PER_DEGREE_LATITUDE = 111_320;
   const POLE_MARKER_PX = 28;
@@ -163,6 +164,7 @@
   });
 
   const lettered = $derived(poles.filter((p) => p.letter));
+  const framesPoles = $derived(!route?.bounds && lettered.length > 1);
   const frameBox = $derived.by((): RouteMap["bounds"] => {
     if (route?.bounds) return route.bounds;
     if (lettered.length > 0) return boundsOf(lettered.map((p) => p.position));
@@ -190,7 +192,7 @@
     }
     const options = {
       padding: FRAME_PADDING_PX[layout],
-      maxZoom: NLSC_SHARPEST_ZOOM,
+      maxZoom: framesPoles ? POLE_SPREAD_ZOOM : NLSC_SHARPEST_ZOOM,
       animate: false,
     };
     if (!map.cameraForBounds(frameBox, options)) return;
