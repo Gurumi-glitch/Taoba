@@ -115,7 +115,7 @@ export function rowMap({
   };
 }
 
-export type RouteShape = Omit<RouteMap, "buses">;
+type RouteShape = Omit<RouteMap, "buses">;
 
 export function routeShape({
   direction,
