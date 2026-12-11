@@ -387,6 +387,7 @@ describe("the Evidence panel", () => {
     checked = [];
     mockIPC((cmd, args) => {
       if (cmd === "station") return STATION;
+      if (cmd === "route_line") return [];
       checked.push(args);
       return evidence;
     });

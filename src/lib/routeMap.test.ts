@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
-import { busMap, routeMap } from "./routeMap";
+import { routeMap, rowMap } from "./routeMap";
 
 function vehicle(plate: string, positionAgeS: number): Vehicle {
   return {
@@ -116,14 +116,41 @@ test.each([
   { ageS: 61, icons: ["bus:old:EAL-0573"] },
   { ageS: 300, icons: ["bus:old:EAL-0573"] },
   { ageS: 301, icons: [] },
-])("a lone bus $ageS s old draws $icons", ({ ageS, icons }) => {
-  const map = busMap({
-    plate: "EAL-0573",
-    position: { lon: 121.24, lat: 24.96 },
-    ageS,
+])("an open row's bus $ageS s old draws $icons", ({ ageS, icons }) => {
+  const map = rowMap({
+    lines: [],
+    routeId: "LHY30101",
+    here: { lon: 121.3, lat: 24.97 },
+    bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
   });
 
   expect(map.buses.features.map((f) => f.properties.icon)).toEqual(icons);
-  expect(map.lines.features).toEqual([]);
+});
+
+test("an open row draws its Direction's line and frames the Station and bus", () => {
+  const map = rowMap({
+    lines,
+    routeId: "LHY30101",
+    here: { lon: 121.3, lat: 24.97 },
+    bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS: 9 },
+  });
+
+  expect(map.lines.features.map((f) => f.properties.selected)).toEqual([true]);
+  expect(map.bounds).toEqual([
+    [121.24, 24.96],
+    [121.3, 24.97],
+  ]);
+});
+
+test("an open row without a bus draws its line and frames nothing", () => {
+  const map = rowMap({
+    lines,
+    routeId: "LHY30101",
+    here: { lon: 121.3, lat: 24.97 },
+    bus: null,
+  });
+
+  expect(map.lines.features).toHaveLength(1);
+  expect(map.buses.features).toEqual([]);
   expect(map.bounds).toBeNull();
 });

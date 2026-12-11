@@ -5,7 +5,7 @@ import type {
   Point as GeoJSONPoint,
 } from "geojson";
 import type { GeoJSONSource, Map } from "maplibre-gl";
-import type { Direction, Point, RouteLine } from "./bindings/ipc";
+import type { Direction, Point, RouteId, RouteLine } from "./bindings/ipc";
 import { freshnessOf } from "./EtaCell.svelte";
 import type { Theme } from "./MapView.svelte";
 import { MS_PER_SECOND } from "./units";
@@ -29,7 +29,7 @@ function busIcon(plate: string, ageS: number): BusIcon | null {
   return `bus:${freshness === "fresh" ? "fresh" : "old"}:${plate}`;
 }
 
-function boundsOf(points: Point[]): RouteMap["bounds"] {
+export function boundsOf(points: Point[]): RouteMap["bounds"] {
   if (points.length === 0) return null;
   const lons = points.map((p) => p.lon);
   const lats = points.map((p) => p.lat);
@@ -53,17 +53,32 @@ function busFeature(
   };
 }
 
-export function busMap(bus: {
-  plate: string;
-  position: Point;
-  ageS: number;
+export function rowMap({
+  lines,
+  routeId,
+  here,
+  bus,
+}: {
+  lines: RouteLine[];
+  routeId: RouteId;
+  here: Point;
+  bus: { plate: string; position: Point; ageS: number } | null;
 }): RouteMap {
-  const feature = busFeature(bus.plate, bus.position, bus.ageS);
+  const feature = bus && busFeature(bus.plate, bus.position, bus.ageS);
   return {
-    lines: { type: "FeatureCollection", features: [] },
+    lines: {
+      type: "FeatureCollection",
+      features: lines
+        .filter((l) => l.routeId === routeId)
+        .map((l) => ({
+          type: "Feature",
+          geometry: { type: "LineString", coordinates: l.points.map(point) },
+          properties: { selected: true },
+        })),
+    },
     stops: { type: "FeatureCollection", features: [] },
     buses: { type: "FeatureCollection", features: feature ? [feature] : [] },
-    bounds: null,
+    bounds: bus ? boundsOf([here, bus.position]) : null,
   };
 }
 
@@ -214,7 +229,7 @@ function addLayers(map: Map): void {
     id: "route-buses",
     type: "symbol",
     source: "route-buses",
-    layout: { "icon-allow-overlap": true },
+    layout: { "icon-allow-overlap": true, "icon-anchor": "top-left" },
   });
   map.on("styleimagemissing", ({ id }) => {
     const image = id.startsWith("bus:") ? drawBus(map, id) : null;

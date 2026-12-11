@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { answeredAtMs, station } from "./api";
+  import { answeredAtMs, routeLine, station } from "./api";
   import type {
     Check,
     CommandError,
     Point,
     PoleId,
     Row,
+    RouteLine,
     Station,
     StopId,
   } from "./bindings/ipc";
@@ -13,7 +14,7 @@
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
-  import { busMap, type RouteMap } from "./routeMap";
+  import { rowMap, type RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
@@ -86,14 +87,39 @@
       : null,
   );
 
+  let lines = $state<RouteLine[]>([]);
+  const showRowWithoutLine = () => {};
+
   $effect(() => {
+    const group = openRow.opened?.routeGroup;
+    lines = [];
+    if (!group) return;
+    let current = true;
+    routeLine(group).then((result) => {
+      if (current) lines = result;
+    }, showRowWithoutLine);
+    return () => {
+      current = false;
+    };
+  });
+
+  $effect(() => {
+    const opened = openRow.opened;
     const vehicle = openRow.evidence?.vehicle;
     bus =
-      vehicle && busAgeS !== null
-        ? busMap({
-            plate: vehicle.plate,
-            position: vehicle.position,
-            ageS: busAgeS,
+      opened && shown
+        ? rowMap({
+            lines,
+            routeId: opened.routeId,
+            here: shown.position,
+            bus:
+              vehicle && busAgeS !== null
+                ? {
+                    plate: vehicle.plate,
+                    position: vehicle.position,
+                    ageS: busAgeS,
+                  }
+                : null,
           })
         : null;
   });

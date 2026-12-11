@@ -5,6 +5,8 @@ const NLSC_TILES =
   "https://wmts.nlsc.gov.tw/wmts/EMAP6_OPENDATA/default/GoogleMapsCompatible/{z}/{y}/{x}";
 const NLSC_TILE_PX = 256;
 const NLSC_MAX_ZOOM = 15;
+// Past z15 the server returns z15 upscaled; one 2x step still reads.
+export const NLSC_SHARPEST_ZOOM = NLSC_MAX_ZOOM + 1;
 
 export const NLSC_SOURCE: RasterSourceSpecification = {
   type: "raster",

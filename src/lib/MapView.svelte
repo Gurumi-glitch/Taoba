@@ -2,8 +2,14 @@
   import { setWorkerUrl } from "maplibre-gl";
   import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
+  import type { Station } from "./bindings/ipc";
+
   export type Layout = "phone" | "desktop";
   export type Theme = "light" | "dark";
+  export type Opened =
+    | { kind: "none" }
+    | { kind: "station"; station: Pick<Station, "name" | "position"> | null }
+    | { kind: "route" };
 
   setWorkerUrl(workerUrl);
 </script>
@@ -11,7 +17,6 @@
 <script lang="ts">
   import {
     GPUInitializationError,
-    LngLatBounds,
     Map,
     Marker,
     type GeoJSONSource,
@@ -28,8 +33,14 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
-  import { NLSC_SOURCE } from "./basemap";
-  import { colourRoute, showRoute, token, type RouteMap } from "./routeMap";
+  import { NLSC_SHARPEST_ZOOM, NLSC_SOURCE } from "./basemap";
+  import {
+    boundsOf,
+    colourRoute,
+    showRoute,
+    token,
+    type RouteMap,
+  } from "./routeMap";
   import { RADIANS_PER_DEGREE } from "./units";
 
   let {
@@ -47,6 +58,7 @@
     onlocate,
     onsearch,
     route,
+    open,
   }: {
     layout: Layout;
     theme: Theme;
@@ -62,9 +74,9 @@
     onlocate: () => void;
     onsearch?: () => void;
     route: RouteMap | null;
+    open: Opened;
   } = $props();
 
-  const ROUTE_FIT_PADDING_PX = 64;
   const BASEMAP_PAINT = {
     light: {
       "raster-saturation": -1,
@@ -82,13 +94,20 @@
   const METRES_PER_DEGREE_LATITUDE = 111_320;
   const POLE_MARKER_PX = 28;
   const POLE_MARKER_GAP_PX = 20;
-  const POLE_FIT_PADDING_PX = POLE_MARKER_PX + POLE_MARKER_GAP_PX;
+  const FRAME_PADDING_PX: Record<Layout, number> = {
+    phone: POLE_MARKER_PX,
+    desktop: 2 * (POLE_MARKER_PX + POLE_MARKER_GAP_PX),
+  };
+  const SEARCH_BOX_BOTTOM_PX: Record<Layout, number> = {
+    phone: 64,
+    desktop: 0,
+  };
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
-  let fittedBoundsKey: string | null = null;
+  let framed: { key: string; coveredBottomPx: number } | null = null;
 
   $effect(() => {
     try {
@@ -143,16 +162,40 @@
     if (map && loaded) showRoute(map, route);
   });
 
-  $effect(() => {
-    const bounds = route?.bounds;
-    const key = JSON.stringify(bounds ?? null);
-    if (!map || !loaded || !bounds || key === fittedBoundsKey) return;
-    fittedBoundsKey = key;
-    map.fitBounds(bounds, { padding: ROUTE_FIT_PADDING_PX });
+  const lettered = $derived(poles.filter((p) => p.letter));
+  const frameBox = $derived.by((): RouteMap["bounds"] => {
+    if (route?.bounds) return route.bounds;
+    if (lettered.length > 0) return boundsOf(lettered.map((p) => p.position));
+    if (open.kind === "station" && open.station) {
+      return boundsOf([open.station.position]);
+    }
+    return null;
   });
 
   $effect(() => {
-    map?.setPadding({ top: 0, right: 0, bottom: coveredBottomPx, left: 0 });
+    if (!map) return;
+    map.setPadding({
+      top: SEARCH_BOX_BOTTOM_PX[layout],
+      right: 0,
+      bottom: coveredBottomPx,
+      left: 0,
+    });
+    const key = JSON.stringify(frameBox);
+    if (!frameBox) {
+      framed = null;
+      return;
+    }
+    if (framed?.key === key && framed.coveredBottomPx === coveredBottomPx) {
+      return;
+    }
+    const options = {
+      padding: FRAME_PADDING_PX[layout],
+      maxZoom: NLSC_SHARPEST_ZOOM,
+      animate: false,
+    };
+    if (!map.cameraForBounds(frameBox, options)) return;
+    framed = { key, coveredBottomPx };
+    map.fitBounds(frameBox, options);
   });
 
   $effect(() => {
@@ -205,16 +248,6 @@
     };
   }
 
-  const lettered = $derived(poles.filter((p) => p.letter));
-  const openStationPoleIds = $derived(lettered.map((p) => p.id).join(" "));
-
-  $effect(() => {
-    if (!map || !openStationPoleIds) return;
-    const bounds = new LngLatBounds();
-    for (const p of lettered) bounds.extend([p.position.lon, p.position.lat]);
-    map.fitBounds(bounds, { padding: POLE_FIT_PADDING_PX, animate: false });
-  });
-
   $effect(() => {
     const onMap = map;
     if (!onMap) return;
@@ -243,7 +276,19 @@
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
   {#if map}
-    {#each stations as station (station.stopId)}
+    {#if open.kind === "station" && open.station && lettered.length === 0}
+      <div
+        class="tb-stopdot is-here station"
+        role="img"
+        aria-label={open.station.name}
+        use:pin={open.station.position}
+      >
+        {#if layout === "desktop"}
+          <span class="caption name">{open.station.name}</span>
+        {/if}
+      </div>
+    {/if}
+    {#each open.kind === "none" ? stations : [] as station (station.stopId)}
       <button
         class="tb-stopdot station"
         type="button"

@@ -31,7 +31,11 @@
     type Ask,
     type Rider,
   } from "./lib/location";
-  import MapView, { type Layout, type Theme } from "./lib/MapView.svelte";
+  import MapView, {
+    type Layout,
+    type Opened,
+    type Theme,
+  } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
@@ -290,6 +294,12 @@
     ),
   );
 
+  const opened: Opened = $derived.by(() => {
+    if (route) return { kind: "route" };
+    if (openStation !== null) return { kind: "station", station };
+    return { kind: "none" };
+  });
+
   const panned = $derived(
     openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
@@ -425,6 +435,7 @@
       onlocate={goToRider}
       onsearch={panned ? searchArea : undefined}
       route={route ? routeMap : stationBus}
+      open={opened}
     />
   </div>
   {#if layout === "phone"}

@@ -1,7 +1,9 @@
-import { render } from "@testing-library/svelte";
+import { render, screen } from "@testing-library/svelte";
 import type { LayerSpecification, MapOptions } from "maplibre-gl";
 import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
+import type { ComponentProps } from "svelte";
+import type { ListedStation } from "./bindings/ipc";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -101,7 +103,11 @@ const DARK = {
   "raster-brightness-max": 0.1,
 };
 
-function showMap(theme: Theme, rider: Rider = { kind: "none" }) {
+function showMap(
+  theme: Theme,
+  rider: Rider = { kind: "none" },
+  more: Partial<ComponentProps<typeof MapView>> = {},
+) {
   return render(MapView, {
     layout: "phone",
     theme,
@@ -116,8 +122,55 @@ function showMap(theme: Theme, rider: Rider = { kind: "none" }) {
     onmove: () => {},
     onlocate: () => {},
     route: null,
+    open: { kind: "none" },
+    ...more,
   });
 }
+
+const NEAR: ListedStation[] = [
+  { name: "東山里", stopId: "4856", at: { lat: 24.96, lon: 121.3 } },
+  { name: "民生成功路口", stopId: "777", at: { lat: 24.97, lon: 121.3 } },
+];
+
+function stationMarkers(): string[] {
+  return screen
+    .queryAllByRole("button")
+    .map((b) => b.getAttribute("aria-label") ?? "")
+    .filter((name) => NEAR.some((s) => s.name === name));
+}
+
+test("the home map shows every Station listed", () => {
+  showMap("dark", { kind: "none" }, { stations: NEAR });
+
+  expect(stationMarkers()).toEqual(["東山里", "民生成功路口"]);
+});
+
+test("an open Station hides the other Stations and marks its own place", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    {
+      stations: NEAR,
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.96, lon: 121.3 } },
+      },
+    },
+  );
+
+  expect(stationMarkers()).toEqual([]);
+  expect(screen.getByRole("img", { name: "東山里" })).toBeTruthy();
+});
+
+test("an open route hides the Stations", () => {
+  showMap(
+    "dark",
+    { kind: "none" },
+    { stations: NEAR, open: { kind: "route" } },
+  );
+
+  expect(stationMarkers()).toEqual([]);
+});
 
 test("the dark theme draws the grey basemap inverted", () => {
   showMap("dark");
