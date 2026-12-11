@@ -56,7 +56,7 @@ pub enum Purpose {
 }
 
 impl Purpose {
-    fn limit(self) -> usize {
+    pub(super) fn limit(self) -> usize {
         const { assert!(CROSS_CHECK_RESERVE > TRIP_CHANGE_RESERVE) };
         match self {
             Purpose::Tap => MAX_REQUESTS_PER_WINDOW,

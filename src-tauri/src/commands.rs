@@ -2727,6 +2727,28 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
+    #[tokio::test]
+    async fn a_tapped_route_does_not_wait_for_a_waiting_cross_check_of_it() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let checks = async {
+            rig.check_routes(5).await;
+            run_check_route(&rig.app, ROUTE_1).await.unwrap();
+        };
+        let tap = async {
+            rig.sleep_s(1).await;
+            let app = &rig.app;
+            let group = RouteGroup(ROUTE_1.to_owned());
+            route(app.state(), app.state(), app.state(), group, TAP)
+                .await
+                .unwrap();
+        };
+
+        side_by_side(&rig.clock, checks, tap).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 1, 60]);
+    }
+
     async fn launch_on_nearby(rig: &Rig) {
         let at = Point {
             lat: 24.99,
