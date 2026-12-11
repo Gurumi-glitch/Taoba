@@ -1,9 +1,9 @@
 # Commit message format
 
 [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
-`scripts/check-commit-msg.sh` checks the shape as the commit-msg hook
-(`npm ci` installs it) and in `scripts/gate.sh`. This file holds the choices it
-cannot check.
+`scripts/check-commit-msg.sh` checks the shape. It runs as the commit-msg hook,
+which `npm ci` installs, and in `scripts/gate.sh`. This file holds the choices
+the script cannot check.
 
 ## Type
 
@@ -36,8 +36,8 @@ parts or none.
 - The subject is English and imperative, and names no issue number.
 - The body says what changed and why, in whole sentences. The diff shows how.
 - `Refs: #<issue>` is required whenever the commit belongs to a ticket.
-- `BREAKING CHANGE:` (or `!` before the colon) when saved favorites, a setting
-  or a command stops working.
+- Mark the commit with `BREAKING CHANGE:`, or `!` before the colon, when saved
+  Favorites, a setting or a command stops working.
 - A revert is `revert: <header of the reverted commit>`, with
   `This reverts commit <sha>.` and the reason in the body.
 
