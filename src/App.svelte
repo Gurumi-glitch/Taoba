@@ -106,12 +106,12 @@
     priority: Priority,
     isLatest: () => boolean,
   ): Promise<FailureKind | null> {
-    if (pendingLocate) {
-      await locatePending();
-      if (!isLatest()) return null;
-    }
-    const at = untrack(() => searched);
     try {
+      if (pendingLocate) {
+        await locatePending();
+        if (!isLatest()) return null;
+      }
+      const at = untrack(() => searched);
       const result = await nearby(at, priority);
       if (!isLatest()) return null;
       found = result;

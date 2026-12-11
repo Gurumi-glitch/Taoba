@@ -167,6 +167,7 @@ type Phone = {
   permission: Permission;
   answer?: Permission;
   accuracy?: number;
+  requestFails?: boolean;
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
@@ -269,6 +270,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "plugin:geolocation|check_permissions":
         return { location: permission, coarseLocation: permission };
       case "plugin:geolocation|request_permissions":
+        if (phone.requestFails) throw new Error("permission request failed");
         permission = phone.answer ?? permission;
         return { location: permission, coarseLocation: permission };
       case "plugin:geolocation|get_current_position":
@@ -565,6 +567,13 @@ test("after a denial the app waits for 開啟定位", async () => {
     sent.filter((s) => s.cmd.includes("request_permissions")),
   ).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+test("a failed permission request shows an error on 附近", async () => {
+  backend({ permission: "prompt", requestFails: true });
+  render(App);
+
+  expect(await screen.findByText("程式出錯，無法更新")).toBeTruthy();
 });
 
 test("a fix worse than 500 m counts as no location", async () => {
