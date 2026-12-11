@@ -40,9 +40,9 @@ use reqwest::{
     }, //
 };
 use schedule::{
-    Clock,
     Purpose,
-    Schedule, //
+    Schedule,
+    Timer, //
 };
 use serde::{
     Deserialize,
@@ -94,7 +94,7 @@ pub struct Client {
     home: Url,
     schedule: Schedule,
     /// Live answers by endpoint and body, younger than [`LIVE`].
-    live: Mutex<HashMap<String, Kept>>,
+    live: Mutex<HashMap<String, Cached>>,
 }
 
 /// A value the site gave and its **Data age** in seconds.
@@ -104,7 +104,7 @@ struct Answer<T> {
 }
 
 /// A live answer and when, on the schedule's clock, it was fetched.
-struct Kept {
+struct Cached {
     at: Duration,
     body: serde_json::Value,
 }
@@ -117,7 +117,7 @@ impl Client {
     /// # Errors
     ///
     /// Returns the reqwest error when the TLS setup fails.
-    pub fn new(home: Url, clock: Arc<dyn Clock>) -> Result<Self, reqwest::Error> {
+    pub fn new(home: Url, clock: Arc<dyn Timer>) -> Result<Self, reqwest::Error> {
         let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
             .iter()
             .map(|cert| reqwest::Certificate::from_der(cert))
@@ -407,7 +407,7 @@ impl Client {
         let at = self.schedule.now();
         let mut live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         live.retain(|_, k| at < k.at + LIVE);
-        live.insert(key, Kept { at, body });
+        live.insert(key, Cached { at, body });
     }
 
     /// POSTs `body` to `/ibusWeb/{endpoint}/` for `purpose`, reloading the
@@ -850,7 +850,7 @@ impl RouteLive {
     /// `None` when `go` is empty, as the site always lists a **Route**'s
     /// **Stops**, or when `server_time` is not a time.
     fn into_route(self) -> Option<Route> {
-        let at = SiteTime::parse(&self.server_time)?;
+        let site_time = SiteTime::parse(&self.server_time)?;
         let first = self.go.first()?;
         let number = first.route_no.clone();
         let name = first.display_name.clone();
@@ -863,7 +863,7 @@ impl RouteLive {
             name,
             directions: directions.into_iter().flatten().collect(),
             age_s: 0,
-            at,
+            site_time,
         })
     }
 }

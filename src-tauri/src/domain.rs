@@ -54,7 +54,7 @@ pub struct Route {
     /// When the site answered, on its clock.
     #[serde(skip)]
     #[ts(skip)]
-    pub at: SiteTime,
+    pub site_time: SiteTime,
 }
 
 /// One **Direction** of a [`Route`].
@@ -288,7 +288,7 @@ pub struct Station {
     /// When the site answered, on its clock.
     #[serde(skip)]
     #[ts(skip)]
-    pub at: SiteTime,
+    pub site_time: SiteTime,
 }
 
 /// Where a [`Station`] is: its representative **Stop**, name and position.
@@ -305,7 +305,7 @@ impl Station {
         place: StationPlace,
         mut poles: Vec<Pole>,
         mut rows: Vec<Row>,
-        at: SiteTime,
+        site_time: SiteTime,
     ) -> Self {
         rows.sort_by_key(|row| row.eta.order());
         let mut seen = BTreeSet::new();
@@ -322,7 +322,7 @@ impl Station {
             poles,
             rows,
             age_s: 0,
-            at,
+            site_time,
         }
     }
 

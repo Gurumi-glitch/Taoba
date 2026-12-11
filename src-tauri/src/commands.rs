@@ -280,7 +280,7 @@ pub async fn routes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ebus::schedule::Clock;
+    use crate::ebus::schedule::Timer;
     use serde_json::{
         Value,
         json, //
@@ -357,7 +357,7 @@ mod tests {
         sleepers: Vec<Duration>,
     }
 
-    impl Clock for FakeClock {
+    impl Timer for FakeClock {
         fn now(&self) -> Duration {
             self.time.lock().unwrap().now
         }
@@ -407,7 +407,7 @@ mod tests {
     fn app_on(site: &MockServer, clock: Arc<FakeClock>) -> tauri::App<tauri::test::MockRuntime> {
         let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
         let app = tauri::test::mock_app();
-        app.manage(ebus::Client::new(home, Arc::clone(&clock) as Arc<dyn Clock>).unwrap());
+        app.manage(ebus::Client::new(home, Arc::clone(&clock) as Arc<dyn Timer>).unwrap());
         app.manage(clock);
         app.manage(Checks::default());
         app.manage(TripChanges::default());
@@ -1749,7 +1749,7 @@ mod tests {
             .port();
         let home = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/ibusWeb/")).unwrap();
         let app = tauri::test::mock_app();
-        let clock: Arc<dyn Clock> = Arc::new(FakeClock::default());
+        let clock: Arc<dyn Timer> = Arc::new(FakeClock::default());
         app.manage(ebus::Client::new(home, clock).unwrap());
         app.manage(TripChanges::default());
 

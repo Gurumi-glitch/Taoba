@@ -24,13 +24,13 @@ const CROSS_CHECK_RESERVE: usize = 6;
 
 /// Time as the scheduler and the live cache count it, from when the clock
 /// started.
-pub trait Clock: Send + Sync {
+pub trait Timer: Send + Sync {
     fn now(&self) -> Duration;
-    /// Resolves once [`Clock::now`] reaches `at`.
+    /// Resolves once [`Timer::now`] reaches `at`.
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
-/// The [`Clock`] of the running app.
+/// The [`Timer`] of the running app.
 pub struct SystemClock {
     start: tokio::time::Instant,
 }
@@ -43,7 +43,7 @@ impl Default for SystemClock {
     }
 }
 
-impl Clock for SystemClock {
+impl Timer for SystemClock {
     fn now(&self) -> Duration {
         self.start.elapsed()
     }
@@ -75,13 +75,13 @@ impl Purpose {
 }
 
 pub struct Schedule {
-    clock: Arc<dyn Clock>,
+    clock: Arc<dyn Timer>,
     /// When each request of the last [`WINDOW`] was sent, oldest first.
     sent: Mutex<VecDeque<Duration>>,
 }
 
 impl Schedule {
-    pub fn new(clock: Arc<dyn Clock>) -> Self {
+    pub fn new(clock: Arc<dyn Timer>) -> Self {
         Schedule {
             clock,
             sent: Mutex::default(),

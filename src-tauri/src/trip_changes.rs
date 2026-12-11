@@ -73,7 +73,7 @@ struct Shown<'a> {
 impl TripChanges {
     /// Shows the trip changes on `station`'s rows.
     pub async fn apply_to_station(&self, ebus: &ebus::Client, station: &mut Station) {
-        let now = station.at;
+        let now = station.site_time;
         let shown: Vec<Shown> = station
             .rows()
             .iter()
@@ -118,7 +118,7 @@ impl TripChanges {
 
     /// Shows the trip changes on the **Stops** of `route`.
     pub async fn apply_to_route(&self, ebus: &ebus::Client, route: &mut Route) {
-        let now = route.at;
+        let now = route.site_time;
         let shown: Vec<Shown> = route
             .directions
             .iter()

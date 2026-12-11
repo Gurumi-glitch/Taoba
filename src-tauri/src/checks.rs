@@ -90,7 +90,7 @@ impl Checks {
     pub fn check(&self, route: &mut Route) {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         for direction in &mut route.directions {
-            memory.check_direction(direction, route.at);
+            memory.check_direction(direction, route.site_time);
         }
     }
 
