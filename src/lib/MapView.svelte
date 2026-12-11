@@ -125,7 +125,7 @@
   let padded: { top: number; bottom: number } | null = null;
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
-  let riderMovedRow = false;
+  let riderMovedRow: string | null = null;
   let movedTo: {
     stop: PickedStop;
     coveredBottomPx: number;
@@ -171,7 +171,7 @@
       });
       created.on("load", () => (loaded = true));
       created.on("movestart", ({ originalEvent }) => {
-        if (originalEvent && framesRow) riderMovedRow = true;
+        if (originalEvent && framesRow) riderMovedRow = route?.row ?? null;
       });
       created.on("moveend", ({ target }) => {
         const { lat, lng } = target.getCenter();
@@ -223,7 +223,7 @@
   const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
-    if (!framesRow) riderMovedRow = false;
+    if (riderMovedRow !== route?.row) riderMovedRow = null;
     if (!map || !hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
     if (padded?.top !== top || padded.bottom !== coveredBottomPx) {

@@ -111,6 +111,7 @@ export class OpenRow {
     return rowMap({
       lines: this.#lines,
       routeId: opened.routeId,
+      stopId: opened.stopId,
       routeNo: opened.routeNo,
       here: opened.here,
       bus:
