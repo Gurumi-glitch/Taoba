@@ -42,7 +42,7 @@
 
   $effect(() => {
     const id = stopId;
-    openRow.opened = null;
+    openRow.close();
     const next = new LiveAnswer<Station>(untrack(kept));
     live = next;
     return next.start((priority) => station(id, priority), REFRESH_MS);
@@ -51,6 +51,10 @@
   $effect(() => {
     shown = live.answer;
     updatedAt = live.answeredAtMs;
+  });
+
+  $effect(() => {
+    if (live.answer) openRow.closeUnlisted(live.answer.rows);
   });
 
   $effect(() => {

@@ -72,6 +72,11 @@
   });
 
   $effect(() => {
+    const rows = live.answer?.stations.flatMap((station) => station.rows);
+    if (rows) openRow.closeUnlisted(rows);
+  });
+
+  $effect(() => {
     bus = openRow.map;
   });
 

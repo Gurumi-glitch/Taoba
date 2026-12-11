@@ -10,6 +10,7 @@ import type {
   Row,
   Station,
 } from "./bindings/ipc";
+import type { RouteMap } from "./routeMap";
 import StationView from "./StationView.svelte";
 
 afterEach(clearMocks);
@@ -421,13 +422,17 @@ describe("the Evidence panel", () => {
 
   let evidence: Evidence = BACKED;
   let checked: unknown[] = [];
+  let answer: Station = STATION;
+  let seen: RouteMap | null = null;
 
   beforeEach(() => {
     vi.useFakeTimers();
     evidence = BACKED;
     checked = [];
+    answer = STATION;
+    seen = null;
     mockIPC((cmd, args) => {
-      if (cmd === "station") return STATION;
+      if (cmd === "station") return answer;
       if (cmd === "route_line") return [];
       checked.push(args);
       return evidence;
@@ -453,6 +458,12 @@ describe("the Evidence panel", () => {
     const { container } = render(StationView, {
       onroute: () => {},
       stopId: "4856",
+      get bus() {
+        return seen;
+      },
+      set bus(next: RouteMap | null) {
+        seen = next;
+      },
     });
     await advance(0);
     const opener = rowOf(container, routeNo).querySelector("[aria-expanded]");
@@ -531,6 +542,28 @@ describe("the Evidence panel", () => {
     expect(container.querySelector(".tb-evidence")).toBeNull();
     expect(checked.length).toBe(1);
     expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
+  });
+
+  test("an open row closes when it leaves the answer", async () => {
+    const container = await open("5068");
+    answer = {
+      ...STATION,
+      rows: STATION.rows.filter((r) => r.routeNo !== "5068"),
+    };
+    await advance(20);
+    await advance(120);
+
+    expect(container.querySelector(".tb-evidence")).toBeNull();
+    expect(seen).toBeNull();
+    expect(checked.length).toBe(1);
+  });
+
+  test("an open row stays open while it stays in the answer", async () => {
+    const container = await open("5068");
+    await advance(20);
+
+    expect(container.querySelector(".tb-evidence")).not.toBeNull();
+    expect(seen?.buses.map((b) => b.chip)).toEqual(["5068 · EAL-0573"]);
   });
 
   test("a row with no backing vehicle says so", async () => {
