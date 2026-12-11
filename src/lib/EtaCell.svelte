@@ -101,6 +101,32 @@
       }
     }
   }
+
+  /**
+   * Greys a countdown on `aging` data or with an `aging` position age, and
+   * hides it on `stale` data.
+   */
+  export function agedView(
+    view: EtaView,
+    freshness: Freshness,
+    aging: string | null,
+  ): EtaView {
+    if (view.state !== "is-live" && view.state !== "is-doubt") {
+      return view;
+    }
+    if (freshness === "stale") {
+      return { state: "is-aging", big: "—", badge: false, sub: "資料過舊" };
+    }
+    if (freshness === "aging" || aging) {
+      return {
+        ...view,
+        state: "is-aging",
+        badge: false,
+        sub: aging ?? view.sub,
+      };
+    }
+    return view;
+  }
 </script>
 
 <script lang="ts">
@@ -135,26 +161,7 @@
     }
   }
 
-  /** Greys a countdown on old data or an old position, hides it on stale. */
-  function aged(view: EtaView): EtaView {
-    if (view.state !== "is-live" && view.state !== "is-doubt") {
-      return view;
-    }
-    if (freshness === "stale") {
-      return { state: "is-aging", big: "—", badge: false, sub: "資料過舊" };
-    }
-    if (freshness === "aging" || aging) {
-      return {
-        ...view,
-        state: "is-aging",
-        badge: false,
-        sub: aging ?? view.sub,
-      };
-    }
-    return view;
-  }
-
-  const view = $derived(aged(checked(etaView(eta))));
+  const view = $derived(agedView(checked(etaView(eta)), freshness, aging));
 </script>
 
 <span class="tb-eta {view.state}">

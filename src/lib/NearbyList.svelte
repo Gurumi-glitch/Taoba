@@ -1,11 +1,17 @@
 <!--
   The 附近 tab: one row per Station, nearest first, under a notice when the
-  rider's location is off or too rough.
+  rider's location is off or too rough. Next-bus countdowns fade and hide
+  as the list ages, as Station rows do.
 -->
 <script lang="ts">
-  import type { Nearby, NearbyStation, StopId } from "./bindings/ipc";
+  import type {
+    CommandError,
+    Nearby,
+    NearbyStation,
+    StopId,
+  } from "./bindings/ipc";
   import { distanceText, type Rider } from "./location";
-  import { etaView } from "./EtaCell.svelte";
+  import { agedView, etaView, freshnessOf } from "./EtaCell.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
 
   let {
@@ -15,14 +21,18 @@
     rider,
     onopen,
     onlocate,
+    onretry,
   }: {
     found: Nearby | null;
-    error: string | null;
+    /** Why the last update failed; `null` after a success. */
+    error: CommandError | null;
     updatedAt: number;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     /** Asks for location again, on the rider's tap. */
     onlocate: () => void;
+    /** Searches again at once, on 立即更新. */
+    onretry: () => void;
   } = $props();
 
   let now = $state(Date.now());
@@ -42,6 +52,7 @@
       : null,
   );
   const empty = $derived(found ? `${found.radius} 公尺內沒有站牌` : "");
+  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 </script>
 
 {#if rider.kind === "off"}
@@ -57,7 +68,7 @@
   </div>
 {/if}
 {#if found}
-  <UpdateStatus {updatedAt} {now} />
+  <UpdateStatus {updatedAt} {now} {error} {onretry} />
   {#if widened}
     <div class="tb-section">{widened}</div>
   {/if}
@@ -75,7 +86,7 @@
         <span class="tb-dest">{detail(station)}</span>
       </div>
       {#if station.next}
-        {@const eta = etaView(station.next.eta)}
+        {@const eta = agedView(etaView(station.next.eta), freshness, null)}
         <span class="tb-pill">{station.next.routeNo}</span>
         <div class="tb-eta {eta.state}">
           <span class={eta.badge ? "tb-badge" : "tb-eta-big"}>{eta.big}</span>
@@ -86,7 +97,7 @@
     <p class="body-sm muted message">{empty}</p>
   {/each}
 {:else if error}
-  <p class="body-sm muted message">{error}</p>
+  <UpdateStatus {updatedAt} {now} {error} {onretry} />
 {:else}
   <p class="body-sm muted message">…</p>
 {/if}

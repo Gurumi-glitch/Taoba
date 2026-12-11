@@ -13,6 +13,7 @@
     stations,
   } from "./lib/api";
   import type {
+    CommandError,
     FailureKind,
     Favorite,
     ListedStation,
@@ -32,7 +33,7 @@
   } from "./lib/location";
   import MapView, { type Layout, type Theme } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
-  import { poll } from "./lib/poll";
+  import { poll, type Poller } from "./lib/poll";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
@@ -75,7 +76,7 @@
   let focus: Point = $state(start);
   let mapCentre: Point = $state(start);
   let found: Nearby | null = $state(null);
-  let error: string | null = $state(null);
+  let error: CommandError | null = $state(null);
   let updatedAt = $state(0);
   let openStation: StopId | null = $state(null);
   /** Every Station kept on the device, for the map until 附近 answers. */
@@ -95,6 +96,8 @@
   /** Why reading or changing the Favorites last failed. */
   let favoritesError = $state<string | null>(null);
 
+  /** The 附近 list's refresh while it shows. */
+  let nearbyPoller: Poller | undefined;
   /** The location lookup the next refresh runs first, if any. */
   let pendingLocate: Ask | null = "ifNew";
   /** Bumped by each refresh, so an older answer is dropped. */
@@ -122,7 +125,7 @@
       return null;
     } catch (err) {
       if (!isCommandError(err)) throw err;
-      if (mine === generation) error = err.message;
+      if (mine === generation) error = err;
       return err.kind;
     }
   }
@@ -221,6 +224,7 @@
   $effect(() => {
     if (tab !== "nearby" || openStation !== null || searching) return;
     const poller = poll(refresh, NEARBY_REFRESH_MS);
+    nearbyPoller = poller;
     return () => {
       generation += 1;
       poller.stop();
@@ -371,6 +375,7 @@
         {rider}
         onopen={openStationAt}
         onlocate={locateAgain}
+        onretry={() => nearbyPoller?.now()}
       />
       <About />
     {:else if openStation !== null}
