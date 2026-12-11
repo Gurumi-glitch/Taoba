@@ -20,6 +20,10 @@ Before writing, reviewing or briefing code, read `docs/agents/coding-standards.m
 
 Every commit message follows `docs/agents/commit-format.md` (Conventional Commits, `Refs: #<issue>` footer). Every pull request body follows `docs/agents/pr-format.md` (five headings, screenshots uploaded or on the `pr-screenshot-files` branch). Point subagent briefs at both.
 
+## Before a push
+
+Before pushing changes outside `docs/` and `*.md`, the orchestrator runs actionlint, zizmor and gitleaks with `scripts/check-ci-security.sh`. The pre-push hook (installed by `npm ci`) runs it; never push with `--no-verify`. CI runs it again, with `scripts/gate.sh` and the PR body check, on every push to `main` and every pull request into `main`.
+
 ## Reviews under implement-spec
 
 When work runs through `/mattpocock-skills:implement-spec`, the orchestrator runs `/mattpocock-skills:code-review` and `/verify-taoba` once, at the end, on the integration branch. Implementer subagents run neither: they stop at the gates in `docs/agents/coding-standards.md`. Put this line in every implementer brief.
