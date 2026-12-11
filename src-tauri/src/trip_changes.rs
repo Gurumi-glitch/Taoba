@@ -13,6 +13,7 @@ use crate::{
     },
     ebus, //
 };
+use futures_util::future::join_all;
 use std::{
     collections::{
         BTreeSet,
@@ -27,6 +28,7 @@ use std::{
 
 const TRIP_CHANGES_KEPT_S: i64 = 5 * SECONDS_PER_MINUTE;
 const REASONS_KEPT_S: i64 = 30 * SECONDS_PER_MINUTE;
+const FAILED_REASONS_KEPT_S: i64 = TRIP_CHANGES_KEPT_S;
 
 #[derive(Default)]
 pub struct TripChanges {
@@ -36,7 +38,7 @@ pub struct TripChanges {
 #[derive(Default)]
 struct Memory {
     days: HashMap<RouteId, Kept<Option<DayChanges>>>,
-    reasons: HashMap<RouteId, Kept<Vec<Reason>>>,
+    reasons: HashMap<RouteId, Kept<Option<Vec<Reason>>>>,
 }
 
 struct Kept<T> {
@@ -135,19 +137,24 @@ impl TripChanges {
                 .cloned()
                 .collect()
         };
-        for chunk in stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS) {
-            let found = ebus.sch_change(chunk).await;
-            if matches!(found, Err(ebus::Error::Busy)) {
-                return;
+        let chunks = stale.chunks(ebus::Client::SCH_CHANGE_MAX_DIRECTIONS);
+        let asked = chunks.clone().map(|chunk| ebus.sch_change(chunk));
+        let answers = join_all(asked).await;
+        let wanting = {
+            let mut memory = self.memory();
+            for (chunk, found) in chunks.zip(answers) {
+                memory.keep_days(chunk, found, now);
             }
-            self.memory().keep_days(chunk, found, now);
-        }
-        let wanting = self.memory().wanting_reasons(rows, now);
+            memory.wanting_reasons(rows, now)
+        };
         for chunk in wanting.chunks(ebus::Client::TT_CHANGE_MAX_DIRECTIONS) {
             match ebus.tt_change(chunk).await {
-                Ok(found) => self.memory().keep_reasons(chunk, found, now),
+                Ok(found) => self.memory().keep_reasons(chunk, Some(found), now),
                 Err(ebus::Error::Busy) => return,
-                Err(err) => tracing::debug!("ttChange: {err}"),
+                Err(err) => {
+                    tracing::debug!("ttChange: {err}");
+                    self.memory().keep_reasons(chunk, None, now);
+                }
             }
         }
     }
@@ -183,11 +190,13 @@ impl Memory {
     fn keep_reasons(
         &mut self,
         routes: &[RouteId],
-        mut found: HashMap<RouteId, Vec<Reason>>,
+        mut found: Option<HashMap<RouteId, Vec<Reason>>>,
         now: SiteTime,
     ) {
         for id in routes {
-            let value = found.remove(id).unwrap_or_default();
+            let value = found
+                .as_mut()
+                .map(|reasons| reasons.remove(id).unwrap_or_default());
             self.reasons.insert(id.clone(), Kept { at: now, value });
         }
     }
@@ -201,7 +210,7 @@ impl Memory {
             let fresh = self
                 .reasons
                 .get(row.route_id)
-                .is_some_and(|k| k.is_fresh(now, REASONS_KEPT_S));
+                .is_some_and(|k| k.is_fresh(now, reasons_kept_s(k)));
             if !fresh && changed_eta(row.eta, day, &[], now).is_some() {
                 wanting.insert(row.route_id.clone());
             }
@@ -221,10 +230,22 @@ impl Memory {
         let Some(day) = self.day(id) else {
             return;
         };
-        let reasons = self.reasons.get(id).map_or(&[][..], |k| &k.value);
+        let reasons = self
+            .reasons
+            .get(id)
+            .and_then(|k| k.value.as_deref())
+            .unwrap_or_default();
         if let Some(changed) = changed_eta(eta, day, reasons, now) {
             *eta = changed;
         }
+    }
+}
+
+fn reasons_kept_s(kept: &Kept<Option<Vec<Reason>>>) -> i64 {
+    if kept.value.is_some() {
+        REASONS_KEPT_S
+    } else {
+        FAILED_REASONS_KEPT_S
     }
 }
 

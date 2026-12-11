@@ -3802,6 +3802,7 @@ name = "taoba"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "futures-util",
  "paranoid-android",
  "reqwest",
  "serde",
