@@ -2,8 +2,8 @@
   import {
     answeredAtMs,
     checkRoute,
+    commandErrorOf,
     favoriteTimes,
-    isCommandError,
   } from "./api";
   import type {
     Check,
@@ -61,24 +61,19 @@
   $effect(() => {
     const groups = [...new Set(favorites.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
-    let current = true;
-    const checker = poll(async () => {
+    const checker = poll(async (_priority, isLatest) => {
       for (const group of groups) {
         try {
           const result = await checkRoute(group);
-          if (!current) return null;
+          if (!isLatest()) return null;
           checked[group] = { route: result, at: answeredAtMs(result) };
         } catch (err) {
-          if (!isCommandError(err)) throw err;
-          return err.kind;
+          return commandErrorOf(err).kind;
         }
       }
       return null;
     }, CHECK_MS);
-    return () => {
-      current = false;
-      checker.stop();
-    };
+    return checker.stop;
   });
 
   $effect(() => {

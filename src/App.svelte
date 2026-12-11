@@ -6,6 +6,7 @@
   import {
     addFavorite,
     answeredAtMs,
+    commandErrorOf,
     favorites,
     isCommandError,
     nearby,
@@ -100,26 +101,27 @@
 
   let nearbyPoller: Poller | undefined;
   let pendingLocate: Ask | null = "ifNew";
-  let generation = 0;
 
-  async function refresh(priority: Priority): Promise<FailureKind | null> {
-    const mine = ++generation;
+  async function refresh(
+    priority: Priority,
+    isLatest: () => boolean,
+  ): Promise<FailureKind | null> {
     if (pendingLocate) {
       await locatePending();
-      if (mine !== generation) return null;
+      if (!isLatest()) return null;
     }
     const at = untrack(() => searched);
     try {
       const result = await nearby(at, priority);
-      if (mine !== generation) return null;
+      if (!isLatest()) return null;
       found = result;
       updatedAt = answeredAtMs(result);
       error = null;
       return null;
     } catch (err) {
-      if (!isCommandError(err)) throw err;
-      if (mine === generation) error = err;
-      return err.kind;
+      const failure = commandErrorOf(err);
+      if (isLatest()) error = failure;
+      return failure.kind;
     }
   }
 
@@ -132,7 +134,7 @@
 
   function locateAgain(): void {
     pendingLocate = "now";
-    void refresh("tap");
+    nearbyPoller?.now();
   }
 
   async function goToRider(): Promise<void> {
@@ -142,7 +144,7 @@
 
   function searchArea(): void {
     searched = mapCentre;
-    void refresh("tap");
+    nearbyPoller?.now();
   }
 
   function openStationAt(id: StopId): void {
@@ -238,10 +240,7 @@
     if (tab !== "nearby" || openStation !== null || searching) return;
     const poller = poll(refresh, NEARBY_REFRESH_MS);
     nearbyPoller = poller;
-    return () => {
-      generation += 1;
-      poller.stop();
-    };
+    return poller.stop;
   });
 
   $effect(() => {
