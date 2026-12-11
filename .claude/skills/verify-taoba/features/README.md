@@ -46,7 +46,11 @@ user-visible behaviour, then four H2 sections in this order:
 - [About screen](./about.md): version, data source and map attribution.
 - [Search](./search.md): find a route by number or a Station by name.
 - [Favorites](./favorites.md): star a route at a Station, the 最愛 tab.
+- [Station view](./station.md): a Station's routes with live ETAs.
+- [Nearby](./nearby.md): nearby Stations in the 附近 tab.
+- [Route view](./route.md): a route's line, buses and Stops.
+- [Evidence panel](./evidence.md): a row's ETA checked against the buses.
+- [Trip changes](./trip-changes.md): cancelled Trips and 今日停駛.
+- [Failures](./failures.md): failure reasons and stale data.
 
-Spec #15 lists the features still to come (map, Station view, Route view,
-Favorites, search, failure states). Add a file here in the same ticket that
-ships each one.
+Add a file here in the same ticket that ships a feature.
