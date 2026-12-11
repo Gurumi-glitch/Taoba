@@ -1,41 +1,60 @@
 # Trip changes
 
-A cancelled next Trip shows on its row as a struck-through red time with
-取消．首站發車 and 原因：…．下一班 HH:MM（班表）. The time is the Trip's
-departure from the first Stop, as the site gives it, and the row shows
-until that departure passes. 今日停駛 shows the reason. Changes show on
-the Station view, the 最愛 rows and the route view. When the site refuses
-a route's changes, the Evidence panel says 這條路線查不到班次異動.
+When the operator cancels the next Trip, its row shows the Trip's departure
+from the first Stop, struck through in red, with 取消．首站發車. Station
+and 最愛 rows add a note `原因：…．下一班 HH:MM（班表）`, or only
+`下一班 HH:MM（班表）` when the site gives no reason. The route view shows
+the struck-through time and 取消．首站發車 but no note. The row shows until
+that departure passes. When the site says the whole day is off, the row
+shows 今日停駛, with the reason under it when the site gives one. A bus on
+the road always wins: live ETAs never change. When the site refuses a
+route's changes, rows stay as they are and the open row's Evidence panel
+says 這條路線查不到班次異動.
 
 ## Sub-features
 
-- `trip-cancelled` a cancelled row with 取消．首站發車 and its reason.
-- `trip-suspended` 今日停駛 with the reason, unless a bus is on the road.
+- `trip-cancelled` a cancelled row with 取消．首站發車 and its note.
+- `trip-suspended` 今日停駛 with an optional reason, unless a bus is on the
+  road.
 - `trip-unknown` 這條路線查不到班次異動 in the Evidence panel.
 
 ## How to get to it (user POV)
 
-- Open a Station, or the 最愛 tab, on a day the operator cancelled Trips.
+- Open a Station, the 最愛 tab or a route on a day the operator cancelled
+  Trips.
+- For `trip-unknown`, open a Station row (see [evidence.md](./evidence.md)).
 
 ## Driving it with taoba-verify
 
 Preconditions:
 
 - `$H doctor $RUN` prints `ok` and a Station is open (see
-  [station.md](./station.md)).
+  [station.md](./station.md)). A 301 row is the best chance; the board
+  used one.
 
-Not yet run: the handles below come from the markup.
+Run live on 2026-12-11, desktop layout: cancelled was seen on a 最愛 row (129 at 復興中正路口, with
+原因), suspended at 桃園火車站 (706B, no reason). Unknown was not seen:
+the site answered.
 
-- **Cancelled.** `$H wait $RUN '//*[contains(.,"取消．首站發車")]'`, then
-  `$H text $RUN '//*[starts-with(.,"原因：") or starts-with(.,"下一班")]'`;
-  shot `trip-cancelled.png` for the 桌面．站牌與地圖 board (the 301 row).
-- **Suspended.** `$H wait $RUN '//*[.="今日停駛"]'`; shot
-  `trip-suspended.png`.
+- **Cancelled.** `$H wait $RUN '//*[contains(.,"取消．首站發車")]' 40`, then
+  `$H text $RUN '//span[starts-with(normalize-space(.),"原因：") or starts-with(normalize-space(.),"下一班")]'`;
+  shot `trip-cancelled.png`
+  for the 桌面．站牌與地圖 board (the 301 row). On a timeout, report
+  `trip-cancelled` as not seen, with the Station and time.
+- **Suspended.** `$H wait $RUN '//*[.="今日停駛"]' 10`; shot
+  `trip-suspended.png`. On a timeout, report it as not seen.
+- **Unknown.** `$H click $RUN '(//button[@aria-expanded="false"])[1]'`,
+  then `$H wait $RUN '//button[@aria-expanded="true"]'` and
+  `$H wait $RUN '//p[.="這條路線查不到班次異動"]' 5`. A timeout is the
+  normal case: the site answered. Report `trip-unknown` as not seen.
 
 ## Gotchas
 
 - Cancellations depend on the day; most days none show. Report
   `trip-cancelled` as not seen, with the Station and time, rather than
   failed.
-- Trip changes wait for request slots the 20 s refreshes leave free, so
-  they can show a refresh or two after the rows.
+- The app fetches trip changes inside the same refresh as the rows, so
+  they normally show with them. When the request slots are busy it skips
+  the fetch, and the changes show a refresh or more later. It asks again
+  for a route only after 5 min.
+- The refused state cannot be forced on the live site.

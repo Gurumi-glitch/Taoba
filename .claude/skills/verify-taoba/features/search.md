@@ -1,10 +1,12 @@
 # Search
 
-The search box at the top of the panel finds a route by its number or a
-Station by its name. Typing filters the route list and the Station list the
-app keeps on the device (refetched after 7 days), so results appear without
-a request per keystroke. Picking a route opens the route view; picking a
-Station opens the Station view. Both then offer 回到搜尋結果.
+The box labelled 搜尋路線或站名 finds a route by its number or a Station by
+its name. Any text that is not blank replaces the tab content with the
+results. The app filters the route list and the Station list it keeps on
+the device (refetched after 7 days), so results need no request per
+keystroke. The text is trimmed before matching. Picking a route opens the
+route view, with a 回到搜尋結果 back button. Picking a Station opens the
+Station view. Emptying the box returns to the tab that was open.
 
 ## Sub-features
 
@@ -12,45 +14,63 @@ Station opens the Station view. Both then offer 回到搜尋結果.
   number order, under 路線.
 - `search-station` a name lists the Stations whose name holds it, those
   starting with it first, under 站牌.
-- `search-open-route` picking a route opens its route view.
-- `search-open-station` picking a Station opens its Station view.
+- `search-open-route` picking a route opens its route view; 回到搜尋結果
+  returns to the results.
+- `search-open-station` picking a Station opens its Station view. On the
+  phone layout it has 回到搜尋結果. On the desktop it has no back button
+  and the 附近 and 最愛 tabs stay.
 - `search-empty` a text with no match shows 找不到「<text>」.
-- `search-clear` emptying the box returns to 附近.
+- `search-loading` `…` while the lists load, or the error text if they
+  fail.
+- `search-clear` emptying the box returns to 附近 or 最愛.
 
 ## How to get to it (user POV)
 
-- Open the app. The box labelled 搜尋路線或站名 sits above the 附近 tab on
-  the desktop panel (over the map on a phone). Type into it.
+- Open the app. The box sits above the tabs on the desktop panel (over the
+  map on a phone). Type into it.
 
 ## Driving it with taoba-verify
 
 Preconditions:
 
 - `$H doctor $RUN` prints `ok`.
-- The first search fetches the route and Stop lists from the site; allow
-  the `wait` its 20 s.
+- The app fetches the Station list at start. The first search fetches the
+  route list, which takes several requests; allow the `wait` 30 s.
+
+Run live on 2026-12-11, desktop layout: route, open a route, Station, empty and clear passed once the
+route list had loaded. Station on the phone is not yet run.
 
 - **Route.** Run
   `$H type $RUN '//input[@aria-label="搜尋路線或站名"]' '1'`, then
-  `$H wait $RUN '//ul[@aria-label="搜尋結果"]//a'` and
+  `$H wait $RUN '//li[.="路線"]' 30` (Station matches show first, so a
+  wait on any result can pass before the routes arrive),
+  `$H text $RUN '//li[.="路線" or .="站牌"]'` and
   `$H text $RUN '//ul[@aria-label="搜尋結果"]//a'`. The first lines start
-  with `1`, then `1` followed by more characters, such as `101`.
+  with `1`, then `1` followed by more characters, such as `101`. Shot
+  `search-route.png`.
 - **Open a route.** Run
-  `$H click $RUN '//ul[@aria-label="搜尋結果"]//a[starts-with(normalize-space(.),"1 ")]'`
-  and `$H wait $RUN '//h1[starts-with(.,"往 ")]'`. The route view shows; then
-  `$H click $RUN '//button[@aria-label="回到搜尋結果"]'` returns to the list.
-- **Station.** In a fresh launch (`type` appends, see Gotchas), type a
-  name, such as `東山里`, into the box, then click
-  `//ul[@aria-label="搜尋結果"]//a[normalize-space(.)="東山里"]` and wait for
-  `//h1[.="東山里"]`.
-- **Proof.** `$H shot $RUN $RUN/evidence/search-route.png` with results
-  showing, and `search-open-route.png`, `search-open-station.png` after each
-  pick.
+  `$H click $RUN '(//ul[@aria-label="搜尋結果"]//a)[1]'` and
+  `$H wait $RUN '//h1[starts-with(.,"往 ")]'`. Shot `search-open-route.png`.
+  Then `$H click $RUN '//button[@aria-label="回到搜尋結果"]'` and
+  `$H wait $RUN '//ul[@aria-label="搜尋結果"]'`.
+- **Station.** `$H clear $RUN '//input[@aria-label="搜尋路線或站名"]'`,
+  then type `東山里`. Wait for
+  `//ul[@aria-label="搜尋結果"]//a[normalize-space(.)="東山里"]` and check
+  that `//li[.="站牌"]` exists. Click the row and wait for
+  `//h1[.="東山里"]`. On the desktop, the 附近 and 最愛 tabs show and
+  `//button[@aria-label="回到搜尋結果"]` is absent. Shot
+  `search-open-station.png`.
+- **Station on the phone.** Run `$H size $RUN 390x844` before the click.
+  After the h1 shows, click `//button[@aria-label="回到搜尋結果"]` and wait
+  for `//ul[@aria-label="搜尋結果"]`.
+- **Empty.** Clear the box, type `火星`, then
+  `$H wait $RUN '//p[.="找不到「火星」"]'`.
+- **Clear.** Clear the box, then
+  `$H wait $RUN '//button[@role="tab" and @aria-selected="true"]'`.
 
 ## Gotchas
 
-- `type` appends to the box and the tool has no clear command: start a
-  fresh launch for each search text.
+- `type` appends to the box: run `clear` before each new search text.
 - The canvas has no board for the results list (only the box on 首頁 and
   桌面). Compare the box with the boards; judge the list against the
   `tb-row`, `tb-pill` and `tb-section` rows elsewhere.
