@@ -50,13 +50,13 @@
 
   const shownRoutes = $derived(foundRoutes.slice(0, SHOWN_PER_SECTION));
   const shownStations = $derived(foundStations.slice(0, SHOWN_PER_SECTION));
-  const hidden = $derived(
+  const hiddenCount = $derived(
     foundRoutes.length -
       shownRoutes.length +
       foundStations.length -
       shownStations.length,
   );
-  const moreText = $derived(`還有 ${hidden} 筆，請輸入更多字`);
+  const moreText = $derived(`還有 ${hiddenCount} 筆，請輸入更多字`);
 
   const loaded = $derived(allRoutes !== null && allStations !== null);
   const empty = $derived(
@@ -102,7 +102,7 @@
       </li>
     {/each}
   </ul>
-  {#if hidden > 0}
+  {#if hiddenCount > 0}
     <p class="body-sm muted message">{moreText}</p>
   {/if}
 {:else if empty}
