@@ -5,7 +5,7 @@ import About from "./About.svelte";
 
 afterEach(() => clearMocks());
 
-test("shows the version, the data source and the NLSC attribution", async () => {
+test("shows the version, the data source and both NLSC attributions", async () => {
   mockIPC((cmd) => (cmd === "app_info" ? { version: "1.2.3" } : undefined));
   render(About);
 
@@ -23,5 +23,10 @@ test("shows the version, the data source and the NLSC attribution", async () => 
   ).toBeTruthy();
   expect(
     screen.getByText("政府資料開放授權條款：https://data.gov.tw/license"),
+  ).toBeTruthy();
+  expect(
+    screen.getByText(
+      "放大超過 15 級的地圖取自內政部國土測繪中心 臺灣通用電子地圖 EMAP6",
+    ),
   ).toBeTruthy();
 });

@@ -34,7 +34,12 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
-  import { NLSC_SHARPEST_ZOOM, NLSC_SOURCE } from "./basemap";
+  import {
+    NLSC_DETAIL_MAX_ZOOM,
+    NLSC_DETAIL_MIN_ZOOM,
+    NLSC_DETAIL_SOURCE,
+    NLSC_SOURCE,
+  } from "./basemap";
   import {
     boundsOf,
     colourRoute,
@@ -91,7 +96,9 @@
       "raster-brightness-max": 0.1,
     },
   } satisfies Record<Theme, RasterLayerSpecification["paint"]>;
+  const BASEMAP_LAYERS = ["nlsc", "nlsc-detail"];
   const NEARBY_RADIUS_ZOOM = 16;
+  const DEFAULT_FRAME_ZOOM = 16;
   const POLE_SPREAD_ZOOM = 18;
   const ACCURACY_CIRCLE_POINTS = 64;
   const METRES_PER_DEGREE_LATITUDE = 111_320;
@@ -116,22 +123,32 @@
   $effect(() => {
     try {
       const start = untrack(() => focus);
+      const paint = BASEMAP_PAINT[untrack(() => theme)];
       const created = new Map({
         container,
         center: [start.lon, start.lat],
         zoom: NEARBY_RADIUS_ZOOM,
+        maxZoom: NLSC_DETAIL_MAX_ZOOM,
         attributionControl: false,
         style: {
           version: 8,
           sources: {
             nlsc: NLSC_SOURCE,
+            "nlsc-detail": NLSC_DETAIL_SOURCE,
           },
           layers: [
             {
               id: "nlsc",
               type: "raster",
               source: "nlsc",
-              paint: BASEMAP_PAINT[untrack(() => theme)],
+              paint,
+            },
+            {
+              id: "nlsc-detail",
+              type: "raster",
+              source: "nlsc-detail",
+              minzoom: NLSC_DETAIL_MIN_ZOOM,
+              paint,
             },
           ],
         },
@@ -154,8 +171,10 @@
     const paint = BASEMAP_PAINT[theme];
     const min = "raster-brightness-min";
     const max = "raster-brightness-max";
-    map.setPaintProperty("nlsc", min, paint[min]);
-    map.setPaintProperty("nlsc", max, paint[max]);
+    for (const layer of BASEMAP_LAYERS) {
+      map.setPaintProperty(layer, min, paint[min]);
+      map.setPaintProperty(layer, max, paint[max]);
+    }
     colourRoute(map);
     if (map.getLayer("accuracy")) {
       map.setPaintProperty("accuracy", "fill-color", token(map, "--accuracy"));
@@ -200,7 +219,7 @@
     }
     const options = {
       padding: FRAME_PADDING_PX[layout],
-      maxZoom: framesPoles ? POLE_SPREAD_ZOOM : NLSC_SHARPEST_ZOOM,
+      maxZoom: framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM,
       animate: false,
     };
     if (!map.cameraForBounds(frameBox, options)) return;
