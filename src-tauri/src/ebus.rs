@@ -373,6 +373,7 @@ impl Client {
         body: &impl Serialize,
     ) -> Result<reqwest::Response, Error> {
         self.schedule.slot(purpose).await;
+        tracing::debug!("{purpose:?} POST {endpoint}");
         self.http
             .post(format!("{}{endpoint}/", self.home))
             .header("X-CSRFToken", self.csrf_token().unwrap_or_default())
