@@ -10,38 +10,52 @@
   let {
     map,
     stops,
-    first,
-  }: { map: Map; stops: RouteMap["stops"]; first: StopId | null } = $props();
+    picked,
+  }: { map: Map; stops: RouteMap["stops"]; picked: StopId | null } = $props();
 
+  type Stop = RouteMap["stops"]["features"][number];
   type Placed = { x: number; y: number; shown: boolean };
 
   const names: HTMLElement[] = $state([]);
   let placed = $state<Placed[]>([]);
 
-  type Stop = RouteMap["stops"]["features"][number];
-
-  function place(stop: Stop, i: number, picked: StopId | null) {
+  function place(stop: Stop, i: number, gap: number) {
     const [lon = 0, lat = 0] = stop.geometry.coordinates;
     const { x: dot, y } = map.project([lon, lat]);
-    const x = dot + STOP_DOT_ACROSS_PX / 2;
+    const radius = STOP_DOT_ACROSS_PX / 2;
+    const x = dot + radius;
+    const left = x + gap;
     const width = names[i]?.offsetWidth ?? 0;
     const half = (names[i]?.offsetHeight ?? 0) / 2;
-    const box = { left: x, top: y - half, right: x + width, bottom: y + half };
-    return { i, x, y, box, picked: stop.properties.stopId === picked };
+    const box = { left, top: y - half, right: left + width, bottom: y + half };
+    const ring = {
+      left: dot - radius,
+      top: y - radius,
+      right: x,
+      bottom: y + radius,
+    };
+    return { i, x, y, box, ring, stopId: stop.properties.stopId };
   }
 
-  function layout(shown: Stop[], picked: StopId | null): void {
-    const all = shown.map((stop, i) => place(stop, i, picked));
-    const order = [...all].sort((a, b) => Number(b.picked) - Number(a.picked));
-    const kept = clearOfEarlier(order.map((p) => p.box));
+  function layout(shown: Stop[], first: StopId | null): void {
+    const gap = parseFloat(
+      names[0] ? getComputedStyle(names[0]).marginLeft : "",
+    );
+    const all = shown.map((stop, i) => place(stop, i, gap || 0));
+    const isFirst = (p: (typeof all)[number]) => Number(p.stopId === first);
+    const order = [...all].sort((a, b) => isFirst(b) - isFirst(a));
+    const kept = clearOfEarlier({
+      boxes: order.map((p) => p.box),
+      blocked: all.map((p) => p.ring),
+    });
     const clear = new Set(order.filter((_, k) => kept[k]).map((p) => p.i));
     placed = all.map(({ i, x, y }) => ({ x, y, shown: clear.has(i) }));
   }
 
   $effect(() => {
     const shown = stops.features;
-    const picked = first;
-    const relayout = () => layout(shown, picked);
+    const first = picked;
+    const relayout = () => layout(shown, first);
     relayout();
     map.on("move", relayout);
     map.on("resize", relayout);
@@ -75,7 +89,8 @@
   }
   .name {
     position: absolute;
-    translate: var(--space-1) -50%;
+    margin-left: var(--space-1);
+    translate: 0 -50%;
     padding: 0 var(--space-1);
     border-radius: var(--radius-sm);
     background: var(--surface);

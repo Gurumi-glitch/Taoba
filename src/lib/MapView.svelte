@@ -124,7 +124,11 @@
   let failed = $state(false);
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLat; zoom: number } | null = null;
-  let movedTo: { stop: PickedStop; coveredBottomPx: number } | null = null;
+  let movedTo: {
+    stop: PickedStop;
+    coveredBottomPx: number;
+    frame: string;
+  } | null = null;
 
   $effect(() => {
     try {
@@ -205,10 +209,10 @@
     }
     return null;
   });
+  const frameKey = $derived(JSON.stringify(frameBox));
 
   $effect(() => {
-    if (!map) return;
-    if (!hasRoomForMark()) return;
+    if (!map || !hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
     map.setPadding({
       top,
@@ -216,14 +220,16 @@
       bottom: coveredBottomPx,
       left: 0,
     });
-    const key = JSON.stringify(frameBox);
     if (!frameBox) {
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;
       framed = null;
       return;
     }
-    if (framed?.key === key && framed.coveredBottomPx === coveredBottomPx) {
+    if (
+      framed?.key === frameKey &&
+      framed.coveredBottomPx === coveredBottomPx
+    ) {
       return;
     }
     const options = {
@@ -233,19 +239,16 @@
     };
     if (!map.cameraForBounds(frameBox, options)) return;
     beforeFrame ??= { center: map.getCenter(), zoom: map.getZoom() };
-    framed = { key, coveredBottomPx };
+    framed = { key: frameKey, coveredBottomPx };
     map.fitBounds(frameBox, options);
   });
 
   $effect(() => {
     if (!map || !picked || !hasRoomForMark()) return;
-    if (
-      movedTo?.stop === picked &&
-      movedTo.coveredBottomPx === coveredBottomPx
-    ) {
-      return;
-    }
-    movedTo = { stop: picked, coveredBottomPx };
+    const same = movedTo?.stop === picked;
+    if (same && movedTo?.frame !== frameKey) return;
+    if (same && movedTo?.coveredBottomPx === coveredBottomPx) return;
+    movedTo = { stop: picked, coveredBottomPx, frame: frameKey };
     const { lon, lat } = picked.position;
     map.jumpTo({
       center: [lon, lat],
@@ -374,7 +377,7 @@
   {/if}
 </div>
 {#if map && loaded && route}
-  <MapStopNames {map} stops={route.stops} first={picked?.stopId ?? null} />
+  <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
   <MapBuses {map} buses={route.buses} />
 {/if}
 {#if onsearch}

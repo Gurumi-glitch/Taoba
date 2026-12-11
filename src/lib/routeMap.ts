@@ -229,8 +229,14 @@ function overlaps(a: Box, b: Box): boolean {
   );
 }
 
-export function clearOfEarlier(boxes: Box[]): boolean[] {
-  const kept: Box[] = [];
+export function clearOfEarlier({
+  boxes,
+  blocked,
+}: {
+  boxes: Box[];
+  blocked: Box[];
+}): boolean[] {
+  const kept: Box[] = [...blocked];
   return boxes.map((box) => {
     if (kept.some((k) => overlaps(k, box))) return false;
     kept.push(box);

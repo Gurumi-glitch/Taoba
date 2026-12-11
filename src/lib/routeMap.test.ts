@@ -106,15 +106,15 @@ test("each Stop point carries its id and name", () => {
   ]);
 });
 
-test("a name that overlaps an earlier kept name is dropped", () => {
+test("a name that overlaps an earlier kept name or a blocked box is dropped", () => {
   const box = (left: number) => ({ left, top: 0, right: left + 10, bottom: 5 });
 
-  expect(clearOfEarlier([box(0), box(5), box(10), box(12)])).toEqual([
-    true,
-    false,
-    true,
-    false,
-  ]);
+  expect(
+    clearOfEarlier({
+      boxes: [box(0), box(5), box(10), box(12), box(30)],
+      blocked: [box(32)],
+    }),
+  ).toEqual([true, false, true, false, false]);
 });
 
 test("buses are normal up to 60 s of position age, grey to 5 min, hidden after", () => {
