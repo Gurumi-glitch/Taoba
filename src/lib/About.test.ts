@@ -26,7 +26,7 @@ test("shows the version, the data source and both NLSC attributions", async () =
   ).toBeTruthy();
   expect(
     screen.getByText(
-      "放大超過 15 級的地圖取自內政部國土測繪中心 臺灣通用電子地圖 EMAP6",
+      "放大超過 15 級的地圖取自內政部國土測繪中心 臺灣通用電子地圖 EMAP16",
     ),
   ).toBeTruthy();
 });

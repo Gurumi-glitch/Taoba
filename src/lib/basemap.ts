@@ -6,7 +6,8 @@ const nlscTiles = (layer: string) =>
 const NLSC_TILE_PX = 256;
 // EMAP6_OPENDATA past z15 is z15 upscaled.
 export const NLSC_OPEN_MAX_ZOOM = 15;
-// EMAP6 has real tiles at z16 to z19; its z15 tile equals EMAP6_OPENDATA's.
+// EMAP16 has real tiles at z16 to z19; its z15 tile equals EMAP6_OPENDATA's.
+// EMAP16 is EMAP6 without house numbers, which EMAP6 draws at z19.
 export const NLSC_DETAIL_MIN_ZOOM = NLSC_OPEN_MAX_ZOOM + 1;
 export const NLSC_DETAIL_MAX_ZOOM = 19;
 
@@ -19,7 +20,7 @@ export const NLSC_SOURCE: RasterSourceSpecification = {
 
 export const NLSC_DETAIL_SOURCE: RasterSourceSpecification = {
   type: "raster",
-  tiles: [nlscTiles("EMAP6")],
+  tiles: [nlscTiles("EMAP16")],
   tileSize: NLSC_TILE_PX,
   minzoom: NLSC_DETAIL_MIN_ZOOM,
   maxzoom: NLSC_DETAIL_MAX_ZOOM,
