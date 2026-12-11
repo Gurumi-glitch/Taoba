@@ -90,7 +90,7 @@ pub struct Client {
     home: Url,
     schedule: Schedule,
     live: Mutex<HashMap<String, Cached>>,
-    asking: Mutex<HashMap<String, Arc<Shared>>>,
+    asking: Mutex<HashMap<String, Asking>>,
     session: tokio::sync::Mutex<()>,
 }
 
@@ -100,6 +100,11 @@ struct Answer<T> {
 }
 
 type Shared = tokio::sync::OnceCell<Result<serde_json::Value, Error>>;
+
+struct Asking {
+    leader: Purpose,
+    answer: Arc<Shared>,
+}
 
 struct Cached {
     at: Duration,
@@ -308,40 +313,51 @@ impl Client {
             "{endpoint} {}",
             serde_json::to_string(body).unwrap_or_default()
         );
-        let answer = if let Some(kept) = self.kept(&key) {
-            kept
-        } else {
-            let value = self.ask_once(purpose, endpoint, body, key).await?;
-            Answer { value, age_s: 0 }
-        };
+        let answer = self.ask_once(purpose, endpoint, body, key).await?;
         Ok(Answer {
             value: decode(endpoint, answer.value)?,
             age_s: answer.age_s,
         })
     }
 
-    /// Callers asking for `key` at once share one request and its result.
     async fn ask_once(
         &self,
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
         key: String,
-    ) -> Result<serde_json::Value, Error> {
+    ) -> Result<Answer<serde_json::Value>, Error> {
         let shared = {
             let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(asking.entry(key.clone()).or_default())
+            if let Some(kept) = self.kept(&key) {
+                return Ok(kept);
+            }
+            let entry = asking.entry(key.clone()).or_insert_with(|| Asking {
+                leader: purpose,
+                answer: Arc::default(),
+            });
+            (entry.leader.limit() >= purpose.limit()).then(|| Arc::clone(&entry.answer))
         };
-        let ask = || async {
+        let fetch = || async {
             let answer: Result<serde_json::Value, _> = self.post(purpose, endpoint, body).await;
             if let Ok(value) = &answer {
                 self.keep(key.clone(), value.clone());
             }
-            let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-            asking.remove(&key);
             answer
         };
-        shared.get_or_init(ask).await.clone()
+        let value = match shared {
+            Some(shared) => {
+                let ask = || async {
+                    let answer = fetch().await;
+                    let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+                    asking.remove(&key);
+                    answer
+                };
+                shared.get_or_init(ask).await.clone()?
+            }
+            None => fetch().await?,
+        };
+        Ok(Answer { value, age_s: 0 })
     }
 
     fn kept(&self, key: &str) -> Option<Answer<serde_json::Value>> {
