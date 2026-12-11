@@ -86,6 +86,7 @@ pub struct Client {
     home: Url,
     schedule: Schedule,
     live: Mutex<HashMap<String, Cached>>,
+    session: tokio::sync::Mutex<()>,
 }
 
 struct Answer<T> {
@@ -116,6 +117,7 @@ impl Client {
             home,
             schedule: Schedule::new(clock),
             live: Mutex::default(),
+            session: tokio::sync::Mutex::default(),
         })
     }
 
@@ -339,9 +341,7 @@ impl Client {
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<T, Error> {
-        if self.csrf_token().is_none() {
-            self.load_session(purpose).await?;
-        }
+        self.open_session(purpose).await?;
         let mut response = self.send_post(purpose, endpoint, body).await?;
         if matches!(
             response.status(),
@@ -382,6 +382,17 @@ impl Client {
             .send()
             .await
             .map_err(|err| transport_error(&err))
+    }
+
+    async fn open_session(&self, purpose: Purpose) -> Result<(), Error> {
+        if self.csrf_token().is_some() {
+            return Ok(());
+        }
+        let _loading = self.session.lock().await;
+        if self.csrf_token().is_none() {
+            self.load_session(purpose).await?;
+        }
+        Ok(())
     }
 
     async fn load_session(&self, purpose: Purpose) -> Result<(), Error> {

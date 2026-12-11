@@ -2497,6 +2497,27 @@ mod tests {
         assert!((15..150).contains(&checked), "{checked} cross-checks");
     }
 
+    #[tokio::test]
+    async fn opening_three_favorite_routes_loads_one_session_and_checks_all_at_once() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(3, 3, 1)).await;
+        let checks = async {
+            for route in 0..3 {
+                run_check_route(&rig.app, &format!("R{route}"))
+                    .await
+                    .unwrap();
+            }
+        };
+        let times = async {
+            run_times(&rig.app).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, times, checks).await;
+
+        assert_eq!(rig.times_at("/ibusWeb/"), [0]);
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0]);
+    }
+
     async fn open_13209_after_1_s(rig: &Rig) {
         rig.sleep_s(1).await;
         let opened = station(rig.app.state(), rig.app.state(), StopId("13209".to_owned())).await;
