@@ -89,6 +89,13 @@ export function answeredAtMs(answer: { ageS: number }): number {
   return Date.now() - answer.ageS * MS_PER_SECOND;
 }
 
+const APP_FAILURE_MESSAGE = "程式出錯，無法更新";
+
+export function commandErrorOf(err: unknown): CommandError {
+  if (isCommandError(err)) return err;
+  return { kind: "unavailable", message: APP_FAILURE_MESSAGE };
+}
+
 export function isCommandError(err: unknown): err is CommandError {
   if (typeof err !== "object" || err === null) {
     return false;

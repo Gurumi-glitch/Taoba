@@ -1,12 +1,18 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { FailureKind } from "./bindings/ipc";
-import { poll } from "./poll";
+import { isCommandError } from "./api";
+import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
+import { poll, pollCommand } from "./poll";
 
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
 
 function refreshAnswering(...results: (FailureKind | null)[]) {
-  return vi.fn(async () => results.shift() ?? null);
+  return vi.fn<(priority: Priority) => Promise<FailureKind | null>>(
+    async () => results.shift() ?? null,
+  );
 }
 
 async function callsAfter(
@@ -37,7 +43,12 @@ test("the first refresh and now() are taps, the timed ones polls", async () => {
   await callsAfter(refresh, 20);
   poller.now();
 
-  expect(refresh.mock.calls).toEqual([["tap"], ["poll"], ["poll"], ["tap"]]);
+  expect(refresh.mock.calls.map(([priority]) => priority)).toEqual([
+    "tap",
+    "poll",
+    "poll",
+    "tap",
+  ]);
   poller.stop();
 });
 
@@ -104,4 +115,101 @@ test("stop() ends every refresh, a pending one included", async () => {
   poller.stop();
 
   expect(await callsAfter(refresh, 3600)).toBe(0);
+});
+
+type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+function showPage(state: DocumentVisibilityState): void {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+test("a refresh that rejects backs off and keeps refreshing", async () => {
+  const refresh = vi.fn(async () => {
+    throw "invalid args `at` for command `nearby`";
+  });
+  const poller = poll(refresh, 20_000);
+
+  for (const wait of [20, 40, 80, 300]) {
+    expect(await callsAfter(refresh, wait - 0.1)).toBe(0);
+    expect(await callsAfter(refresh, 0.1)).toBe(1);
+  }
+  poller.stop();
+});
+
+test("showing the page while a refresh is in flight starts no other", async () => {
+  const pending = deferred<FailureKind | null>();
+  const refresh = vi.fn(() => pending.promise);
+  const poller = poll(refresh, 20_000);
+
+  for (let i = 0; i < 3; i++) {
+    showPage("hidden");
+    showPage("visible");
+  }
+  expect(refresh).toHaveBeenCalledTimes(1);
+
+  pending.resolve(null);
+  expect(await callsAfter(refresh, 20)).toBe(1);
+  poller.stop();
+});
+
+test("only the newest of two refreshes in flight is the latest", async () => {
+  const older = deferred<FailureKind | null>();
+  const newer = deferred<FailureKind | null>();
+  const replies = [older, newer];
+  const latest: (() => boolean)[] = [];
+  const poller = poll((_, isLatest) => {
+    latest.push(isLatest);
+    return (replies.shift() ?? newer).promise;
+  }, 20_000);
+  poller.now();
+
+  newer.resolve(null);
+  older.resolve(null);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(latest.map((isLatest) => isLatest())).toEqual([false, true]);
+  poller.stop();
+  expect(latest.map((isLatest) => isLatest())).toEqual([false, false]);
+});
+
+test("pollCommand never lets an older answer replace a newer one", async () => {
+  const older = deferred<string>();
+  const newer = deferred<string>();
+  const replies = [older, newer];
+  const answers: string[] = [];
+  const poller = pollCommand(() => (replies.shift() ?? newer).promise, 20_000, {
+    answer: (answer) => answers.push(answer),
+    error: () => {},
+  });
+  poller.now();
+
+  newer.resolve("newer");
+  older.resolve("older");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answers).toEqual(["newer"]);
+  poller.stop();
+});
+
+test("pollCommand shows an error for any rejection and keeps refreshing", async () => {
+  const command = vi.fn(async () => {
+    throw new Error("panicked at src/commands.rs");
+  });
+  const errors: CommandError[] = [];
+  const poller = pollCommand(command, 20_000, {
+    answer: () => {},
+    error: (err) => errors.push(err),
+  });
+
+  await vi.advanceTimersByTimeAsync(0);
+  expect(errors).toHaveLength(1);
+  expect(errors.every(isCommandError)).toBe(true);
+  expect(await callsAfter(command, 20)).toBe(1);
+  expect(errors).toHaveLength(2);
+  poller.stop();
 });
