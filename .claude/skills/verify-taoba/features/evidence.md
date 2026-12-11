@@ -41,8 +41,8 @@ Preconditions:
   [favorites.md](./favorites.md)).
 
 Run live on 2026-12-11, desktop layout: unchecked, open, map, close and Favorites passed. No vehicle
-was not seen: every row had a bus. The Favorites step changed after that
-run (the row now opens in place) and has not been run since.
+was not seen: every row had a bus. The Favorites step passed again after
+the row began to open in place: the tab stayed 最愛 and no h1 showed.
 
 - **Unchecked.** `$H wait $RUN '//button[@aria-expanded="false"]'` and
   `$H text $RUN '//button[@aria-expanded="false"]'`; live rows read 未核對.

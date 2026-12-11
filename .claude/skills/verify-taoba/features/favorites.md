@@ -43,8 +43,8 @@ Preconditions:
 
 Run live on 2026-12-11, desktop layout: every step passed, and the missing row with a made-up
 `routeId` showed 這站找不到 129，可能已改線; 移除 emptied `favorites.json`.
-**Open a row** changed after that run (the row now opens in place) and has
-not been run since.
+**Open a row** passed again after the row began to open in place: the tab
+stayed 最愛, no h1 showed, and the map drew the 129 line.
 
 - **Empty.** `$H click $RUN '//button[@role="tab" and normalize-space(.)="最愛"]'`
   and `$H wait $RUN '//h2[.="還沒有最愛"]'`; shot `fav-empty.png`.
