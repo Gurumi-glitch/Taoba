@@ -6,7 +6,6 @@
   import {
     addFavorite,
     answeredAtMs,
-    commandErrorOf,
     favorites,
     isCommandError,
     nearby,
@@ -105,6 +104,7 @@
   async function refresh(
     priority: Priority,
     isLatest: () => boolean,
+    failureOf: (err: unknown) => CommandError,
   ): Promise<FailureKind | null> {
     try {
       if (pendingLocate) {
@@ -119,7 +119,7 @@
       error = null;
       return null;
     } catch (err) {
-      const failure = commandErrorOf(err);
+      const failure = failureOf(err);
       if (isLatest()) error = failure;
       return failure.kind;
     }

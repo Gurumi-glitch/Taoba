@@ -244,6 +244,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
     switch (cmd) {
       case "app_info":
         return { version: "1.2.3" };
+      case "log_warning":
+        return undefined;
       case "nearby":
         return found;
       case "station":

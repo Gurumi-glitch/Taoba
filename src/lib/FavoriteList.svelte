@@ -1,10 +1,5 @@
 <script lang="ts">
-  import {
-    answeredAtMs,
-    checkRoute,
-    commandErrorOf,
-    favoriteTimes,
-  } from "./api";
+  import { answeredAtMs, checkRoute, favoriteTimes } from "./api";
   import type {
     Check,
     Favorite,
@@ -61,14 +56,14 @@
   $effect(() => {
     const groups = [...new Set(favorites.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
-    const checker = poll(async (_priority, isLatest) => {
+    const checker = poll(async (_priority, isLatest, failureOf) => {
       for (const group of groups) {
         try {
           const result = await checkRoute(group);
           if (!isLatest()) return null;
           checked[group] = { route: result, at: answeredAtMs(result) };
         } catch (err) {
-          return commandErrorOf(err).kind;
+          return failureOf(err).kind;
         }
       }
       return null;

@@ -40,6 +40,7 @@ pub fn run() -> tauri::Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::log_warning,
             commands::nearby,
             commands::station,
             commands::route,
