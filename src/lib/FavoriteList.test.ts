@@ -225,6 +225,48 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
   expect(seen.bus).toBeNull();
 });
 
+test("an open row hands the Map a new bus only when it turns grey, its age still counts up", async () => {
+  vi.useFakeTimers();
+  const backed = BACKED.vehicle;
+  if (!backed) throw new Error("BACKED has a vehicle");
+  mockIPC((cmd) => {
+    if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
+    if (cmd === "check_route") return routeAnswer;
+    if (cmd === "route_line") return [];
+    if (cmd === "evidence") {
+      return { ...BACKED, vehicle: { ...backed, positionAgeS: 55 } };
+    }
+    return undefined;
+  });
+  const handed: (RouteMap | null)[] = [];
+  render(FavoriteList, {
+    favorites: SAVED,
+    rider: NOWHERE,
+    onopen: () => {},
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    get bus() {
+      return handed.at(-1) ?? null;
+    },
+    set bus(next) {
+      handed.push(next);
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+  await vi.advanceTimersByTimeAsync(0);
+  const opened = handed.length;
+
+  await vi.advanceTimersByTimeAsync(10_000);
+
+  expect(handed.slice(opened).map((m) => m?.buses.map((b) => b.old))).toEqual([
+    [true],
+  ]);
+  expect(screen.getByText("位置 65 秒前")).toBeTruthy();
+  vi.useRealTimers();
+});
+
 test("移除 removes the Favorite the site no longer finds", async () => {
   const onremove = vi.fn();
   show({ onremove });

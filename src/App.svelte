@@ -63,9 +63,9 @@
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
-  let routeMap = $state<RouteMap | null>(null);
+  let routeMap = $state.raw<RouteMap | null>(null);
   let pickedStop = $state<PickedStop | null>(null);
-  let rowBus = $state<RouteMap | null>(null);
+  let rowBus = $state.raw<RouteMap | null>(null);
   const layout: Layout = $derived(
     innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
   );

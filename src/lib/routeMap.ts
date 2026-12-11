@@ -11,8 +11,9 @@ import type {
   RouteId,
   RouteLine,
   RouteStop,
+  Vehicle,
 } from "./bindings/ipc";
-import { freshnessOf } from "./EtaCell.svelte";
+import { freshnessOf, type Freshness } from "./EtaCell.svelte";
 import { MS_PER_SECOND } from "./units";
 
 type ChipAnchor = "left" | "right";
@@ -58,15 +59,14 @@ function chipAnchor(at: Point, bounds: RouteMap["bounds"]): ChipAnchor {
 function mapBus({
   chip,
   position,
-  ageS,
+  freshness,
   bounds,
 }: {
   chip: string;
   position: Point;
-  ageS: number;
+  freshness: Freshness;
   bounds: RouteMap["bounds"];
 }): MapBus | null {
-  const freshness = freshnessOf(ageS * MS_PER_SECOND);
   if (freshness === "stale") return null;
   return {
     chip,
@@ -87,7 +87,7 @@ export function rowMap({
   routeId: RouteId;
   routeNo: string;
   here: Point;
-  bus: { plate: string; position: Point; ageS: number } | null;
+  bus: { plate: string; position: Point; freshness: Freshness } | null;
 }): RouteMap {
   const bounds = bus ? boundsOf([here, bus.position]) : null;
   const shown =
@@ -95,7 +95,7 @@ export function rowMap({
     mapBus({
       chip: `${routeNo} · ${bus.plate}`,
       position: bus.position,
-      ageS: bus.ageS,
+      freshness: bus.freshness,
       bounds,
     });
   return {
@@ -115,26 +115,16 @@ export function rowMap({
   };
 }
 
-export function routeMap({
+export type RouteShape = Omit<RouteMap, "buses">;
+
+export function routeShape({
   direction,
   lines,
-  elapsedS,
 }: {
   direction: Direction;
   lines: RouteLine[];
-  elapsedS: number;
-}): RouteMap {
+}): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
-  const bounds = boundsOf(selected.flatMap((l) => l.points));
-  const buses = direction.vehicles.flatMap(
-    (v) =>
-      mapBus({
-        chip: v.plate,
-        position: v.position,
-        ageS: v.positionAgeS + elapsedS,
-        bounds,
-      }) ?? [],
-  );
   return {
     lines: {
       type: "FeatureCollection",
@@ -152,9 +142,28 @@ export function routeMap({
         properties: { stopId: s.stopId, name: s.name },
       })),
     },
-    buses,
-    bounds,
+    bounds: boundsOf(selected.flatMap((l) => l.points)),
   };
+}
+
+export function routeBuses({
+  vehicles,
+  elapsedS,
+  bounds,
+}: {
+  vehicles: Vehicle[];
+  elapsedS: number;
+  bounds: RouteMap["bounds"];
+}): MapBus[] {
+  return vehicles.flatMap(
+    (v) =>
+      mapBus({
+        chip: v.plate,
+        position: v.position,
+        freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+        bounds,
+      }) ?? [],
+  );
 }
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
@@ -217,10 +226,13 @@ export function colourRoute(map: Map): void {
   }
 }
 
-export function showRoute(map: Map, route: RouteMap | null): void {
+export function showRoute(
+  map: Map,
+  { lines, stops }: Partial<Pick<RouteMap, "lines" | "stops">>,
+): void {
   if (!map.getLayer("route-stops")) addLayers(map);
-  setData(map, "route-lines", route?.lines ?? EMPTY);
-  setData(map, "route-stops", route?.stops ?? EMPTY);
+  setData(map, "route-lines", lines ?? EMPTY);
+  setData(map, "route-stops", stops ?? EMPTY);
 }
 
 function overlaps(a: Box, b: Box): boolean {

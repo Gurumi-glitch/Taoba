@@ -5,7 +5,8 @@ import {
   clearOfEarlier,
   mergeBuses,
   overlapGroups,
-  routeMap,
+  routeBuses,
+  routeShape,
   rowMap,
   shiftInside,
 } from "./routeMap";
@@ -61,7 +62,7 @@ const lines: RouteLine[] = [
 ];
 
 test("the selected Direction's line is marked, the other is not", () => {
-  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+  const map = routeShape({ direction: go, lines });
 
   expect(
     map.lines.features.map((f) => [
@@ -91,7 +92,7 @@ test("the selected Direction's line is marked, the other is not", () => {
 });
 
 test("the Stops of the selected Direction are points", () => {
-  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+  const map = routeShape({ direction: go, lines });
 
   expect(map.stops.features.map((f) => f.geometry.coordinates)).toEqual([
     [121.22, 24.95],
@@ -99,7 +100,7 @@ test("the Stops of the selected Direction are points", () => {
 });
 
 test("each Stop point carries its id and name", () => {
-  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+  const map = routeShape({ direction: go, lines });
 
   expect(map.stops.features.map((f) => f.properties)).toEqual([
     { stopId: "5176", name: "中壢分局" },
@@ -118,9 +119,13 @@ test("a name that overlaps an earlier kept name or a blocked box is dropped", ()
 });
 
 test("buses are normal up to 60 s of position age, grey to 5 min, hidden after", () => {
-  const map = routeMap({ direction: go, lines, elapsedS: 0 });
+  const buses = routeBuses({
+    vehicles: go.vehicles,
+    elapsedS: 0,
+    bounds: null,
+  });
 
-  expect(map.buses.map((b) => [b.chip, b.old])).toEqual([
+  expect(buses.map((b) => [b.chip, b.old])).toEqual([
     ["A", false],
     ["B", false],
     ["C", true],
@@ -129,9 +134,13 @@ test("buses are normal up to 60 s of position age, grey to 5 min, hidden after",
 });
 
 test("a bus ages while the fetched data gets older", () => {
-  const map = routeMap({ direction: go, lines, elapsedS: 10 });
+  const buses = routeBuses({
+    vehicles: go.vehicles,
+    elapsedS: 10,
+    bounds: null,
+  });
 
-  expect(map.buses.map((b) => [b.chip, b.old])).toEqual([
+  expect(buses.map((b) => [b.chip, b.old])).toEqual([
     ["A", false],
     ["B", true],
     ["C", true],
@@ -139,19 +148,22 @@ test("a bus ages while the fetched data gets older", () => {
 });
 
 test.each([
-  { ageS: 60, chips: [["5068 · EAL-0573", false]] },
-  { ageS: 61, chips: [["5068 · EAL-0573", true]] },
-  { ageS: 300, chips: [["5068 · EAL-0573", true]] },
-  { ageS: 301, chips: [] },
-])(
-  "an open row's bus $ageS s old draws $chips, route before plate",
-  ({ ageS, chips }) => {
+  { freshness: "fresh", chips: [["5068 · EAL-0573", false]] },
+  { freshness: "aging", chips: [["5068 · EAL-0573", true]] },
+  { freshness: "stale", chips: [] },
+] as const)(
+  "an open row's $freshness bus draws $chips, route before plate",
+  ({ freshness, chips }) => {
     const map = rowMap({
       lines: [],
       routeId: "LHY30101",
       routeNo: "5068",
       here: { lon: 121.3, lat: 24.97 },
-      bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
+      bus: {
+        plate: "EAL-0573",
+        position: { lon: 121.24, lat: 24.96 },
+        freshness,
+      },
     });
 
     expect(map.buses.map((b) => [b.chip, b.old])).toEqual(chips);
@@ -164,7 +176,11 @@ test("an open row draws its Direction's line and frames the Station and bus", ()
     routeId: "LHY30101",
     routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
-    bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS: 9 },
+    bus: {
+      plate: "EAL-0573",
+      position: { lon: 121.24, lat: 24.96 },
+      freshness: "fresh",
+    },
   });
 
   expect(map.lines.features.map((f) => f.properties.selected)).toEqual([true]);
@@ -197,9 +213,10 @@ test("a bus's chip hangs toward the middle of the route, off neither end", () =>
     ],
   };
 
-  const map = routeMap({ direction: ends, lines, elapsedS: 0 });
+  const { bounds } = routeShape({ direction: ends, lines });
+  const buses = routeBuses({ vehicles: ends.vehicles, elapsedS: 0, bounds });
 
-  expect(map.buses.map((b) => b.anchor)).toEqual(["left", "right"]);
+  expect(buses.map((b) => b.anchor)).toEqual(["left", "right"]);
 });
 
 function chip(name: string, left: number, top: number) {
