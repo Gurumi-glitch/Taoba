@@ -101,6 +101,14 @@ impl Schedule {
         }
     }
 
+    /// Whether a request for `purpose` may be sent now without waiting.
+    pub fn is_free(&self, purpose: Purpose) -> bool {
+        let now = self.clock.now();
+        let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
+        let recent = sent.iter().filter(|at| now < **at + WINDOW).count();
+        recent < purpose.limit()
+    }
+
     /// Counts a request for `purpose` as sent now and returns `None`, or,
     /// when it may not go yet, returns when it may.
     fn take(&self, purpose: Purpose) -> Option<Duration> {

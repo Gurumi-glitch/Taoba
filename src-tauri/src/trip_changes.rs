@@ -1,6 +1,7 @@
 //! **Trip changes** on a **Station**'s rows: a cancelled next **Trip** and
 //! 今日停駛, with the operator's reason. Keeps what the site said for a while,
-//! so a screen that refreshes every 20 s asks it rarely.
+//! so a screen that refreshes every 20 s asks it rarely, and asks only when
+//! the request cap lets a request go at once, so the refresh never waits.
 use crate::{
     domain::{
         Clock,
@@ -12,7 +13,10 @@ use crate::{
         SiteTime,
         Station, //
     },
-    ebus, //
+    ebus::{
+        self,
+        schedule::Purpose, //
+    },
 };
 use std::{
     collections::{
@@ -61,7 +65,8 @@ impl<T> Kept<T> {
 impl TripChanges {
     /// Shows the trip changes of each row's **Direction** on `station`,
     /// fetching those older than [`DAY_KEPT_S`] and, for rows that need
-    /// one, reasons older than [`REASONS_KEPT_S`].
+    /// one, reasons older than [`REASONS_KEPT_S`], while a request can go
+    /// without waiting.
     pub async fn apply(&self, ebus: &ebus::Client, station: &mut Station) {
         let now = station.at;
         let routes: BTreeSet<RouteId> = station
@@ -80,11 +85,14 @@ impl TripChanges {
             routes.into_iter().filter(|id| !fresh(id)).collect()
         };
         for chunk in stale.chunks(PER_REQUEST) {
+            if !ebus.is_free(Purpose::TripChange) {
+                break;
+            }
             let found = ebus.sch_change(chunk).await;
             self.memory().keep_days(chunk, found, now);
         }
         let wanting = self.memory().wanting_reasons(station.rows(), now);
-        if !wanting.is_empty() {
+        if !wanting.is_empty() && ebus.is_free(Purpose::TripChange) {
             match ebus.tt_change(&wanting).await {
                 Ok(found) => self.memory().keep_reasons(&wanting, found, now),
                 Err(err) => tracing::debug!("ttChange: {err}"),

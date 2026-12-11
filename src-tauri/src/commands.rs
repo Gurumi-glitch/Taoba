@@ -2558,7 +2558,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_refresh_goes_ahead_of_a_waiting_trip_change() {
+    async fn a_station_refresh_never_waits_for_trip_changes() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
         // With the session load, these fill the 10 slots trip changes may use.
@@ -2574,7 +2574,7 @@ mod tests {
         side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
 
         assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
-        assert_eq!(rig.times_at(SCH_CHANGE)[0], 60);
+        assert_eq!(rig.times_at(SCH_CHANGE), [0_u64; 0]);
     }
 
     #[test]

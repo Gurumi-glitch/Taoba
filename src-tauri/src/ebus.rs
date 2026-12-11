@@ -129,6 +129,12 @@ impl Client {
         })
     }
 
+    /// Whether a request for `purpose` would go now, without waiting for the
+    /// request cap.
+    pub fn is_free(&self, purpose: Purpose) -> bool {
+        self.schedule.is_free(purpose)
+    }
+
     /// Fetches a **Station** by the `stop_id` of any of its **Stops**.
     ///
     /// # Errors
