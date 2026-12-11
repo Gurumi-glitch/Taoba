@@ -54,7 +54,6 @@ function serve(station: Station): void {
   mockIPC((cmd) => (cmd === "station" ? station : undefined));
 }
 
-/** Each row's route number and Pole letter, top to bottom. */
 function rowsShown(container: HTMLElement): string[] {
   return [...container.querySelectorAll(".tb-row")].map((r) =>
     [r.querySelector(".tb-pill"), r.querySelector(".tb-pole")]
@@ -200,7 +199,6 @@ describe("when updates fail", () => {
     message: "公車網站改版了，這個 app 需要更新",
   };
 
-  /** Answers `station` with the station until `fail` is set, then with it. */
   let fail: CommandError | null = null;
 
   beforeEach(() => {
@@ -215,7 +213,6 @@ describe("when updates fail", () => {
     await tick();
   }
 
-  /** Opens the view on data fetched at t = 0 and fails every fetch after. */
   async function openThenFail(error: CommandError): Promise<HTMLElement> {
     const { container } = render(StationView, {
       onroute: () => {},
@@ -238,14 +235,12 @@ describe("when updates fail", () => {
     return container.querySelector(".tb-status.is-failed");
   }
 
-  /** The failed bar's cause, data age and button texts, in order. */
   function barTexts(container: HTMLElement): string[] {
     const bar = failedBar(container);
     const parts = bar?.querySelectorAll(":scope > span > span, button") ?? [];
     return [...parts].map((p) => p.textContent.trim());
   }
 
-  /** The big text and small word of a row's ETA. */
   function etaTexts(container: HTMLElement, routeNo: string): string[] {
     const parts =
       etaOf(container, routeNo)?.querySelectorAll(".tb-eta-big, .tb-eta-sub") ??
@@ -366,7 +361,7 @@ describe("the Evidence panel", () => {
       plate: "EAL-0573",
       position: { lat: 24.96, lon: 121.24 },
       positionAgeS: 9,
-      speed: 18.2,
+      speedKmh: 18.2,
       passed: { name: "桃園公車站", stopsAway: 5 },
     },
     history: [
@@ -425,7 +420,6 @@ describe("the Evidence panel", () => {
     return container;
   }
 
-  /** Each term and value of the open panel, in order. */
   function panelTexts(container: HTMLElement): string[] {
     const items = container.querySelectorAll(
       ".tb-evidence dt, .tb-evidence dd",

@@ -1,11 +1,10 @@
-<!--
-  The 最愛 tab: each Station with Favorites, nearest first when the rider's
-  location is known, else in the order added, with its rows in time order.
-  Every row is checked against the buses of its route; tapping a row opens
-  its Evidence panel.
--->
 <script lang="ts">
-  import { answeredAt, checkRoute, favoriteTimes, isCommandError } from "./api";
+  import {
+    answeredAtMs,
+    checkRoute,
+    favoriteTimes,
+    isCommandError,
+  } from "./api";
   import type {
     Check,
     CommandError,
@@ -24,9 +23,9 @@
   import { poll, pollCommand, type Poller } from "./poll";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { MS_PER_SECOND } from "./units";
 
   const REFRESH_MS = 20_000;
-  /** How often each route's buses are fetched to check the rows. */
   const CHECK_MS = 60_000;
   const UNCHECKED: Check = { kind: "unchecked" };
 
@@ -41,17 +40,13 @@
   }: {
     favorites: Favorite[];
     rider: Rider;
-    /** Opens the Station view of a Station's representative Stop. */
     onopen: (stopId: StopId) => void;
     onroute: (row: RowData) => void;
     onremove: (favorite: Pick<Favorite, "station" | "routeGroup">) => void;
-    /** Switches to the 附近 tab. */
     onnearby: () => void;
-    /** Centres the map on a bus. */
     onshow?: (at: Point) => void;
   } = $props();
 
-  /** A route's buses and when they were fetched, in ms since the epoch. */
   type Checked = { route: Route; at: number };
 
   let shown = $state<FavoriteStation[]>([]);
@@ -67,7 +62,7 @@
     poller = pollCommand(favoriteTimes, REFRESH_MS, {
       answer: (result) => {
         shown = result.stations;
-        updatedAt = answeredAt(result);
+        updatedAt = answeredAtMs(result);
         now = Date.now();
         error = null;
       },
@@ -85,7 +80,7 @@
         try {
           const result = await checkRoute(group);
           if (!current) return null;
-          checked[group] = { route: result, at: answeredAt(result) };
+          checked[group] = { route: result, at: answeredAtMs(result) };
         } catch (err) {
           if (!isCommandError(err)) throw err;
           return err.kind;
@@ -100,16 +95,15 @@
   });
 
   $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
+    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
     return () => clearInterval(tick);
   });
 
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
   const checkedS = $derived(
-    Math.max(0, Math.floor((now - openRow.checkedAt) / 1000)),
+    Math.max(0, Math.floor((now - openRow.checkedAtMs) / MS_PER_SECOND)),
   );
 
-  /** The Stations, each with its distance when the rider is found. */
   const stations = $derived.by(() => {
     const listed = shown.map((station) => ({
       station,
@@ -121,7 +115,6 @@
     return listed.sort((a, b) => (a.metres ?? 0) - (b.metres ?? 0));
   });
 
-  /** What the last check of `row`'s route found, and its bus's age. */
   function checkOf(row: FavoriteRow): { check: Check; aging: string | null } {
     const found = checked[row.routeGroup];
     const direction = found?.route.directions.find(
@@ -131,10 +124,10 @@
     if (!found || !direction || !stop) return { check: UNCHECKED, aging: null };
     const bus = direction.vehicles.find((v) => v.plate === stop.vehiclePlate);
     const ageS = bus
-      ? bus.positionAgeS + Math.floor((now - found.at) / 1000)
+      ? bus.positionAgeS + Math.floor((now - found.at) / MS_PER_SECOND)
       : 0;
     const aging =
-      freshnessOf(ageS * 1000) === "fresh" ? null : positionAge(ageS);
+      freshnessOf(ageS * MS_PER_SECOND) === "fresh" ? null : positionAge(ageS);
     return { check: stop.check, aging };
   }
 </script>

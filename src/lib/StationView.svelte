@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { answeredAt, station } from "./api";
+  import { answeredAtMs, station } from "./api";
   import type {
     Check,
     CommandError,
@@ -16,6 +16,7 @@
   import { busMap, type RouteMap } from "./routeMap";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { MS_PER_SECOND } from "./units";
 
   const REFRESH_MS = 20_000;
   const UNCHECKED: Check = { kind: "unchecked" };
@@ -33,21 +34,14 @@
     onstar,
   }: {
     stopId: StopId;
-    /** When given, adds the 回到 button, named after `backTo`. */
     onback?: () => void;
     backTo?: string;
     onroute: (row: RowData, stationName: string) => void;
-    /** Centres the map on a bus. */
     onshow?: (at: Point) => void;
-    /** The Station on screen, for the map's Pole markers. */
     shown?: Station | null;
-    /** The Pole picked on the map, whose rows go to the top. */
     selected?: PoleId | null;
-    /** The open row's Backing vehicle, for the map. */
     bus?: RouteMap | null;
-    /** Whether a row's route is a Favorite at this Station. */
     isStarred?: (row: Row) => boolean;
-    /** When given, each row ends with a star that calls it. */
     onstar?: (row: Row) => void;
   } = $props();
 
@@ -63,7 +57,7 @@
     poller = pollCommand(() => station(id), REFRESH_MS, {
       answer: (result) => {
         shown = result;
-        updatedAt = answeredAt(result);
+        updatedAt = answeredAtMs(result);
         now = Date.now();
         error = null;
       },
@@ -73,12 +67,12 @@
   });
 
   $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
+    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
     return () => clearInterval(tick);
   });
 
   const checkedS = $derived(
-    Math.max(0, Math.floor((now - openRow.checkedAt) / 1000)),
+    Math.max(0, Math.floor((now - openRow.checkedAtMs) / MS_PER_SECOND)),
   );
   const busAgeS = $derived(
     openRow.evidence?.vehicle
@@ -86,7 +80,7 @@
       : null,
   );
   const busAging = $derived(
-    busAgeS !== null && freshnessOf(busAgeS * 1000) !== "fresh"
+    busAgeS !== null && freshnessOf(busAgeS * MS_PER_SECOND) !== "fresh"
       ? positionAge(busAgeS)
       : null,
   );

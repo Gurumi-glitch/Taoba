@@ -1,7 +1,3 @@
-<!--
-  The phone's bottom sheet over the map. Its handle cycles three heights.
-  `height` reports the sheet's rendered height in px.
--->
 <script lang="ts">
   import type { Snippet } from "svelte";
 

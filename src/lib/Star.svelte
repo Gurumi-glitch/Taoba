@@ -1,11 +1,6 @@
-<!--
-  The star at the end of a row: saves the route as a Favorite, or removes
-  it when `starred`.
--->
 <script lang="ts" module>
   import type { Row } from "./bindings/ipc";
 
-  /** The Route and Stop a star saves: a Station view row or a route Stop. */
   export type StarTarget = Pick<Row, "routeGroup" | "routeId" | "stopId">;
 </script>
 

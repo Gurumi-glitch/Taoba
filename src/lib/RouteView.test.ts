@@ -35,7 +35,7 @@ function bus(plate: string, positionAgeS: number, afterStop: number): Vehicle {
     gpsTime: "2026-12-10T08:40:03Z",
     positionAgeS,
     afterStop,
-    speed: 18,
+    speedKmh: 18,
   };
 }
 
@@ -97,7 +97,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Each Stop row and bus line of the list, in order, as text. */
 function listed(container: HTMLElement): string[] {
   return [...container.querySelectorAll(".tb-row, .tb-busline")].map(
     (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",

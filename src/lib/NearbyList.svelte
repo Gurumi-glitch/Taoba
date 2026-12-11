@@ -1,8 +1,3 @@
-<!--
-  The 附近 tab: one row per Station, nearest first, under a notice when the
-  rider's location is off or too rough. Next-bus countdowns fade and hide
-  as the list ages, as Station rows do.
--->
 <script lang="ts">
   import type {
     CommandError,
@@ -13,6 +8,7 @@
   import { distanceText, type Rider } from "./location";
   import { agedView, etaView, freshnessOf } from "./EtaCell.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { MS_PER_SECOND } from "./units";
 
   let {
     found,
@@ -24,34 +20,31 @@
     onretry,
   }: {
     found: Nearby | null;
-    /** Why the last update failed; `null` after a success. */
     error: CommandError | null;
     updatedAt: number;
     rider: Rider;
     onopen: (stopId: StopId) => void;
-    /** Asks for location again, on the rider's tap. */
     onlocate: () => void;
-    /** Searches again at once, on 立即更新. */
     onretry: () => void;
   } = $props();
 
   let now = $state(Date.now());
 
   $effect(() => {
-    const tick = setInterval(() => (now = Date.now()), 1000);
+    const tick = setInterval(() => (now = Date.now()), MS_PER_SECOND);
     return () => clearInterval(tick);
   });
 
   function detail(station: NearbyStation): string {
-    return `${distanceText(station.distance)} · ${station.routeCount} 條路線`;
+    return `${distanceText(station.distanceM)} · ${station.routeCount} 條路線`;
   }
 
   const widened = $derived(
-    found?.widenedFrom
-      ? `${found.widenedFrom} 公尺內沒有站牌，改列 ${found.radius} 公尺內的站牌`
+    found?.widenedFromM
+      ? `${found.widenedFromM} 公尺內沒有站牌，改列 ${found.radiusM} 公尺內的站牌`
       : null,
   );
-  const empty = $derived(found ? `${found.radius} 公尺內沒有站牌` : "");
+  const empty = $derived(found ? `${found.radiusM} 公尺內沒有站牌` : "");
   const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
 </script>
 

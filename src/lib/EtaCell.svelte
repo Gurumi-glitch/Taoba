@@ -1,38 +1,23 @@
-<!--
-  The ETA of a row: big text or badge, colour and small word per state. A
-  cancelled Trip shows its departure from the first Stop, the only time the
-  site gives, struck through in red with 取消．首站發車; 今日停駛 carries its
-  reason.
-  A live ETA says 未核對 until checked and turns orange with 網站預估 when no
-  vehicle backs it. Countdowns grey on `aging` data and turn into 資料過舊 on
-  `stale` data.
-  `aging` is the position age of the bus behind a live ETA once it is over
-  60 s; the ETA then turns grey with that age under it.
--->
 <script lang="ts" module>
   import type { Check, Clock, Eta } from "./bindings/ipc";
+  import { SECONDS_PER_MINUTE } from "./units";
 
-  /** How old the list's data is, against the 60 s and 5 min limits. */
   export type Freshness = "fresh" | "aging" | "stale";
 
-  /** Data older than this fades its countdowns. */
   const AGING_MS = 60_000;
-  /** Data older than this replaces its countdowns with 資料過舊. */
   const STALE_MS = 300_000;
+  const AGO_IN_SECONDS_UNDER_S = 2 * SECONDS_PER_MINUTE;
 
-  /** An age as riders read it: seconds under 2 minutes, then minutes. */
   export function ago(seconds: number): string {
-    return seconds < 120
+    return seconds < AGO_IN_SECONDS_UNDER_S
       ? `${seconds} 秒前`
-      : `${Math.floor(seconds / 60)} 分鐘前`;
+      : `${Math.floor(seconds / SECONDS_PER_MINUTE)} 分鐘前`;
   }
 
-  /** A bus position's age, as the rows and the route view show it. */
   export function positionAge(ageS: number): string {
     return `位置 ${ago(ageS)}`;
   }
 
-  /** The [`Freshness`] of data last fetched `ageMs` ago. */
   export function freshnessOf(ageMs: number): Freshness {
     if (ageMs > STALE_MS) {
       return "stale";
@@ -57,12 +42,10 @@
     return String(n).padStart(2, "0");
   }
 
-  /** A time of day as `HH:MM`. */
   export function clockText(clock: Clock): string {
     return `${twoDigits(clock.hour)}:${twoDigits(clock.minute)}`;
   }
 
-  /** The big text, small word and colour of each ETA state. */
   export function etaView(eta: Eta): EtaView {
     switch (eta.kind) {
       case "minutes":
@@ -108,10 +91,6 @@
     }
   }
 
-  /**
-   * Greys a countdown on `aging` data or with an `aging` position age, and
-   * hides it on `stale` data.
-   */
   export function agedView(
     view: EtaView,
     freshness: Freshness,
@@ -148,7 +127,6 @@
     aging?: string | null;
   } = $props();
 
-  /** Marks a live ETA with what checking it found. */
   function checked(view: EtaView): EtaView {
     if (view.state !== "is-live") {
       return view;
@@ -182,7 +160,6 @@
 </span>
 
 <style>
-  /* No vehicle backs the ETA: orange like the canvas's 網站預估 row. */
   .is-doubt .tb-eta-big {
     color: var(--doubt);
   }

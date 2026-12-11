@@ -13,8 +13,9 @@ use std::{
     },
 };
 
-/// How long a kept file is used before it is fetched again.
-pub const MAX_AGE: Duration = Duration::from_hours(7 * 24);
+const DAYS_KEPT: u64 = 7;
+const HOURS_PER_DAY: u64 = 24;
+pub const KEPT_FILE_MAX_AGE: Duration = Duration::from_hours(DAYS_KEPT * HOURS_PER_DAY);
 
 pub struct DeviceCache {
     dir: PathBuf,
@@ -25,9 +26,6 @@ impl DeviceCache {
         DeviceCache { dir }
     }
 
-    /// The copy kept as `name` while younger than [`MAX_AGE`], else `fetch`'s
-    /// value, kept; on a failed `fetch`, an older copy, else the error. A
-    /// `name` that is not a plain file name is never kept.
     pub async fn kept_or_fetch<T, E>(
         &self,
         name: &str,
@@ -63,7 +61,6 @@ impl DeviceCache {
     }
 }
 
-/// A kept file's value, and whether it is older than [`MAX_AGE`].
 struct KeptFile<T> {
     value: T,
     stale: bool,
@@ -74,7 +71,7 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
     let stale = SystemTime::now()
         .duration_since(modified)
-        .is_ok_and(|age| age > MAX_AGE);
+        .is_ok_and(|age| age > KEPT_FILE_MAX_AGE);
     match serde_json::from_slice(&bytes) {
         Ok(value) => Some(KeptFile { value, stale }),
         Err(err) => {
@@ -84,8 +81,6 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     }
 }
 
-/// Writes `bytes` to `path` through a temp file, so a crash never leaves
-/// half a file.
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let temp = path.with_extension("tmp");
     path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
@@ -93,7 +88,6 @@ pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&temp, path)
 }
 
-/// Keeps `value` at `path`. A failure is only logged: the value is a copy.
 async fn write<T: Serialize>(path: PathBuf, value: &T) {
     let bytes = match serde_json::to_vec(value) {
         Ok(bytes) => bytes,

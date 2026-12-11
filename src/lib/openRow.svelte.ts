@@ -1,4 +1,4 @@
-import { answeredAt, evidence as evidenceOf } from "./api";
+import { answeredAtMs, evidence as evidenceOf } from "./api";
 import type { CommandError, Evidence, Row } from "./bindings/ipc";
 import { pollCommand } from "./poll";
 
@@ -8,13 +8,10 @@ type Target = Pick<Row, "routeGroup" | "routeId" | "stopId">;
 
 export class OpenRow {
   opened = $state<Target | null>(null);
-  /** `null` until the first check of `opened` returns. */
   evidence = $state<Evidence | null>(null);
   error = $state<CommandError | null>(null);
-  /** When the site gave `evidence`, in ms since the epoch. */
-  checkedAt = $state(0);
+  checkedAtMs = $state(0);
 
-  /** Built while a component starts: it checks in that component's effect. */
   constructor() {
     $effect(() => {
       const target = this.opened;
@@ -32,7 +29,7 @@ export class OpenRow {
         {
           answer: (result) => {
             this.evidence = result;
-            this.checkedAt = answeredAt(result);
+            this.checkedAtMs = answeredAtMs(result);
             this.error = null;
           },
           error: (err) => (this.error = err),

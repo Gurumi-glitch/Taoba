@@ -1,9 +1,3 @@
-<!--
-  The facts behind one row's ETA: its Backing vehicle's plate, the last
-  Stop it passed, its position age and speed, the ETAs read while the app
-  runs, and 在地圖上看. Says so when the site refused the route's trip
-  changes, so no cancellation shown is not read as none.
--->
 <script lang="ts">
   import type { CommandError, Evidence, Point } from "./bindings/ipc";
   import { ago, clockText, etaView } from "./EtaCell.svelte";
@@ -15,11 +9,8 @@
     onshow,
     tripChangesKnown,
   }: {
-    /** `null` until the first check returns. */
     evidence: Evidence | null;
-    /** Why the last check failed; `null` after a success. */
     error: CommandError | null;
-    /** Seconds since `evidence` arrived. */
     elapsedS: number;
     onshow: (at: Point) => void;
     tripChangesKnown: boolean;
@@ -33,7 +24,7 @@
   });
   const update = $derived(
     vehicle
-      ? `${ago(vehicle.positionAgeS + elapsedS)} · 時速 ${Math.round(vehicle.speed)} 公里`
+      ? `${ago(vehicle.positionAgeS + elapsedS)} · 時速 ${Math.round(vehicle.speedKmh)} 公里`
       : "",
   );
   const history = $derived(

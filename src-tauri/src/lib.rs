@@ -8,9 +8,6 @@ mod trip_changes;
 
 use tauri::Manager;
 
-/// # Errors
-///
-/// Returns the Tauri error when the window or the runtime cannot start.
 pub fn run() -> tauri::Result<()> {
     with_location(tauri::Builder::default())
         .setup(|app| {
@@ -42,7 +39,6 @@ pub fn run() -> tauri::Result<()> {
         .run(tauri::generate_context!())
 }
 
-/// The plugin's desktop build answers a made-up position, so desktop skips it.
 #[cfg(mobile)]
 fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(tauri_plugin_geolocation::init())
@@ -56,7 +52,6 @@ fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::W
 #[cfg(mobile)]
 #[tauri::mobile_entry_point]
 fn mobile_main() {
-    // Without a subscriber the error below reaches no log, logcat included.
     #[cfg(target_os = "android")]
     paranoid_android::init(env!("CARGO_PKG_NAME"));
     if let Err(err) = run() {

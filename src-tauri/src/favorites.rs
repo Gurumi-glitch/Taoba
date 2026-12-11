@@ -1,4 +1,3 @@
-//! Only the rider's own adds and removes change `favorites.json`.
 use crate::{
     device_cache,
     domain::{
@@ -22,7 +21,6 @@ use std::{
 
 const FILE: &str = "favorites.json";
 
-/// The text is what the UI shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Error {
@@ -34,7 +32,6 @@ pub enum Error {
     NotAtStation,
 }
 
-/// The `favorites.json` file; one change at a time.
 pub struct Favorites {
     file: Arc<Mutex<PathBuf>>,
 }
@@ -46,14 +43,10 @@ impl Favorites {
         }
     }
 
-    /// In the order added. Errs with [`Error::Unreadable`] when the file
-    /// cannot be read.
     pub async fn list(&self) -> Result<Vec<Favorite>, Error> {
         self.change(|_| false).await
     }
 
-    /// Adds `favorite` unless its **Route** is one at its **Station** already,
-    /// and returns them all. Errs when the file cannot be read or written.
     pub async fn add(&self, favorite: Favorite) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
             let found = list
@@ -67,7 +60,6 @@ impl Favorites {
         .await
     }
 
-    /// Returns the rest. Errs when the file cannot be read or written.
     pub async fn remove(&self, station: StopId, group: RouteGroup) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
             let before = list.len();
@@ -77,7 +69,6 @@ impl Favorites {
         .await
     }
 
-    /// Writes the file back only when `edit` says it changed the list.
     async fn change(
         &self,
         edit: impl FnOnce(&mut Vec<Favorite>) -> bool + Send + 'static,
@@ -100,7 +91,6 @@ impl Favorites {
     }
 }
 
-/// Reads the list at `path`; a missing file is an empty list.
 fn read(path: &Path) -> Result<Vec<Favorite>, Error> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,

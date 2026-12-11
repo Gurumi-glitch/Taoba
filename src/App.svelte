@@ -5,7 +5,7 @@
   import FavoriteList from "./lib/FavoriteList.svelte";
   import {
     addFavorite,
-    answeredAt,
+    answeredAtMs,
     favorites,
     isCommandError,
     nearby,
@@ -41,14 +41,12 @@
   import type { StarTarget } from "./lib/Star.svelte";
   import StationView from "./lib/StationView.svelte";
 
-  /* The desktop board's panel and map flex bases: 400px + 560px. */
-  const DESKTOP_MIN_WIDTH = 960;
-  /* How often the next buses of the 附近 list refresh. */
+  const DESKTOP_PANEL_PX = 400;
+  const DESKTOP_MAP_MIN_PX = 560;
+  const DESKTOP_MIN_WIDTH_PX = DESKTOP_PANEL_PX + DESKTOP_MAP_MIN_PX;
   const NEARBY_REFRESH_MS = 60_000;
-  /* A pan farther than this, in metres, offers 搜尋這個區域. */
-  const SEARCH_AREA_M = 300;
-  /* The first radius the nearby command searches. */
-  const NEARBY_M = 300;
+  const PAN_TO_OFFER_SEARCH_M = 300;
+  const FIRST_NEARBY_RADIUS_M = 300;
 
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
@@ -56,23 +54,19 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeMap = $state<RouteMap | null>(null);
-  /** The Backing vehicle of the Station row whose Evidence panel is open. */
   let stationBus = $state<RouteMap | null>(null);
   const layout: Layout = $derived(
-    innerWidth >= DESKTOP_MIN_WIDTH ? "desktop" : "phone",
+    innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
   );
-  /* Dark unless the OS asks for light. */
   const osLight = new MediaQuery("(prefers-color-scheme: light)");
   const theme: Theme = $derived(osLight.current ? "light" : "dark");
 
-  /* Before the map's effects, which read the theme's tokens. */
   $effect.pre(() => {
     document.documentElement.dataset.theme = theme;
   });
 
   const start = fallbackCentre();
   let rider: Rider = $state({ kind: "none" });
-  /** Where the 附近 list was searched. */
   let searched: Point = $state(start);
   let focus: Point = $state(start);
   let mapCentre: Point = $state(start);
@@ -80,9 +74,7 @@
   let error: CommandError | null = $state(null);
   let updatedAt = $state(0);
   let openStation: StopId | null = $state(null);
-  /** Every Station kept on the device, for the map until 附近 answers. */
-  let kept: ListedStation[] = $state([]);
-  /** What the rider typed in the search box. */
+  let keptStations: ListedStation[] = $state([]);
   let query = $state("");
   const searching = $derived(query.trim() !== "");
   const backTo = $derived.by(() => {
@@ -91,23 +83,14 @@
   });
 
   type Tab = "nearby" | "favorites";
-  /** The sheet's tab; `null` until the Favorites are read. */
   let tab = $state<Tab | null>(null);
   let saved = $state<Favorite[]>([]);
-  /** Why reading or changing the Favorites last failed. */
   let favoritesError = $state<string | null>(null);
 
-  /** The 附近 list's refresh while it shows. */
   let nearbyPoller: Poller | undefined;
-  /** The location lookup the next refresh runs first, if any. */
   let pendingLocate: Ask | null = "ifNew";
-  /** Bumped by each refresh, so an older answer is dropped. */
   let generation = 0;
 
-  /**
-   * Runs any pending location lookup, then searches around `searched`.
-   * Resolves to the failure kind, or `null` on success.
-   */
   async function refresh(): Promise<FailureKind | null> {
     const mine = ++generation;
     if (pendingLocate) {
@@ -119,7 +102,7 @@
       const result = await nearby(at);
       if (mine !== generation) return null;
       found = result;
-      updatedAt = answeredAt(result);
+      updatedAt = answeredAtMs(result);
       error = null;
       return null;
     } catch (err) {
@@ -129,7 +112,6 @@
     }
   }
 
-  /** Shows `next` on the map and searches around it when it is usable. */
   function place(next: Rider): void {
     rider = next;
     if (next.kind !== "found") return;
@@ -152,7 +134,6 @@
     void refresh();
   }
 
-  /** Opens the Station view on `id`, dropping the last Station's Poles. */
   function openStationAt(id: StopId): void {
     openStation = id;
     station = null;
@@ -172,14 +153,12 @@
     routeMap = null;
   }
 
-  /** Shows the results for `typed` in place of any open route or Station. */
   function search(typed: string): void {
     query = typed;
     closeRoute();
     closeStation();
   }
 
-  /** The Favorite of `target`'s route that stops at its Stop, if saved. */
   function savedAt(target: StarTarget): Favorite | undefined {
     return saved.find(
       (f) =>
@@ -190,7 +169,6 @@
     );
   }
 
-  /** Runs a change of the Favorites and keeps the list it resolves to. */
   async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
     try {
       saved = await change;
@@ -230,7 +208,6 @@
     };
   });
 
-  /* Opens on 最愛 when any Favorite is saved, else on 附近. */
   $effect(() => {
     let current = true;
     favorites().then(
@@ -258,7 +235,6 @@
     };
   });
 
-  /** Runs the pending location lookup, if any. */
   async function locatePending(): Promise<void> {
     const ask = pendingLocate;
     pendingLocate = null;
@@ -277,14 +253,11 @@
 
   $effect(() => {
     stations().then(
-      (all) => (kept = all),
-      () => {
-        /* Nothing kept yet: the map waits for the nearby answer. */
-      },
+      (all) => (keptStations = all),
+      () => (keptStations = []),
     );
   });
 
-  /** Each Station with Favorites once, for the map on the 最愛 tab. */
   const favoriteStations: ListedStation[] = $derived(
     saved
       .filter((f, i) => saved.findIndex((g) => g.station === f.station) === i)
@@ -292,12 +265,15 @@
   );
 
   const keptNearby = $derived(
-    kept.filter((s) => metresBetween({ from: searched, to: s.at }) <= NEARBY_M),
+    keptStations.filter(
+      (s) =>
+        metresBetween({ from: searched, to: s.at }) <= FIRST_NEARBY_RADIUS_M,
+    ),
   );
 
   const panned = $derived(
     openStation === null &&
-      metresBetween({ from: searched, to: mapCentre }) > SEARCH_AREA_M,
+      metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
 </script>
 
@@ -415,7 +391,7 @@
     <MapView
       {layout}
       {theme}
-      inset={layout === "phone" ? sheetHeight : 0}
+      coveredBottomPx={layout === "phone" ? sheetHeight : 0}
       poles={route ? [] : (station?.poles ?? [])}
       selected={pole}
       onpick={(id) => (pole = pole === id ? null : id)}

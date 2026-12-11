@@ -1,7 +1,3 @@
-<!--
-  The facts a check found about a live ETA, one orange note each: 沒有車在路上,
-  已延後 N 次，共 +M 分 and 車輛 N 分鐘沒有移動.
--->
 <script lang="ts">
   import type { Check, Eta } from "./bindings/ipc";
   import { etaView } from "./EtaCell.svelte";

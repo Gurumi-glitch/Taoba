@@ -4,14 +4,14 @@ import type { CommandError, Nearby } from "./bindings/ipc";
 import NearbyList from "./NearbyList.svelte";
 
 const FOUND: Nearby = {
-  radius: 300,
-  widenedFrom: null,
+  radiusM: 300,
+  widenedFromM: null,
   stations: [
     {
       name: "東山里",
       stopId: "4856",
       at: { lat: 24.97, lon: 121.26 },
-      distance: 120,
+      distanceM: 120,
       routeCount: 9,
       next: { routeNo: "156", eta: { kind: "minutes", value: 3 } },
     },
@@ -24,7 +24,6 @@ const UNAVAILABLE: CommandError = {
   message: "公車網站暫時沒有回應",
 };
 
-/** Shows FOUND as fetched `ageS` seconds ago, with `error` since. */
 function show(ageS: number, error: CommandError | null, onretry = vi.fn()) {
   return render(NearbyList, {
     found: FOUND,

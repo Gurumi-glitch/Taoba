@@ -1,4 +1,3 @@
-//! States facts only; keeps the reads of each **Trip** while the app runs.
 use crate::domain::{
     BackingVehicle,
     Check,
@@ -24,11 +23,8 @@ use std::{
     },
 };
 
-/// The smallest total **ETA slip**, in minutes, that is reported.
 const SLIP_FLOOR_MIN: i64 = 2;
-/// A **Vehicle** that moves less than this, in metres, stands still.
 const STILL_M: f64 = 50.0;
-/// The shortest standstill, in seconds, that is reported.
 const STALL_FLOOR_S: i64 = 180;
 
 #[derive(Default)]
@@ -39,14 +35,12 @@ pub struct Checks {
 #[derive(Default)]
 struct Memory {
     trips: HashMap<TripKey, Trip>,
-    /// Where each **Vehicle**, by plate, started standing still.
     standing: HashMap<String, Standstill>,
 }
 
 struct Standstill {
     after_stop: u32,
     position: Point,
-    /// When the **Vehicle** reported `position`.
     since: SiteTime,
 }
 
@@ -56,11 +50,8 @@ struct TripKey {
     stop_id: StopId,
 }
 
-/// The reads of the next **Trip** at one **Stop**, while the same
-/// **Vehicle**, or none, is tied to it.
 struct Trip {
     plate: Option<String>,
-    /// Oldest first; no two in a row are alike.
     reads: Vec<Read>,
 }
 
@@ -70,7 +61,6 @@ struct Read {
 }
 
 impl Read {
-    /// The clock minute a countdown points at; `None` for other ETAs.
     fn predicted(&self) -> Option<i64> {
         match self.eta {
             Eta::Minutes { value } => Some(self.at.minutes() + i64::from(value)),
@@ -80,7 +70,6 @@ impl Read {
 }
 
 impl Checks {
-    /// Records the ETAs of `route` and sets the [`Check`] of its **Stops**.
     pub fn check(&self, route: &mut Route) {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         for direction in &mut route.directions {
@@ -88,8 +77,6 @@ impl Checks {
         }
     }
 
-    /// For a `route` [`Checks::check`] has checked; `None` when it lacks
-    /// that **Stop**.
     pub fn evidence(
         &self,
         route: &Route,
@@ -125,7 +112,6 @@ impl Checks {
     }
 }
 
-/// `vehicle` as the **Backing vehicle** of the `index`th **Stop**.
 fn backing_vehicle(direction: &Direction, vehicle: &Vehicle, index: usize) -> BackingVehicle {
     let passed = vehicle.after_stop.and_then(|after| {
         let after = usize::try_from(after).ok()?;
@@ -138,7 +124,7 @@ fn backing_vehicle(direction: &Direction, vehicle: &Vehicle, index: usize) -> Ba
         plate: vehicle.plate.clone(),
         position: vehicle.position,
         position_age_s: vehicle.position_age_s,
-        speed: vehicle.speed,
+        speed_kmh: vehicle.speed_kmh,
         passed,
     }
 }
@@ -163,9 +149,6 @@ impl Memory {
         }
     }
 
-    /// Whole minutes `vehicle` has neither passed a **Stop** nor moved
-    /// [`STILL_M`], once that reaches [`STALL_FLOOR_S`]. `at` is when the
-    /// site answered.
     fn stalled_minutes(&mut self, vehicle: &Vehicle, at: SiteTime) -> Option<u32> {
         let reported = at.minus(vehicle.position_age_s);
         let Some(after_stop) = vehicle.after_stop else {
@@ -191,8 +174,6 @@ impl Memory {
         u32::try_from(seconds / 60).ok()
     }
 
-    /// Adds the ETA of `stop` to its **Trip**, which starts over when
-    /// another **Vehicle** is tied to it and ends when no bus is coming.
     fn record(&mut self, route_id: &RouteId, stop: &RouteStop, at: SiteTime) -> Option<&Trip> {
         let key = TripKey {
             route_id: route_id.clone(),
@@ -219,7 +200,6 @@ impl Memory {
 }
 
 impl Trip {
-    /// Keeps `read` unless it is no newer than the last or says the same.
     fn add(&mut self, read: Read) {
         if let Some(last) = self.reads.last() {
             let same = last.eta == read.eta && last.predicted() == read.predicted();
@@ -230,8 +210,6 @@ impl Trip {
         self.reads.push(read);
     }
 
-    /// The **ETA slip** from the first countdown to the last, once it
-    /// reaches [`SLIP_FLOOR_MIN`].
     fn slip(&self) -> Option<Slip> {
         let predicted: Vec<i64> = self.reads.iter().filter_map(Read::predicted).collect();
         let (&first, &last) = (predicted.first()?, predicted.last()?);

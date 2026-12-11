@@ -19,17 +19,16 @@ import type {
   Station,
 } from "./lib/bindings/ipc";
 
-/* Four Stations from samples/nearby_taoyuanStation_300m.json. */
 const AROUND_STATION: Nearby = {
-  radius: 300,
-  widenedFrom: null,
+  radiusM: 300,
+  widenedFromM: null,
   ageS: 0,
   stations: [
     {
       name: "大林延平路口",
       stopId: "3674",
       at: { lat: 24.98759, lon: 121.31372 },
-      distance: 162,
+      distanceM: 162,
       routeCount: 14,
       next: { routeNo: "168", eta: { kind: "minutes", value: 4 } },
     },
@@ -37,7 +36,7 @@ const AROUND_STATION: Nearby = {
       name: "復興中正路口(桃園火車站)",
       stopId: "13209",
       at: { lat: 24.990577, lon: 121.313636 },
-      distance: 178,
+      distanceM: 178,
       routeCount: 34,
       next: { routeNo: "9023", eta: { kind: "arriving" } },
     },
@@ -45,7 +44,7 @@ const AROUND_STATION: Nearby = {
       name: "復興中正路口",
       stopId: "9572",
       at: { lat: 24.9907, lon: 121.3138 },
-      distance: 190,
+      distanceM: 190,
       routeCount: 1,
       next: {
         routeNo: "129",
@@ -56,7 +55,7 @@ const AROUND_STATION: Nearby = {
       name: "桃園客運桃園總站",
       stopId: "7036",
       at: { lat: 24.9893, lon: 121.3155 },
-      distance: 282,
+      distanceM: 282,
       routeCount: 2,
       next: null,
     },
@@ -104,7 +103,6 @@ const ROUTE_T105: Route = {
   ageS: 0,
 };
 
-/* Routes as getRoutesByClass names them, in the site's order. */
 const ROUTES: ListedRoute[] = [
   {
     routeId: "LHY34201",
@@ -140,18 +138,14 @@ const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
 
 type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
-/** What the phone's location plugin answers; `null` is a desktop build. */
 type Phone = {
   permission: Permission;
-  /** The answer to the system prompt. */
   answer?: Permission;
   accuracy?: number;
 } | null;
 
-/** The commands the app sent, in order, with their arguments. */
 let sent: { cmd: string; args: unknown }[] = [];
 
-/** T105 saved at 復興中正路口(桃園火車站). */
 const T105_AT_13209: Favorite = {
   station: "13209",
   stationName: "復興中正路口(桃園火車站)",
@@ -168,10 +162,8 @@ const T105_AT_13209: Favorite = {
   ],
 };
 
-/** The Favorites the fake Rust side keeps. */
 let saved: Favorite[] = [];
 
-/** Answers the Favorites commands from `saved`. */
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
     case "favorites":
@@ -197,10 +189,6 @@ function favoritesAnswer(cmd: string): unknown {
   return undefined;
 }
 
-/**
- * Fakes the Rust side: `nearby` answers `found`, `station` 13209, and
- * `route` and `check_route` T105.
- */
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
@@ -256,17 +244,12 @@ function asked(cmd: string): boolean {
   return sent.some((s) => s.cmd === cmd);
 }
 
-/* jsdom has no ResizeObserver, which bind:offsetHeight needs. */
 class NoResizeObserver {
   observe() {}
   unobserve() {}
   disconnect() {}
 }
 
-/**
- * Sets whether the OS asks for a light colour scheme; `flip` changes it while
- * the app runs.
- */
 function osScheme(light: boolean) {
   const list = Object.assign(new EventTarget(), { matches: light });
   const other = Object.assign(new EventTarget(), { matches: false });
@@ -285,7 +268,6 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
   osScheme(false);
   delete document.documentElement.dataset.theme;
-  /* No WebGL2 context, as on an old Android WebView. */
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
   localStorage.clear();
   window.innerWidth = 390;
@@ -293,7 +275,6 @@ beforeEach(() => {
   backend(null);
 });
 afterEach(() => {
-  /* Unmount first: the app reads the Favorites after a test may end. */
   cleanup();
   clearMocks();
   vi.useRealTimers();
@@ -420,7 +401,7 @@ test("tapping a row opens its Station, and back returns to 附近", async () => 
 });
 
 test("says when 300 m held no Station and 1000 m is listed", async () => {
-  backend(null, { ...AROUND_STATION, radius: 1000, widenedFrom: 300 });
+  backend(null, { ...AROUND_STATION, radiusM: 1000, widenedFromM: 300 });
   render(App);
 
   expect(
@@ -528,7 +509,6 @@ test("tapping a route number opens its route in the sheet, and back returns", as
   expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
 });
 
-/** The text of each search result row, top to bottom. */
 async function searchFor(query: string): Promise<string[]> {
   const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
   await fireEvent.input(box, { target: { value: query } });
@@ -627,7 +607,6 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
-/** Hides the page, as the phone does in the background, then shows it. */
 function backgroundThenForeground(): void {
   for (const state of ["hidden", "visible"]) {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue(
