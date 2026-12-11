@@ -6,7 +6,7 @@
 -->
 <script lang="ts">
   import type { CommandError, Evidence, Point } from "./bindings/ipc";
-  import { ago, etaView } from "./EtaCell.svelte";
+  import { ago, clockText, etaView } from "./EtaCell.svelte";
 
   let {
     evidence,
@@ -25,10 +25,6 @@
     tripChangesKnown: boolean;
   } = $props();
 
-  function twoDigits(n: number): string {
-    return String(n).padStart(2, "0");
-  }
-
   const vehicle = $derived(evidence?.vehicle ?? null);
   const place = $derived.by(() => {
     if (!vehicle) return "沒有車在路上";
@@ -42,8 +38,7 @@
   );
   const history = $derived(
     evidence?.history.map(
-      (read) =>
-        `${twoDigits(read.hour)}:${twoDigits(read.minute)} ${etaView(read.eta).big}`,
+      (read) => `${clockText(read)} ${etaView(read.eta).big}`,
     ) ?? [],
   );
 </script>

@@ -4,16 +4,12 @@
 -->
 <script lang="ts">
   import type { Check, Eta } from "./bindings/ipc";
+  import { etaView } from "./EtaCell.svelte";
 
   let { eta, check }: { eta: Eta; check: Check } = $props();
 
   function notesOf(): string[] {
-    if (
-      eta.kind !== "minutes" &&
-      eta.kind !== "arriving" &&
-      eta.kind !== "atStop"
-    )
-      return [];
+    if (etaView(eta).state !== "is-live") return [];
     switch (check.kind) {
       case "unchecked":
         return [];

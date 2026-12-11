@@ -37,7 +37,7 @@
     StopId,
   } from "./bindings/ipc";
   import type { Rider } from "./location";
-  import { colourRoute, showRoute, type RouteMap } from "./routeMap";
+  import { colourRoute, showRoute, token, type RouteMap } from "./routeMap";
 
   let {
     layout,
@@ -161,7 +161,7 @@
     map.setPaintProperty("nlsc", max, paint[max]);
     colourRoute(map, theme);
     if (map.getLayer("accuracy")) {
-      map.setPaintProperty("accuracy", "fill-color", token("--accuracy"));
+      map.setPaintProperty("accuracy", "fill-color", token(map, "--accuracy"));
     }
   });
 
@@ -202,7 +202,7 @@
       id: "accuracy",
       type: "fill",
       source: "accuracy",
-      paint: { "fill-color": token("--accuracy") },
+      paint: { "fill-color": token(map, "--accuracy") },
     });
   });
 
@@ -219,10 +219,6 @@
       properties: {},
       geometry: { type: "Polygon", coordinates: [ring] },
     };
-  }
-
-  function token(name: string): string {
-    return getComputedStyle(container).getPropertyValue(name).trim();
   }
 
   /** Pins `node` to `at` on the map, centred on the point. */

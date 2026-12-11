@@ -120,7 +120,7 @@ const LUCIDE_BUS = [
 ];
 
 /** Reads a design token from the map's page. */
-function token(map: Map, name: string): string {
+export function token(map: Map, name: string): string {
   return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
 }
 
