@@ -32,11 +32,12 @@ use crate::domain::{
     Vehicle, //
 };
 use reqwest::{
-    StatusCode, Url,
+    StatusCode,
+    Url,
     cookie::{
         CookieStore,
         Jar, //
-    },
+    }, //
 };
 use schedule::{
     Clock,

@@ -294,14 +294,16 @@ mod tests {
     use tauri::Manager;
     use tempfile::TempDir;
     use wiremock::{
-        Mock, MockServer, ResponseTemplate,
+        Mock,
+        MockServer,
+        ResponseTemplate,
         matchers::{
             body_json,
             body_partial_json,
             header,
             method,
             path, //
-        },
+        }, //
     };
 
     const STOP_ARRIVALS: &str = "/ibusWeb/api/stopArrivals/";
