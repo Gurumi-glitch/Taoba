@@ -125,6 +125,7 @@
   let padded: { top: number; bottom: number } | null = null;
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
+  let riderMovedRow = false;
   let movedTo: {
     stop: PickedStop;
     coveredBottomPx: number;
@@ -169,6 +170,9 @@
         },
       });
       created.on("load", () => (loaded = true));
+      created.on("movestart", ({ originalEvent }) => {
+        if (originalEvent && framesRow) riderMovedRow = true;
+      });
       created.on("moveend", ({ target }) => {
         const { lat, lng } = target.getCenter();
         onmove({ lat, lon: lng });
@@ -216,14 +220,17 @@
     return null;
   });
   const frameKey = $derived(JSON.stringify(frameBox));
+  const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
+    if (!framesRow) riderMovedRow = false;
     if (!map || !hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
     if (padded?.top !== top || padded.bottom !== coveredBottomPx) {
       padded = { top, bottom: coveredBottomPx };
       map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
     }
+    if (riderMovedRow) return;
     if (!frameBox) {
       if (open.kind === "route") return;
       if (beforeFrame) map.jumpTo(beforeFrame);
@@ -426,7 +433,7 @@
       class="tb-mapbtn"
       type="button"
       aria-label="放大"
-      onclick={() => map?.zoomIn()}
+      onclick={(e) => map?.zoomIn(undefined, { originalEvent: e })}
     >
       <svg
         viewBox="0 0 24 24"
@@ -444,7 +451,7 @@
       class="tb-mapbtn"
       type="button"
       aria-label="縮小"
-      onclick={() => map?.zoomOut()}
+      onclick={(e) => map?.zoomOut(undefined, { originalEvent: e })}
     >
       <svg
         viewBox="0 0 24 24"

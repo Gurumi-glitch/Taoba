@@ -87,14 +87,9 @@ export function rowMap({
   routeId: RouteId;
   routeNo: string;
   here: Point;
-  bus: {
-    plate: string;
-    position: Point;
-    framedAt: Point;
-    freshness: Freshness;
-  } | null;
+  bus: { plate: string; position: Point; freshness: Freshness } | null;
 }): RouteMap {
-  const bounds = bus ? boundsOf([here, bus.framedAt]) : null;
+  const bounds = bus ? boundsOf([here, bus.position]) : null;
   const shown =
     bus &&
     mapBus({

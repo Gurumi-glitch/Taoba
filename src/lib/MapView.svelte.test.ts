@@ -20,7 +20,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     sources: Record<string, { setData: () => void }> = {};
     tiles: Record<string, unknown> = {};
     container: HTMLElement | undefined;
-    listeners: Record<string, (() => void)[]> = {};
+    listeners: Record<string, ((event: object) => void)[]> = {};
     pxPerDegree = 1;
     framedMaxZoom: number | undefined;
     camera: { center: unknown; zoom: unknown };
@@ -51,12 +51,12 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       });
     }
 
-    on(event: string, listener: () => void) {
+    on(event: string, listener: (event: object) => void) {
       this.listeners[event] = [...(this.listeners[event] ?? []), listener];
     }
 
-    fire(event: string) {
-      for (const listener of this.listeners[event] ?? []) listener();
+    fire(event: string, data: object = {}) {
+      for (const listener of this.listeners[event] ?? []) listener(data);
     }
 
     load() {
@@ -82,6 +82,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     jumpTo({ center, zoom }: { center: unknown; zoom: unknown }) {
       this.camera = { center, zoom };
+    }
+
+    zoomIn(_options: unknown, data: object) {
+      this.fire("movestart", data);
     }
 
     setPadding(padding: unknown) {
@@ -868,4 +872,88 @@ test("回到我的位置 leaves the frame for the rider's position", async () =>
     center: [FIX.lon, FIX.lat],
     zoom: 16,
   });
+});
+
+const ROW_FRAME: RouteMap["bounds"] = [
+  [121.2, 24.9],
+  [121.3, 25],
+];
+const BUS_MOVED_FRAME: RouteMap["bounds"] = [
+  [121.2, 24.9],
+  [121.35, 25],
+];
+const RIDER_CAMERA = { center: [121.5, 25], zoom: 18 };
+
+function riderPans(map: InstanceType<typeof FakeMap> | undefined): void {
+  map?.fire("movestart", { originalEvent: new MouseEvent("mousedown") });
+  map?.jumpTo(RIDER_CAMERA);
+}
+
+test("an open row refits to its moved bus while the rider has not moved the Map", async () => {
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME },
+    { open: { kind: "none" } },
+  );
+  await tick();
+
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera.center).toEqual(BUS_MOVED_FRAME);
+});
+
+test("after the rider pans, an open row keeps the Map where the rider left it", async () => {
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME },
+    { open: { kind: "none" } },
+  );
+  await tick();
+  riderPans(map);
+
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("a row opened after the rider panned frames its Stop and bus again", async () => {
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME },
+    { open: { kind: "none" } },
+  );
+  await tick();
+  riderPans(map);
+
+  props.route = props.route && { ...props.route, bounds: null };
+  await tick();
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera.center).toEqual(BUS_MOVED_FRAME);
+});
+
+test("after the rider pans a route, a Direction switch frames the new Direction", async () => {
+  const { map, props } = showRoute({ bounds: ROW_FRAME });
+  await tick();
+  riderPans(map);
+
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera.center).toEqual(BUS_MOVED_FRAME);
+});
+
+test("after the rider zooms with 放大, an open row keeps the Map where the rider left it", async () => {
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME },
+    { open: { kind: "none" }, layout: "desktop" },
+  );
+  await tick();
+  screen.getByRole("button", { name: "放大" }).click();
+  map?.jumpTo(RIDER_CAMERA);
+
+  props.route = props.route && { ...props.route, bounds: BUS_MOVED_FRAME };
+  await tick();
+
+  expect(map?.camera).toEqual(RIDER_CAMERA);
 });
