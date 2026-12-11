@@ -16,11 +16,11 @@ use std::{
 /// The most requests the app sends in any [`WINDOW`].
 const CAP: usize = 12;
 const WINDOW: Duration = Duration::from_secs(60);
-/// Slots trip changes leave free for refreshes.
-const TRIP_CHANGE_RESERVE: usize = 2;
-/// Slots cross-checks leave free for trip changes and refreshes: enough for
-/// the next two 20 s refreshes of a screen that sends two requests each.
-const CROSS_CHECK_RESERVE: usize = 4;
+/// Slots trip changes leave free for refreshes: enough for the next two
+/// 20 s refreshes of a screen that sends two requests each.
+const TRIP_CHANGE_RESERVE: usize = 4;
+/// Slots cross-checks leave free for trip changes and refreshes.
+const CROSS_CHECK_RESERVE: usize = 6;
 
 /// Time as the scheduler and the live cache count it, from when the clock
 /// started.

@@ -1,15 +1,17 @@
-//! **Trip changes** on a **Station**'s rows: a cancelled next **Trip** and
-//! 今日停駛, with the operator's reason. Keeps what the site said for a while,
-//! so a screen that refreshes every 20 s asks it rarely, and asks only when
-//! the request cap lets a request go at once, so the refresh never waits.
+//! **Trip changes** on the rows of a **Station**, of the 最愛 tab and of a
+//! **Route**: a cancelled next **Trip** and 今日停駛, with the operator's
+//! reason. Keeps what the site said for a while, so a screen that refreshes
+//! every 20 s asks it rarely, and asks only when the request cap lets a
+//! request go at once, so the refresh never waits.
 use crate::{
     domain::{
         Clock,
         DayChanges,
         Eta,
+        FavoriteStation,
         Reason,
+        Route,
         RouteId,
-        Row,
         SiteTime,
         Station, //
     },
@@ -62,18 +64,85 @@ impl<T> Kept<T> {
     }
 }
 
+/// A row's **Direction** and the ETA it shows.
+struct Shown<'a> {
+    route_id: &'a RouteId,
+    eta: &'a Eta,
+}
+
 impl TripChanges {
-    /// Shows the trip changes of each row's **Direction** on `station`,
-    /// fetching those older than [`DAY_KEPT_S`] and, for rows that need
-    /// one, reasons older than [`REASONS_KEPT_S`], while a request can go
-    /// without waiting.
-    pub async fn apply(&self, ebus: &ebus::Client, station: &mut Station) {
+    /// Shows the trip changes on `station`'s rows.
+    pub async fn apply_to_station(&self, ebus: &ebus::Client, station: &mut Station) {
         let now = station.at;
-        let routes: BTreeSet<RouteId> = station
+        let shown: Vec<Shown> = station
             .rows()
             .iter()
-            .map(|row| row.route_id.clone())
+            .map(|r| Shown {
+                route_id: &r.route_id,
+                eta: &r.eta,
+            })
             .collect();
+        self.fetch(ebus, &shown, now).await;
+        let memory = self.memory();
+        station.edit_rows(|row| {
+            row.trip_changes_known = !memory.is_refused(&row.route_id);
+            memory.edit(&row.route_id, &mut row.eta, now);
+        });
+    }
+
+    /// Shows the trip changes on the rows of the 最愛 tab's `stations`, as
+    /// of `now`.
+    pub async fn apply_to_favorites(
+        &self,
+        ebus: &ebus::Client,
+        stations: &mut [FavoriteStation],
+        now: SiteTime,
+    ) {
+        let shown: Vec<Shown> = stations
+            .iter()
+            .flat_map(|s| &s.rows)
+            .map(|r| Shown {
+                route_id: &r.route_id,
+                eta: &r.eta,
+            })
+            .collect();
+        self.fetch(ebus, &shown, now).await;
+        let memory = self.memory();
+        for station in stations {
+            station.edit_rows(|row| {
+                row.trip_changes_known = !memory.is_refused(&row.route_id);
+                memory.edit(&row.route_id, &mut row.eta, now);
+            });
+        }
+    }
+
+    /// Shows the trip changes on the **Stops** of `route`.
+    pub async fn apply_to_route(&self, ebus: &ebus::Client, route: &mut Route) {
+        let now = route.at;
+        let shown: Vec<Shown> = route
+            .directions
+            .iter()
+            .flat_map(|d| {
+                d.stops.iter().map(|s| Shown {
+                    route_id: &d.route_id,
+                    eta: &s.eta,
+                })
+            })
+            .collect();
+        self.fetch(ebus, &shown, now).await;
+        let memory = self.memory();
+        for direction in &mut route.directions {
+            for stop in &mut direction.stops {
+                memory.edit(&direction.route_id, &mut stop.eta, now);
+            }
+        }
+    }
+
+    /// Fetches the trip changes of each **Direction** in `rows` older than
+    /// [`DAY_KEPT_S`] and, for rows that need one, reasons older than
+    /// [`REASONS_KEPT_S`], while a request can go without waiting.
+    async fn fetch(&self, ebus: &ebus::Client, rows: &[Shown<'_>], now: SiteTime) {
+        let routes: BTreeSet<&RouteId> = rows.iter().map(|r| r.route_id).collect();
         let stale: Vec<RouteId> = {
             let memory = self.memory();
             let fresh = |id: &RouteId| {
@@ -82,7 +151,11 @@ impl TripChanges {
                     .get(id)
                     .is_some_and(|k| k.is_fresh(now, DAY_KEPT_S))
             };
-            routes.into_iter().filter(|id| !fresh(id)).collect()
+            routes
+                .into_iter()
+                .filter(|id| !fresh(id))
+                .cloned()
+                .collect()
         };
         for chunk in stale.chunks(PER_REQUEST) {
             if !ebus.is_free(Purpose::TripChange) {
@@ -91,15 +164,13 @@ impl TripChanges {
             let found = ebus.sch_change(chunk).await;
             self.memory().keep_days(chunk, found, now);
         }
-        let wanting = self.memory().wanting_reasons(station.rows(), now);
+        let wanting = self.memory().wanting_reasons(rows, now);
         if !wanting.is_empty() && ebus.is_free(Purpose::TripChange) {
             match ebus.tt_change(&wanting).await {
                 Ok(found) => self.memory().keep_reasons(&wanting, found, now),
                 Err(err) => tracing::debug!("ttChange: {err}"),
             }
         }
-        let memory = self.memory();
-        station.edit_rows(|row| memory.edit(row, now));
     }
 
     fn memory(&self) -> MutexGuard<'_, Memory> {
@@ -147,17 +218,17 @@ impl Memory {
 
     /// The **Directions** whose rows show a trip change and whose reasons
     /// are not fresh.
-    fn wanting_reasons(&self, rows: &[Row], now: SiteTime) -> Vec<RouteId> {
+    fn wanting_reasons(&self, rows: &[Shown], now: SiteTime) -> Vec<RouteId> {
         let mut wanting = BTreeSet::new();
         for row in rows {
-            let Some(day) = self.day(&row.route_id) else {
+            let Some(day) = self.day(row.route_id) else {
                 continue;
             };
             let fresh = self
                 .reasons
-                .get(&row.route_id)
+                .get(row.route_id)
                 .is_some_and(|k| k.is_fresh(now, REASONS_KEPT_S));
-            if !fresh && changed_eta(&row.eta, day, &[], now).is_some() {
+            if !fresh && changed_eta(row.eta, day, &[], now).is_some() {
                 wanting.insert(row.route_id.clone());
             }
         }
@@ -168,22 +239,20 @@ impl Memory {
         self.days.get(id)?.value.as_ref()
     }
 
-    /// Shows the trip changes of `row`'s **Direction**; a row the site has
-    /// not answered for yet stays as it is.
-    fn edit(&self, row: &mut Row, now: SiteTime) {
-        let Some(kept) = self.days.get(&row.route_id) else {
+    /// Whether the site refused to tell the trip changes of `id`.
+    fn is_refused(&self, id: &RouteId) -> bool {
+        self.days.get(id).is_some_and(|k| k.value.is_none())
+    }
+
+    /// Shows the trip changes of **Direction** `id` on `eta`; an ETA the
+    /// site has told none for stays as it is.
+    fn edit(&self, id: &RouteId, eta: &mut Eta, now: SiteTime) {
+        let Some(day) = self.day(id) else {
             return;
         };
-        let Some(day) = &kept.value else {
-            row.trip_changes_known = false;
-            return;
-        };
-        let reasons = self
-            .reasons
-            .get(&row.route_id)
-            .map_or(&[][..], |k| &k.value);
-        if let Some(eta) = changed_eta(&row.eta, day, reasons, now) {
-            row.eta = eta;
+        let reasons = self.reasons.get(id).map_or(&[][..], |k| &k.value);
+        if let Some(changed) = changed_eta(eta, day, reasons, now) {
+            *eta = changed;
         }
     }
 }

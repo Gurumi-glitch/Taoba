@@ -143,7 +143,12 @@ stopId: StopId,
 /**
  * The letter of the **Pole** of `stop_id`, as saved.
  */
-letter: string | null, eta: Eta, };
+letter: string | null, eta: Eta, 
+/**
+ * Whether the site told the **Trip changes** of this **Direction**;
+ * `eta` shows none when it did not.
+ */
+tripChangesKnown: boolean, };
 
 /**
  * One **Station** of the 最愛 tab.

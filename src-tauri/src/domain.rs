@@ -404,6 +404,14 @@ pub struct FavoriteStation {
     pub missing: Vec<MissingRoute>,
 }
 
+impl FavoriteStation {
+    /// Lets `edit` change each row, then sorts the rows again.
+    pub fn edit_rows(&mut self, edit: impl FnMut(&mut FavoriteRow)) {
+        self.rows.iter_mut().for_each(edit);
+        self.rows.sort_by_key(|row| row.eta.order());
+    }
+}
+
 /// The next **Trip** of one **Direction** of a [`Favorite`].
 #[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -418,6 +426,9 @@ pub struct FavoriteRow {
     /// The letter of the **Pole** of `stop_id`, as saved.
     pub letter: Option<char>,
     pub eta: Eta,
+    /// Whether the site told the **Trip changes** of this **Direction**;
+    /// `eta` shows none when it did not.
+    pub trip_changes_known: bool,
 }
 
 /// A [`Favorite`] whose **Route** the site no longer finds at its
@@ -486,6 +497,7 @@ impl FavoriteRow {
             stop_id: direction.stop_id.clone(),
             letter: direction.letter,
             eta,
+            trip_changes_known: true,
         }
     }
 }

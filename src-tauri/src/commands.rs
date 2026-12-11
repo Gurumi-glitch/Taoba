@@ -143,12 +143,19 @@ pub async fn remove_favorite(
 #[tauri::command]
 pub async fn favorite_times(
     ebus: tauri::State<'_, ebus::Client>,
+    trip_changes: tauri::State<'_, TripChanges>,
     favorites: tauri::State<'_, Favorites>,
 ) -> Result<Vec<FavoriteStation>, CommandError> {
     let list = favorites.list().await?;
     let directions: Vec<&FavoriteDirection> = list.iter().flat_map(|f| &f.directions).collect();
     let times = ebus.fav_times(&directions).await?;
-    Ok(favorite_stations(&list, times))
+    let mut stations = favorite_stations(&list, times.etas);
+    if let Some(now) = times.site_time {
+        trip_changes
+            .apply_to_favorites(&ebus, &mut stations, now)
+            .await;
+    }
+    Ok(stations)
 }
 
 /// Lists the routes at the **Station** that holds `stop_id`, with their
@@ -160,7 +167,7 @@ pub async fn station(
     stop_id: StopId,
 ) -> Result<Station, CommandError> {
     let mut station = ebus.stop_arrivals(&stop_id).await?;
-    trip_changes.apply(&ebus, &mut station).await;
+    trip_changes.apply_to_station(&ebus, &mut station).await;
     Ok(station)
 }
 
@@ -192,15 +199,18 @@ pub async fn nearby(
 }
 
 /// Lists the **Stops**, ETAs and **Vehicles** of every **Direction** of the
-/// **Route** `group`, each ETA checked against the **Vehicles**.
+/// **Route** `group`, each ETA checked against the **Vehicles**, with their
+/// **Trip changes**.
 #[tauri::command]
 pub async fn route(
     ebus: tauri::State<'_, ebus::Client>,
     checks: tauri::State<'_, Checks>,
+    trip_changes: tauri::State<'_, TripChanges>,
     group: RouteGroup,
 ) -> Result<Route, CommandError> {
     let mut route = ebus.route_live(&group, Purpose::Refresh).await?;
     checks.check(&mut route);
+    trip_changes.apply_to_route(&ebus, &mut route).await;
     Ok(route)
 }
 
@@ -439,7 +449,15 @@ mod tests {
         group: &str,
     ) -> Result<Value, Value> {
         wait_s(app, 20);
-        to_ui(route(app.state(), app.state(), RouteGroup(group.to_owned())).await)
+        to_ui(
+            route(
+                app.state(),
+                app.state(),
+                app.state(),
+                RouteGroup(group.to_owned()),
+            )
+            .await,
+        )
     }
 
     /// `routeLive_route1_running.json` as the site answers it at
@@ -659,7 +677,7 @@ mod tests {
         let stop = || StopId(STOP_16.to_owned());
         let direction = || RouteId("LHY30101".to_owned());
 
-        let shown = to_ui(route(app.state(), app.state(), group()).await).unwrap();
+        let shown = to_ui(route(app.state(), app.state(), app.state(), group()).await).unwrap();
         wait_s(&app, 19);
         let checked = run_check_route(&app, ROUTE_1).await.unwrap();
         evidence(app.state(), app.state(), group(), direction(), stop())
@@ -1328,6 +1346,68 @@ mod tests {
                 &json!(false)
             )
         );
+    }
+
+    #[tokio::test]
+    async fn a_favorite_row_shows_its_cancelled_next_trip() {
+        let site = fake_site().await;
+        answer_trip_changes(&site).await;
+        let mut times = fav_times_answer(&[json!(["18:45", ""])]);
+        times["server_time"] = json!("2026-12-10T18:05:00");
+        answer_at(
+            &site,
+            FAV_TIMES,
+            ResponseTemplate::new(200).set_body_json(times),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+        let favorite_101 = json!({
+            "station": "13209",
+            "stationName": "復興中正路口(桃園火車站)",
+            "at": {"lat": 24.99, "lon": 121.31},
+            "routeGroup": "LHY34201",
+            "routeNo": "101",
+            "directions": [
+                {"routeId": "LHY34201", "stopId": "13209", "letter": "A", "destination": "桃園巨蛋"},
+            ],
+        });
+        let app = app_with_saved(&site, &dir, &json!([favorite_101]));
+
+        let stations = run_times(&app).await.unwrap();
+
+        assert_eq!(
+            stations[0]["rows"][0]["eta"],
+            json!({
+                "kind": "cancelled",
+                "at": {"hour": 18, "minute": 15},
+                "next": {"hour": 18, "minute": 45},
+                "reason": "駕駛臨時急事",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_route_shows_a_whole_day_suspension_at_stops_with_no_bus() {
+        let site = fake_site().await;
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+        let sch = json!({"routes": {"LHY30101": {"whole_day": true, "items": []}}});
+        answer_at(
+            &site,
+            SCH_CHANGE,
+            ResponseTemplate::new(200).set_body_json(sch),
+        )
+        .await;
+        let tt = ResponseTemplate::new(200).set_body_json(sample("ttChange.json"));
+        answer_at(&site, TT_CHANGE, tt).await;
+
+        let route = run_route(&site, ROUTE_1).await.unwrap();
+
+        let stops = &route["directions"][0]["stops"];
+        assert_eq!(
+            stops[0]["eta"],
+            json!({"kind": "suspended", "reason": null})
+        );
+        assert_eq!(stops[1]["eta"], json!({"kind": "arriving"}));
     }
 
     #[tokio::test]
@@ -2190,7 +2270,7 @@ mod tests {
     }
 
     async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
-        to_ui(favorite_times(app.state(), app.state()).await)
+        to_ui(favorite_times(app.state(), app.state(), app.state()).await)
     }
 
     #[tokio::test]
@@ -2229,8 +2309,8 @@ mod tests {
                     "name": "東山里",
                     "at": {"lat": 24.97, "lon": 121.26},
                     "rows": [
-                        {"routeId": "LHY30102", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "桃園", "stopId": "4857", "letter": "B", "eta": {"kind": "minutes", "value": 6}},
-                        {"routeId": "LHY30101", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "中壢分局", "stopId": "4856", "letter": "A", "eta": {"kind": "minutes", "value": 12}},
+                        {"routeId": "LHY30102", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "桃園", "stopId": "4857", "letter": "B", "eta": {"kind": "minutes", "value": 6}, "tripChangesKnown": true},
+                        {"routeId": "LHY30101", "routeGroup": ROUTE_1, "routeNo": "1", "destination": "中壢分局", "stopId": "4856", "letter": "A", "eta": {"kind": "minutes", "value": 12}, "tripChangesKnown": true},
                     ],
                     "missing": [],
                 },
@@ -2239,8 +2319,8 @@ mod tests {
                     "name": "復興中正路口(桃園火車站)",
                     "at": {"lat": 24.990_577, "lon": 121.313_636},
                     "rows": [
-                        {"routeId": "LHY50651", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "體育大學行政教學大樓", "stopId": "9", "letter": "A", "eta": {"kind": "arriving"}},
-                        {"routeId": "LHY50652", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "桃客總站", "stopId": "10", "letter": "B", "eta": {"kind": "lastBusGone"}},
+                        {"routeId": "LHY50651", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "體育大學行政教學大樓", "stopId": "9", "letter": "A", "eta": {"kind": "arriving"}, "tripChangesKnown": true},
+                        {"routeId": "LHY50652", "routeGroup": ROUTE_5065, "routeNo": "5065", "destination": "桃客總站", "stopId": "10", "letter": "B", "eta": {"kind": "lastBusGone"}, "tripChangesKnown": true},
                     ],
                     "missing": [],
                 },
@@ -2542,9 +2622,9 @@ mod tests {
     async fn a_trip_change_goes_ahead_of_a_waiting_cross_check() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        // With the session load, the first 7 fill the 8 slots cross-checks may use.
+        // With the session load, the first 5 fill the 6 slots cross-checks may use.
         let checks = async {
-            for route in 0..8 {
+            for route in 0..6 {
                 run_check_route(&rig.app, &format!("R{route}"))
                     .await
                     .unwrap();
@@ -2553,7 +2633,7 @@ mod tests {
 
         side_by_side(&rig.clock, checks, open_13209_after_1_s(&rig)).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 0, 0, 60]);
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 60]);
         assert_eq!(rig.times_at(SCH_CHANGE)[0], 1);
     }
 
@@ -2561,11 +2641,12 @@ mod tests {
     async fn a_station_refresh_never_waits_for_trip_changes() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        // With the session load, these fill the 10 slots trip changes may use.
+        // With the session load and route 1's trip changes, these fill the 8
+        // slots trip changes may use.
         let refreshes = async {
             for group in 0..9 {
                 let group = RouteGroup(format!("R{group}"));
-                route(rig.app.state(), rig.app.state(), group)
+                route(rig.app.state(), rig.app.state(), rig.app.state(), group)
                     .await
                     .unwrap();
             }
@@ -2574,7 +2655,7 @@ mod tests {
         side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
 
         assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
-        assert_eq!(rig.times_at(SCH_CHANGE), [0_u64; 0]);
+        assert_eq!(rig.times_at(SCH_CHANGE), [0]);
     }
 
     #[test]

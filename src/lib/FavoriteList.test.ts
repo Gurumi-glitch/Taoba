@@ -45,6 +45,7 @@ function row(
     stopId: `${routeId}-stop`,
     letter,
     eta,
+    tripChangesKnown: true,
   };
 }
 

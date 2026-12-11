@@ -198,8 +198,7 @@ impl Client {
         Ok(raw.into_reasons())
     }
 
-    /// The ETA of each of `directions` at its **Stop**, in order; `None`
-    /// where the site does not find the **Direction** at that **Stop**.
+    /// The ETA of each of `directions` at its **Stop**, in order.
     ///
     /// # Errors
     ///
@@ -208,8 +207,9 @@ impl Client {
     pub async fn fav_times(
         &self,
         directions: &[&FavoriteDirection],
-    ) -> Result<Vec<Option<Eta>>, Error> {
+    ) -> Result<FavoriteEtas, Error> {
         let mut times = Vec::with_capacity(directions.len());
+        let mut site_time = None;
         for batch in fav_batches(directions) {
             let items = batch
                 .iter()
@@ -227,9 +227,13 @@ impl Client {
                 tracing::warn!("favTimes: {} items for {}", raw.items.len(), batch.len());
                 return Err(Error::FormatChanged);
             }
+            site_time = site_time.or(raw.server_time.as_deref().and_then(SiteTime::parse));
             times.extend(raw.items.into_iter().map(RawFavTime::into_eta));
         }
-        Ok(times)
+        Ok(FavoriteEtas {
+            etas: times,
+            site_time,
+        })
     }
 
     /// Lists the **Stations** within `radius` metres of `at`, nearest first.
@@ -643,9 +647,22 @@ struct FavTimesItem<'a> {
     stop_id: &'a StopId,
 }
 
+/// What `favTimes` says about some **Favorites**' **Directions**.
+pub struct FavoriteEtas {
+    /// One per **Direction** asked, in order; `None` where the site does
+    /// not find the **Direction** at its **Stop**.
+    pub etas: Vec<Option<Eta>>,
+    /// When the site answered; `None` when it did not say.
+    pub site_time: Option<SiteTime>,
+}
+
 /// One item per request item, in request order.
 #[derive(Deserialize)]
 struct FavTimes {
+    /// Taipei time, as in [`StopArrivals`]. No recorded answer shows it;
+    /// the site's own page reads it.
+    #[serde(default)]
+    server_time: Option<String>,
     items: Vec<RawFavTime>,
 }
 
