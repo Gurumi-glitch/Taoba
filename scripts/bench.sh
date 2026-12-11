@@ -31,6 +31,7 @@ network() {
 
 map_bench() {
 	npx vite build
+	[ -d "$out/nlsc" ] || node scripts/map-bench.mjs record
 	node scripts/map-bench.mjs "$1"
 }
 
