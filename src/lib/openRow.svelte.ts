@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { evidence as evidenceOf, routeLine } from "./api";
 import type {
   CommandError,
@@ -21,6 +22,7 @@ export class OpenRow {
   opened = $state<Opened | null>(null);
   #check = $state(new LiveAnswer<Evidence>());
   #lines = $state<RouteLine[]>([]);
+  #busFramedAt = $state<Point | null>(null);
 
   get evidence(): Evidence | null {
     return this.#check.answer;
@@ -49,6 +51,10 @@ export class OpenRow {
   constructor() {
     $effect(() => this.#checkEvidence(this.opened));
     $effect(() => this.#loadLine(this.opened?.routeGroup));
+    $effect(() => {
+      const at = this.evidence?.vehicle?.position;
+      if (at && !untrack(() => this.#busFramedAt)) this.#busFramedAt = at;
+    });
   }
 
   isOpen(row: Target): boolean {
@@ -72,6 +78,7 @@ export class OpenRow {
   #checkEvidence(target: Opened | null): (() => void) | undefined {
     const check = new LiveAnswer<Evidence>();
     this.#check = check;
+    this.#busFramedAt = null;
     if (!target) return;
     return check.start(
       (priority) =>
@@ -111,6 +118,7 @@ export class OpenRow {
           ? {
               plate: vehicle.plate,
               position: vehicle.position,
+              framedAt: this.#busFramedAt ?? vehicle.position,
               freshness: this.#busFreshness,
             }
           : null,

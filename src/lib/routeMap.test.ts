@@ -162,6 +162,7 @@ test.each([
       bus: {
         plate: "EAL-0573",
         position: { lon: 121.24, lat: 24.96 },
+        framedAt: { lon: 121.24, lat: 24.96 },
         freshness,
       },
     });
@@ -179,6 +180,7 @@ test("an open row draws its Direction's line and frames the Station and bus", ()
     bus: {
       plate: "EAL-0573",
       position: { lon: 121.24, lat: 24.96 },
+      framedAt: { lon: 121.24, lat: 24.96 },
       freshness: "fresh",
     },
   });

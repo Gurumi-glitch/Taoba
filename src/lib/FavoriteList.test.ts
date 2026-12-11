@@ -267,6 +267,52 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
   vi.useRealTimers();
 });
 
+test("an open row keeps its frame when the next check moves the bus", async () => {
+  vi.useFakeTimers();
+  const backed = BACKED.vehicle;
+  if (!backed) throw new Error("BACKED has a vehicle");
+  let checks = 0;
+  mockIPC((cmd) => {
+    if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
+    if (cmd === "check_route") return routeAnswer;
+    if (cmd === "route_line") return [];
+    if (cmd === "evidence") {
+      const lon = backed.position.lon + 0.01 * checks++;
+      return {
+        ...BACKED,
+        vehicle: { ...backed, position: { lat: 24.96, lon } },
+      };
+    }
+    return undefined;
+  });
+  const handed: (RouteMap | null)[] = [];
+  render(FavoriteList, {
+    favorites: SAVED,
+    rider: NOWHERE,
+    onopen: () => {},
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    get bus() {
+      return handed.at(-1) ?? null;
+    },
+    set bus(next) {
+      handed.push(next);
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+  await vi.advanceTimersByTimeAsync(0);
+  const framed = handed.at(-1)?.bounds;
+
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(checks).toBe(2);
+  expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.25]);
+  expect(handed.at(-1)?.bounds).toEqual(framed);
+  vi.useRealTimers();
+});
+
 test("移除 removes the Favorite the site no longer finds", async () => {
   const onremove = vi.fn();
   show({ onremove });
