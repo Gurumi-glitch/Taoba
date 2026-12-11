@@ -7,6 +7,8 @@ import type { ListedStation } from "./bindings/ipc";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
+const PHONE_HEIGHT_PX = 844;
+
 const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   const maps: InstanceType<typeof FakeMap>[] = [];
 
@@ -18,13 +20,19 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     onLoad: (() => void) | undefined;
     framedMaxZoom: number | undefined;
     camera: { center: unknown; zoom: unknown };
+    padding: unknown;
 
     constructor({ style, container, center, zoom }: MapOptions) {
       this.camera = { center, zoom };
       const layer =
         typeof style === "object" && style.layers.find((l) => l.id === "nlsc");
       if (layer && "paint" in layer) this.paint = { ...layer.paint };
-      if (container instanceof HTMLElement) this.container = container;
+      if (container instanceof HTMLElement) {
+        Object.defineProperty(container, "clientHeight", {
+          value: PHONE_HEIGHT_PX,
+        });
+        this.container = container;
+      }
       maps.push(this);
       return new Proxy(this, {
         get: (target, key) =>
@@ -51,6 +59,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     jumpTo({ center, zoom }: { center: unknown; zoom: unknown }) {
       this.camera = { center, zoom };
+    }
+
+    setPadding(padding: unknown) {
+      this.padding = padding;
     }
 
     getCenter() {
@@ -320,4 +332,22 @@ test("closing a Station puts the map back where the list was", async () => {
   props.poles = [];
   await tick();
   expect(maps.at(-1)?.camera).toEqual(panned);
+});
+
+test("a sheet that leaves no room for a mark keeps the map where it was", async () => {
+  const props = $state(
+    mapProps("light", { kind: "none" }, { coveredBottomPx: 704 }),
+  );
+  render(MapView, props);
+  await tick();
+  props.open = {
+    kind: "station",
+    station: { name: "復興中正路口", position: { lat: 24.96, lon: 121.3 } },
+  };
+  await tick();
+
+  props.coveredBottomPx = 764;
+  await tick();
+
+  expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
 });

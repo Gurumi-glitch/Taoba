@@ -178,8 +178,11 @@
 
   $effect(() => {
     if (!map) return;
+    const top = SEARCH_BOX_BOTTOM_PX[layout];
+    const freePx = container.clientHeight - top - coveredBottomPx;
+    if (freePx < POLE_MARKER_PX) return;
     map.setPadding({
-      top: SEARCH_BOX_BOTTOM_PX[layout],
+      top,
       right: 0,
       bottom: coveredBottomPx,
       left: 0,
