@@ -2,16 +2,16 @@
 
 Tapping a route number shows the route view without leaving the map. The
 header has a back button, the route number, `往 <destination>` and the
-caption `<name> · N 站 · 路上 N 輛`. Below it are one tab per Direction,
-with the tapped row's Direction selected, then the Stops in order with
-ETAs and a star each. A bus line `<plate> · 位置 N 秒前` sits after the
-Stop the bus passed. The list refreshes every 20 s with `N 秒前更新`. The
-map draws every line of the route, the selected Direction in the brand
-colour and the others grey, with Stop dots, framed to the route. Bus chips
-show the plate: normal up to 60 s of position age, grey up to 5 min,
-hidden after. Chips that overlap merge into one bus icon with a bubble
-that lists their plates in route order. Going back returns the map to
-where it was.
+caption `<name> · N 站 · 路上 N 輛`. Below the header are one tab per
+Direction, with the tapped row's Direction selected, and then the Stops in
+order, each with an ETA and a star. A bus line `<plate> · 位置 N 秒前` sits
+after the Stop the bus passed. The list refreshes every 20 s with
+`N 秒前更新`. The map draws every line of the route with Stop dots and
+frames the route. The selected Direction is in the brand colour and the
+others are grey. Bus chips show the plate. A chip is normal up to 60 s of
+position age, grey up to 5 min, and hidden after that. Chips that overlap
+merge into one bus icon with a bubble that lists their plates in route
+order. Going back returns the map to where it was.
 
 ## Sub-features
 
@@ -42,34 +42,36 @@ Preconditions:
 - `$H doctor $RUN` prints `ok` and a Station is open (see
   [station.md](./station.md)), for example 東山里.
 
-Run live on 2026-12-11, desktop layout: open, tabs, buses, map and back passed at 東山里 (route NL).
-No merged icon was seen.
+Run live on 2026-12-11, desktop layout: open, tabs, buses, map and back
+passed at 東山里 (route NL). No merged icon was seen.
 
 - **Open.** Click the first row's route number:
   `$H click $RUN '(//button[@aria-expanded]/preceding-sibling::button[1])[1]'`.
-  Then
+  Then run
   `$H wait $RUN '//*[@role="tablist"]/button[starts-with(normalize-space(.),"往")]'`
   and `$H text $RUN '//h1/following-sibling::div'` for the caption.
   Snapshot `route-open.txt`.
-- **Tabs.** `$H click $RUN '//*[@role="tablist"]/button[@aria-selected="false"]'`,
+- **Tabs.** Run
+  `$H click $RUN '//*[@role="tablist"]/button[@aria-selected="false"]'`,
   then `$H text $RUN '//*[@role="tablist"]/button[@aria-selected="true"]'`
-  and `$H text $RUN '//h1'`; both name the other destination. Shot
-  `route-tabs.png` for the 路線．1 往桃園巨蛋 board.
-- **Buses.** `$H wait $RUN '//span[contains(.,"· 位置")]' 30` and
+  and `$H text $RUN '//h1'`. Both name the other destination. Shot
+  `route-tabs.png` to compare with the 路線．1 往桃園巨蛋 board.
+- **Buses.** Run `$H wait $RUN '//span[contains(.,"· 位置")]' 30` and
   `$H text $RUN '//span[contains(.,"· 位置")]'`. Skip when no bus is on the
   road.
 - **Map.** Shot `route-map.png` and snapshot `route-map.txt`. The chips are
   HTML, so their plates show in the snapshot and match the bus lines. A
-  merged icon has no text; judge it from the shot. Two buses must be close
-  to merge; a phone size (`$H size $RUN 390x844`) makes that likelier.
-- **Back.** `$H click $RUN '//button[starts-with(@aria-label,"回到")]'`
+  merged icon has no text; judge it from the shot. Buses merge only when
+  close together, and the phone size, `$H size $RUN 390x844`, makes that
+  likelier.
+- **Back.** Run `$H click $RUN '//button[starts-with(@aria-label,"回到")]'`
   and `$H wait $RUN '//h1[.="東山里"]'`.
 
 ## Gotchas
 
-- At night a route may have no bus on the road: `route-buses` and the bus
-  chips then cannot be shown. Note the time with the evidence.
-- The map basemap, lines and Stop dots are WebGL; a shot of them under Xvfb
+- At night a route may have no bus on the road. Then `route-buses` and the
+  bus chips cannot be shown. Note the time with the evidence.
+- The map basemap, lines and Stop dots are WebGL. A shot of them under Xvfb
   may come out blank. Bus chips, the merged icon and the bubble are HTML
   and show either way.
 - Ages tick each second between refreshes, so a chip can turn grey or

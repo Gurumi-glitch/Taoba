@@ -1,38 +1,32 @@
 # Taoba verification map
 
-This directory is the maintained source for verifying what a Taoba user can
-see and do on the desktop build. Read this index before driving the app,
-then use the matching feature file as the recipe.
+This directory holds one recipe per feature for verifying what a Taoba user
+can see and do on the desktop build. Read this index before driving the app,
+then follow the matching feature file.
 
 ## Baseline preconditions
 
-- Node from `engines` is on `PATH`, and the prerequisites in `../SKILL.md`
-  are installed.
+- The prerequisites in `../SKILL.md` are installed.
 - A fresh run dir: `RUN=<scratch dir>/verify-<ticket>`, then
   `$H launch $RUN` prints `ready: display :<n>, port <n>`.
 - `$H doctor $RUN` prints `ok: 桃吧！ …, build matches the working tree`.
-- App data starts empty (the run's own XDG dirs).
-- Never drive an instance that was not started by this run.
+- App data starts empty, in the run's own XDG dirs.
 
 ## Driving conventions
 
-- `H=.claude/skills/verify-taoba/taoba-verify`, run from the repo root in
-  `bash`.
-- Handles are XPath over visible text and semantic elements (`h1`, `dt`,
-  buttons by label). No class names, no positions.
-- `wait` for a state before `text` reads it.
+- Drive as the Drive section of `../SKILL.md` says: `H`, XPath handles, `wait`
+  before `text`, `bash`.
 - Treat every command as literal. Keep quoted text unchanged, including
   full-width punctuation.
 
 ## Proof and skip reporting
 
-- Capture the action and the resulting state with `snapshot` and `shot`
-  into `$RUN/evidence/`.
 - Name artifacts `<feature-id>-<step>.png|txt`, so each one says which
   feature and entry point it proves.
 - Report an unreachable path with the command that failed and the unmet
   precondition.
-- Do not report an entry point as verified through a different one.
+- Verify each entry point through that entry point. A pass through one entry
+  point does not count for another.
 
 ## Feature entry contract
 
@@ -53,4 +47,4 @@ user-visible behaviour, then four H2 sections in this order:
 - [Trip changes](./trip-changes.md): cancelled Trips and 今日停駛.
 - [Failures](./failures.md): failure reasons and stale data.
 
-Add a file here in the same ticket that ships a feature.
+When a ticket ships a feature, add its file here in the same ticket.

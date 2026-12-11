@@ -1,25 +1,25 @@
 # Favorites
 
 A star at the end of each Station view row and each route view Stop saves
-that route at that Station as a Favorite, covering every Direction that
-stops there. Tapping it again removes it. The 最愛 tab lists a header per
-Station with Favorites (in the order added on the desktop, which has no
-location) and its rows in time order with Pole letters. The list refreshes
-every 20 s and checks each route against the buses every 60 s. Tapping a
-row opens it in place, as on a Station view: its Evidence panel shows
-under it, the map draws its route line and bus, and the tab stays 最愛.
-Tapping it again closes it. Tapping a header opens the Station, and
-tapping a route number opens the route view. The app
-opens on 最愛 when a Favorite is saved, else on 附近. Favorites live in
-`favorites.json` in the app data folder.
+that Route at that Station as a Favorite. A Favorite covers every Direction
+of the Route that stops there. Tapping the star again removes the Favorite.
+The 最愛 tab lists a header per Station with Favorites, then that Station's
+rows in time order with Pole letters. The list refreshes every 20 s and
+checks each Route against its Vehicle positions every 60 s. Tapping a row
+opens it in place, as on a Station view. Its Evidence panel shows under it,
+the map draws its Route line and bus, and the tab stays 最愛. Tapping the row
+again closes it. Tapping a header opens the Station, and tapping a route
+number opens the route view. The app opens on 最愛 when a Favorite is saved,
+else on 附近. The app keeps Favorites in `favorites.json` in its app data
+folder.
 
 ## Sub-features
 
-- `fav-star-station` a Station view row's star saves and removes its route.
+- `fav-star-station` a Station view row's star saves and removes its Route.
 - `fav-star-route` a route view Stop's star does the same.
 - `fav-list` the 最愛 tab shows a header per Station and its rows.
 - `fav-open-row` tapping a 最愛 row opens it in place with its Evidence
-  panel, route line and bus; the tab stays 最愛.
+  panel, Route line and bus; the tab stays 最愛.
 - `fav-open-station` tapping a Station header opens the Station.
 - `fav-missing` a Favorite the site no longer finds shows
   這站找不到 N，可能已改線 with 移除.
@@ -38,13 +38,13 @@ opens on 最愛 when a Favorite is saved, else on 附近. Favorites live in
 
 Preconditions:
 
-- `$H doctor $RUN` prints `ok`, and the run's app data holds no
-  `favorites.json` (a fresh run dir).
+- `$H doctor $RUN` prints `ok`. The run dir is fresh, so its app data holds
+  no `favorites.json`.
 
-Run live on 2026-12-11, desktop layout: every step passed, and the missing row with a made-up
-`routeId` showed 這站找不到 129，可能已改線; 移除 emptied `favorites.json`.
-**Open a row** passed again after the row began to open in place: the tab
-stayed 最愛, no h1 showed, and the map drew the 129 line.
+Run live on 2026-12-11, desktop layout: every step passed. The missing row
+with a made-up `routeId` showed 這站找不到 129，可能已改線, and 移除 emptied
+`favorites.json`. **Open a row** passed again after the row began to open in
+place. The tab stayed 最愛, no h1 showed, and the map drew the 129 line.
 
 - **Empty.** `$H click $RUN '//button[@role="tab" and normalize-space(.)="最愛"]'`
   and `$H wait $RUN '//h2[.="還沒有最愛"]'`; shot `fav-empty.png`.
@@ -61,8 +61,8 @@ stayed 最愛, no h1 showed, and the map drew the 129 line.
   then `$H wait $RUN '//button[@aria-expanded="true"]'` and
   `$H wait $RUN '//dt[.="車牌"]' 30`. No `h1` shows, and
   `//button[@role="tab" and normalize-space(.)="最愛" and @aria-selected="true"]`
-  still matches. Shot `fav-open-row.png`: the map has the route line and,
-  when a bus backs the row, its chip.
+  still matches. Shot `fav-open-row.png`. The map has the Route line and,
+  when the row has a Backing vehicle, its chip.
 - **Star from the route.** On 最愛, click the row's route number:
   `$H click $RUN '(//button[@aria-expanded]/preceding-sibling::button[1])[1]'`.
   In the route view, click
@@ -72,7 +72,9 @@ stayed 最愛, no h1 showed, and the map drew the 129 line.
   below, then launch it and
   `$H wait $RUN2 '//button[@role="tab" and normalize-space(.)="最愛" and @aria-selected="true"]'`.
 
-Carrying app data into a fresh run:
+`stop` deletes `$RUN/home/`, and `launch` refuses a dir that still has
+`state.json`. So Favorites do not survive `stop` then `launch` on the same
+dir. Copy them into a fresh run dir:
 
 ```sh
 DATA=home/xdg_data_home/io.github.gurumiglitch.taoba
@@ -85,15 +87,13 @@ $H launch $RUN2
 
 ## Gotchas
 
-- `stop` deletes `$RUN/home/`, and `launch` refuses a dir that still has
-  `state.json`. So favorites cannot survive `stop` then `launch` on the
-  same dir; copy them as above.
-- `fav-missing` needs a Favorite the site does not find: before launching
-  `$RUN2`, edit a `routeId` under `directions` in its `favorites.json`.
-  One lost Direction is enough, even when the route's other Directions
-  still show rows. The app never removes it by itself; only 移除 does.
+- `fav-missing` needs a Favorite the site does not find. Before launching
+  `$RUN2`, edit a `routeId` under `directions` in its `favorites.json`. One
+  lost Direction is enough, even when the Route's other Directions still
+  show rows. Only 移除 removes it; the app never does.
 - The desktop has no location, so the Station headers show no distance and
-  keep the order added; the board's distances are the phone's.
+  keep the order the Favorites were added. The board's distances are the
+  phone's.
 - 最愛 rows have no star; unstar from the Station or route view.
 - The 回到最愛 back button shows only on the phone layout
   (`$H size $RUN 390x844`).

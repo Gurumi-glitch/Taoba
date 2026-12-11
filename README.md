@@ -1,12 +1,13 @@
 # 桃吧！ (Taoba)
 
 A personal app that tells a rider in Taoyuan when their bus will reach their
-stop. Data comes from 桃園市政府公車動態系統. Personal, non-commercial use.
+stop. Data comes from 桃園市政府公車動態系統. It is for personal,
+non-commercial use.
 
 ## Install
 
 Download the files from the latest Release on GitHub. The repo is private, so
-sign in first, in a browser or the GitHub app. In the commands below,
+sign in first, in a browser or in the GitHub app. In the commands below,
 `<version>` is the Release's version without the `v`, such as `0.1.0`.
 
 ### Android
