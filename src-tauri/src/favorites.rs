@@ -1,5 +1,4 @@
-//! The rider's **Favorites**, kept in `favorites.json` in the app data
-//! folder. Only the rider's own adds and removes change the file.
+//! Only the rider's own adds and removes change `favorites.json`.
 use crate::{
     device_cache,
     domain::{
@@ -23,8 +22,7 @@ use std::{
 
 const FILE: &str = "favorites.json";
 
-/// Why the **Favorites** could not be read or changed. The text is what
-/// the UI shows.
+/// The text is what the UI shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Error {
@@ -38,33 +36,24 @@ pub enum Error {
 
 /// The `favorites.json` file; one change at a time.
 pub struct Favorites {
-    /// The lock serializes reads and writes of the file.
     file: Arc<Mutex<PathBuf>>,
 }
 
 impl Favorites {
-    /// Keeps the **Favorites** in `dir`, the app data folder.
     pub fn new(dir: &Path) -> Self {
         Favorites {
             file: Arc::new(Mutex::new(dir.join(FILE))),
         }
     }
 
-    /// The **Favorites** in the order added; none before the first add.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Unreadable`] when the file cannot be read.
+    /// In the order added. Errs with [`Error::Unreadable`] when the file
+    /// cannot be read.
     pub async fn list(&self) -> Result<Vec<Favorite>, Error> {
         self.change(|_| false).await
     }
 
-    /// Adds `favorite` unless a **Favorite** of its **Route** at its
-    /// **Station** exists, and returns them all.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the file cannot be read or written.
+    /// Adds `favorite` unless its **Route** is one at its **Station** already,
+    /// and returns them all. Errs when the file cannot be read or written.
     pub async fn add(&self, favorite: Favorite) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
             let found = list
@@ -78,12 +67,7 @@ impl Favorites {
         .await
     }
 
-    /// Removes the **Favorite** of **Route** `group` at the **Station**
-    /// `station`, and returns the rest.
-    ///
-    /// # Errors
-    ///
-    /// Returns an [`Error`] when the file cannot be read or written.
+    /// Returns the rest. Errs when the file cannot be read or written.
     pub async fn remove(&self, station: StopId, group: RouteGroup) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
             let before = list.len();
@@ -93,8 +77,7 @@ impl Favorites {
         .await
     }
 
-    /// Reads the file, applies `edit`, and writes the file back when `edit`
-    /// says it changed the list.
+    /// Writes the file back only when `edit` says it changed the list.
     async fn change(
         &self,
         edit: impl FnOnce(&mut Vec<Favorite>) -> bool + Send + 'static,

@@ -1,6 +1,3 @@
-//! Files kept on the device for data that rarely changes, such as route
-//! lines: fetched at most once per [`MAX_AGE`], the old copy kept when a
-//! fetch fails.
 use serde::{
     Serialize,
     de::DeserializeOwned, //
@@ -19,7 +16,6 @@ use std::{
 /// How long a kept file is used before it is fetched again.
 pub const MAX_AGE: Duration = Duration::from_hours(7 * 24);
 
-/// The folder that holds the kept files.
 pub struct DeviceCache {
     dir: PathBuf,
 }
@@ -29,14 +25,9 @@ impl DeviceCache {
         DeviceCache { dir }
     }
 
-    /// Returns the copy kept as `name` while it is younger than [`MAX_AGE`];
-    /// otherwise runs `fetch` and keeps its value. When `fetch` fails, an
-    /// older copy is returned instead of the error. A `name` that is not a
-    /// plain file name is never read or kept.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of `fetch` when no copy is kept.
+    /// The copy kept as `name` while younger than [`MAX_AGE`], else `fetch`'s
+    /// value, kept; on a failed `fetch`, an older copy, else the error. A
+    /// `name` that is not a plain file name is never kept.
     pub async fn kept_or_fetch<T, E>(
         &self,
         name: &str,
@@ -72,7 +63,6 @@ impl DeviceCache {
     }
 }
 
-/// Reads the value kept at `path` and whether it is older than [`MAX_AGE`].
 /// A kept file's value, and whether it is older than [`MAX_AGE`].
 struct KeptFile<T> {
     value: T,

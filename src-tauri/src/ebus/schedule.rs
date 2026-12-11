@@ -1,6 +1,4 @@
-//! The request scheduler: keeps the whole app under [`CAP`] requests in any
-//! [`WINDOW`], making cross-checks wait first, then trip changes, and the
-//! 20 s refresh last.
+//! Near [`CAP`], cross-checks wait first, trip changes next, refreshes last.
 use std::{
     collections::VecDeque,
     future::Future,
@@ -13,24 +11,19 @@ use std::{
     time::Duration, //
 };
 
-/// The most requests the app sends in any [`WINDOW`].
 const CAP: usize = 12;
 const WINDOW: Duration = Duration::from_secs(60);
 /// Slots trip changes leave free for refreshes: enough for the next two
 /// 20 s refreshes of a screen that sends two requests each.
 const TRIP_CHANGE_RESERVE: usize = 4;
-/// Slots cross-checks leave free for trip changes and refreshes.
 const CROSS_CHECK_RESERVE: usize = 6;
 
-/// Time as the scheduler and the live cache count it, from when the clock
-/// started.
+/// Time since start, as the scheduler and the live cache count it.
 pub trait Timer: Send + Sync {
     fn now(&self) -> Duration;
-    /// Resolves once [`Timer::now`] reaches `at`.
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
-/// The [`Timer`] of the running app.
 pub struct SystemClock {
     start: tokio::time::Instant,
 }
@@ -53,7 +46,6 @@ impl Timer for SystemClock {
     }
 }
 
-/// What a request is for, which decides who waits first near the cap.
 #[derive(Debug, Clone, Copy)]
 pub enum Purpose {
     /// A screen's 20 s refresh, or a fetch the rider asked for.
@@ -63,8 +55,7 @@ pub enum Purpose {
 }
 
 impl Purpose {
-    /// A request for this purpose goes while fewer than this many were sent
-    /// in the last [`WINDOW`].
+    /// Sends while fewer than this were sent in the last [`WINDOW`].
     fn limit(self) -> usize {
         match self {
             Purpose::Refresh => CAP,
@@ -92,8 +83,7 @@ impl Schedule {
         self.clock.now()
     }
 
-    /// Waits until a request for `purpose` may be sent, and counts it as
-    /// sent.
+    /// Waits until `purpose` may send, and counts the request as sent.
     pub async fn slot(&self, purpose: Purpose) {
         while let Some(free_at) = self.take(purpose) {
             tracing::debug!("{purpose:?} request waits until {free_at:?}");
@@ -101,7 +91,6 @@ impl Schedule {
         }
     }
 
-    /// Whether a request for `purpose` may be sent now without waiting.
     pub fn is_free(&self, purpose: Purpose) -> bool {
         let now = self.clock.now();
         let sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
