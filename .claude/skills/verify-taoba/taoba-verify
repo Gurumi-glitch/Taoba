@@ -3,7 +3,8 @@
 
 Usage: taoba-verify COMMAND RUN_DIR [ARGS]
 
-  launch RUN_DIR             build, start Xvfb and tauri-driver, open the app
+  launch RUN_DIR [SCHEME]    build, start Xvfb and tauri-driver, open the app;
+                             SCHEME light or dark sets the GTK colour scheme
   doctor RUN_DIR             check this run's processes, session and build
   wait RUN_DIR XPATH [SECS]  wait (default 20 s) until XPATH matches
   text RUN_DIR XPATH         print the text of every element XPATH matches
@@ -11,6 +12,7 @@ Usage: taoba-verify COMMAND RUN_DIR [ARGS]
   type RUN_DIR XPATH TEXT    type TEXT into the first element XPATH matches
   snapshot RUN_DIR OUT.txt   save the window title and the visible text
   shot RUN_DIR OUT.png       save a screenshot of the app's web view
+  size RUN_DIR WIDTHxHEIGHT  resize the app window, e.g. 390x844
   stop RUN_DIR               end the session and stop what launch started
 
 stop keeps RUN_DIR/evidence/ and RUN_DIR/logs/ and removes the rest.
@@ -36,7 +38,9 @@ BUILT_APP = REPO / "src-tauri/target/debug/taoba"
 TITLE = "桃吧！"
 DRIVER = Path.home() / ".cargo/bin/tauri-driver"
 NATIVE_DRIVER = "/usr/bin/WebKitWebDriver"
-SCREEN = "1280x800x24"
+SCREEN = "1280x900x24"
+# GTK_THEME value per colour scheme.
+SCHEMES = {"light": "Adwaita", "dark": "Adwaita:dark"}
 # W3C WebDriver key that holds an element reference.
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 
@@ -93,14 +97,19 @@ def build(run):
     shutil.copy2(BUILT_APP, run / "taoba")
 
 
-def isolated_env(run):
+def isolated_env(run, scheme):
     """Returns an env that draws on Xvfb and keeps app data in RUN_DIR.
 
     The owner's fonts and fontconfig stay linked in, so text renders as it
-    does on the desktop.
+    does on the desktop. SCHEME picks the GTK theme variant, which WebKit
+    reports as prefers-color-scheme. The desktop portal's colour scheme
+    would win over it, so the app then gets no session bus.
     """
     env = {k: v for k, v in os.environ.items() if k != "WAYLAND_DISPLAY"}
     env["GDK_BACKEND"] = "x11"
+    if scheme:
+        env["GTK_THEME"] = SCHEMES[scheme]
+        env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={run}/home/no-bus"
     for name in ("XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
         path = run / "home" / name.lower()
         path.mkdir(parents=True, exist_ok=True)
@@ -188,14 +197,16 @@ def save_state(run, state):
     (run / "state.json").write_text(json.dumps(state, indent=2))
 
 
-def launch(run):
+def launch(run, scheme=None):
+    if scheme not in (None, *SCHEMES):
+        raise Failure(f"scheme must be light or dark, not {scheme!r}")
     if (run / "state.json").exists():
         raise Failure(f"{run} already has an instance; stop it first")
     for sub in ("logs", "evidence"):
         (run / sub).mkdir(parents=True, exist_ok=True)
     state = {"source": source_fingerprint()}
     build(run)
-    env = isolated_env(run)
+    env = isolated_env(run, scheme)
     state["xvfb_pid"], env["DISPLAY"] = start_xvfb()
     state["display"] = env["DISPLAY"]
     save_state(run, state)
@@ -289,6 +300,15 @@ def shot(run, out):
     Path(out).write_bytes(base64.b64decode(png))
 
 
+def size(run, dimensions):
+    state = load_state(run)
+    width, _, height = dimensions.partition("x")
+    if not (width.isdigit() and height.isdigit()):
+        raise Failure(f"size must be WIDTHxHEIGHT, not {dimensions!r}")
+    webdriver(state, session(state, "/window/rect"), "POST",
+              {"width": int(width), "height": int(height)})
+
+
 def kill_group(pid, sig):
     try:
         os.killpg(pid, sig)
@@ -314,7 +334,7 @@ def stop(run):
 
 COMMANDS = {"launch": launch, "doctor": doctor, "wait": wait, "text": text,
             "click": click, "type": type_text, "snapshot": snapshot,
-            "shot": shot, "stop": stop}
+            "shot": shot, "size": size, "stop": stop}
 
 
 def accepts(command, count):

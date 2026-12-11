@@ -38,7 +38,7 @@ Check once per machine; `launch` fails without them.
 ## Launch
 
 ```sh
-$H launch $RUN
+$H launch $RUN [light|dark]
 ```
 
 It does, in order:
@@ -53,6 +53,10 @@ It does, in order:
    fontconfig are linked in so text renders as on the desktop.
 4. Opens a WebDriver session on the app and waits until the window title is
    `桃吧！`.
+
+With `light` or `dark`, the app gets `GTK_THEME=Adwaita` or `Adwaita:dark`
+and no session bus, so WebKit reports that `prefers-color-scheme`. Without
+it, the app follows the owner's desktop portal (dark today).
 
 Ready is the line `ready: display :99, port <n>`. The first build takes
 minutes; later ones take seconds. Several runs can work side by side: each
@@ -83,6 +87,13 @@ $H click $RUN '<xpath>'             # clicks the first match
 $H type  $RUN '<xpath>' '<text>'    # types into the first match
 ```
 
+```sh
+$H size  $RUN 390x844               # resize the window; 1280x800 at launch
+```
+
+The app switches to the phone layout below 960 px wide. Xvfb's screen is
+1280×900, so a phone height of 844 fits.
+
 - Wait for the state before you read it. Data from a Rust command arrives
   after the first paint; for example the version shows `…` until
   `app_info` returns.
@@ -97,7 +108,7 @@ The per-feature recipes are in [`features/`](features/README.md).
 
 ```sh
 $H snapshot $RUN $RUN/evidence/<feature>-<step>.txt   # title + visible text
-$H shot     $RUN $RUN/evidence/<feature>-<step>.png   # web view, 1280×800
+$H shot     $RUN $RUN/evidence/<feature>-<step>.png   # web view, window size
 ```
 
 Proof standards:
