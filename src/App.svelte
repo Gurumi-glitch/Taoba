@@ -51,6 +51,7 @@
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
   let station = $state<Station | null>(null);
+  let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeMap = $state<RouteMap | null>(null);
@@ -137,6 +138,7 @@
   function openStationAt(id: StopId): void {
     openStation = id;
     station = null;
+    stationUpdatedAt = 0;
     pole = null;
     stationBus = null;
   }
@@ -144,6 +146,7 @@
   function closeStation(): void {
     openStation = null;
     station = null;
+    stationUpdatedAt = 0;
     pole = null;
     stationBus = null;
   }
@@ -371,6 +374,7 @@
           (route = { routeGroup, routeId, routeNo, backTo: stationName })}
         onshow={(at) => (focus = at)}
         bind:shown={station}
+        bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}
         bind:bus={stationBus}
         isStarred={(row) => savedAt(row) !== undefined}

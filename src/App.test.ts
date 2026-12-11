@@ -10,6 +10,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
 import type {
+  CommandError,
   Favorite,
   ListedRoute,
   ListedStation,
@@ -163,6 +164,7 @@ const T105_AT_13209: Favorite = {
 };
 
 let saved: Favorite[] = [];
+let stationFailure: CommandError | null = null;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -200,7 +202,9 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "nearby":
         return found;
       case "station":
-        return STATION_13209;
+        return stationFailure
+          ? Promise.reject(stationFailure)
+          : STATION_13209;
       case "route":
       case "check_route":
         return ROUTE_T105;
@@ -272,6 +276,7 @@ beforeEach(() => {
   localStorage.clear();
   window.innerWidth = 390;
   saved = [];
+  stationFailure = null;
   backend(null);
 });
 afterEach(() => {
@@ -507,6 +512,27 @@ test("tapping a route number opens its route in the sheet, and back returns", as
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeTruthy();
   expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
+});
+
+test("back from a route while offline, the Station keeps its data age", async () => {
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  stationFailure = { kind: "offline", message: "沒有網路連線" };
+  await fireEvent.click(screen.getByRole("button", { name: "T105" }));
+  await vi.advanceTimersByTimeAsync(180_000);
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: "回到復興中正路口(桃園火車站)" }),
+  );
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(screen.getByText("顯示 3 分鐘前的資料")).toBeTruthy();
+  expect(screen.queryByText("資料過舊")).toBeNull();
 });
 
 async function searchFor(query: string): Promise<string[]> {

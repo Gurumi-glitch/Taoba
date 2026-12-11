@@ -28,6 +28,7 @@
     onroute,
     onshow = () => {},
     shown = $bindable(null),
+    updatedAt = $bindable(0),
     selected = $bindable(null),
     bus = $bindable(null),
     isStarred = () => false,
@@ -39,6 +40,7 @@
     onroute: (row: RowData, stationName: string) => void;
     onshow?: (at: Point) => void;
     shown?: Station | null;
+    updatedAt?: number;
     selected?: PoleId | null;
     bus?: RouteMap | null;
     isStarred?: (row: Row) => boolean;
@@ -46,7 +48,6 @@
   } = $props();
 
   let error = $state<CommandError | null>(null);
-  let updatedAt = $state(0);
   let now = $state(Date.now());
   let poller: Poller | undefined;
   const openRow = new OpenRow();
