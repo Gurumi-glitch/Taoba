@@ -436,3 +436,30 @@ test("zooming in splits merged buses back into their own chips", async () => {
   expect(chipsShown(view.container)).toEqual(["EAL-0565", "698-U7"]);
   expect(bubbles(view.container)).toEqual([]);
 });
+
+test("a map move between closing a route and the next frame does not throw", async () => {
+  const props = $state(
+    mapProps(
+      "dark",
+      { kind: "none" },
+      {
+        route: {
+          lines: { type: "FeatureCollection", features: [] },
+          stops: { type: "FeatureCollection", features: [] },
+          buses: [busAt("EAL-0565", 121.3)],
+          bounds: null,
+        },
+        open: { kind: "route" },
+      },
+    ),
+  );
+  const view = render(MapView, props);
+  maps.at(-1)?.load();
+  await tick();
+
+  props.route = null;
+  maps.at(-1)?.fire("move");
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual([]);
+});

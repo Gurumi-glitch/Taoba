@@ -39,9 +39,9 @@
     };
   }
 
-  function layout(): void {
+  function layout(shown: MapBus[]): void {
     const style = getComputedStyle(probe);
-    const chipsNow = buses.map(place);
+    const chipsNow = shown.map(place);
     placed = chipsNow;
     bubbles = mergeBuses({
       buses: chipsNow,
@@ -64,12 +64,14 @@
   );
 
   $effect(() => {
-    layout();
-    map.on("move", layout);
-    map.on("resize", layout);
+    const shown = buses;
+    const relayout = () => layout(shown);
+    relayout();
+    map.on("move", relayout);
+    map.on("resize", relayout);
     return () => {
-      map.off("move", layout);
-      map.off("resize", layout);
+      map.off("move", relayout);
+      map.off("resize", relayout);
     };
   });
 </script>
