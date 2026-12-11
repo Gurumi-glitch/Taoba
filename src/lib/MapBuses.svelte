@@ -13,7 +13,7 @@
 
   type Placed = PlacedChip & { bus: MapBus; at: number };
 
-  const chips: HTMLElement[] = [];
+  const chips: HTMLElement[] = $state([]);
   let probe: HTMLElement;
   let placed = $state<Placed[]>([]);
   let bubbles = $state<Bubble<Placed>[]>([]);

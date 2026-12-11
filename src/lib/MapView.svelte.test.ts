@@ -463,3 +463,12 @@ test("a map move between closing a route and the next frame does not throw", asy
 
   expect(chipsShown(view.container)).toEqual([]);
 });
+
+test("showing buses raises no Svelte warning", async () => {
+  const warn = vi.spyOn(console, "warn");
+  onTestFinished(() => warn.mockRestore());
+  showBuses([busAt("EAL-0565", 121.3)], PX_PER_DEGREE_AT_ZOOM.z13);
+  await tick();
+
+  expect(warn).not.toHaveBeenCalled();
+});
