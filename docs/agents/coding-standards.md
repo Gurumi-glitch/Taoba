@@ -141,10 +141,12 @@ the tile cache, and frame time while panning with route 1's buses on the Map.
 The `basemap` protocol does not exist in Chromium, so a stand-in answers its
 URLs the way the Rust side does: from a tile folder that starts empty each run,
 fetching a missing tile from NLSC. NLSC is replayed from tiles recorded once
-under `src-tauri/target/bench/nlsc/`, each answered after 335 ms, the warm NLSC
-latency on 2026-12-11; `node scripts/map-bench.mjs record` records them from
-the live site. The open and zoom rows also report the tile count, and the
-first open and zoom rows the slowest tile.
+under `src-tauri/target/bench/nlsc/`, each answered after `NLSC_LATENCY_MS`,
+the warm NLSC latency measured on 2026-12-11. `node scripts/map-bench.mjs
+record` records them from the live site, and a tile missing from the recording
+fails the run with its URL. The empty-cache open and both zoom rows report the
+tile count; the empty-cache open and the animated zoom also report the slowest
+tile.
 
 A performance ticket names the bench case that isolates its change, and any
 prototype for it measures that same case.
