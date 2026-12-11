@@ -90,6 +90,7 @@ pub struct Client {
     home: Url,
     schedule: Schedule,
     live: Mutex<HashMap<String, Cached>>,
+    asking: Mutex<HashMap<String, Arc<Shared>>>,
     session: tokio::sync::Mutex<()>,
 }
 
@@ -97,6 +98,8 @@ struct Answer<T> {
     value: T,
     age_s: u32,
 }
+
+type Shared = tokio::sync::OnceCell<Result<serde_json::Value, Error>>;
 
 struct Cached {
     at: Duration,
@@ -116,6 +119,7 @@ impl Client {
             home,
             schedule: Schedule::new(clock),
             live: Mutex::default(),
+            asking: Mutex::default(),
             session: tokio::sync::Mutex::default(),
         })
     }
@@ -307,14 +311,37 @@ impl Client {
         let answer = if let Some(kept) = self.kept(&key) {
             kept
         } else {
-            let value: serde_json::Value = self.post(purpose, endpoint, body).await?;
-            self.keep(key, value.clone());
+            let value = self.ask_once(purpose, endpoint, body, key).await?;
             Answer { value, age_s: 0 }
         };
         Ok(Answer {
             value: decode(endpoint, answer.value)?,
             age_s: answer.age_s,
         })
+    }
+
+    /// Callers asking for `key` at once share one request and its result.
+    async fn ask_once(
+        &self,
+        purpose: Purpose,
+        endpoint: &str,
+        body: &impl Serialize,
+        key: String,
+    ) -> Result<serde_json::Value, Error> {
+        let shared = {
+            let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+            Arc::clone(asking.entry(key.clone()).or_default())
+        };
+        let ask = || async {
+            let answer: Result<serde_json::Value, _> = self.post(purpose, endpoint, body).await;
+            if let Ok(value) = &answer {
+                self.keep(key.clone(), value.clone());
+            }
+            let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
+            asking.remove(&key);
+            answer
+        };
+        shared.get_or_init(ask).await.clone()
     }
 
     fn kept(&self, key: &str) -> Option<Answer<serde_json::Value>> {
