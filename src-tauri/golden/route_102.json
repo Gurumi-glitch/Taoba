@@ -1,0 +1,633 @@
+{
+  "ageS": 0,
+  "directions": [
+    {
+      "destination": "統領百貨",
+      "routeId": "LHY30301",
+      "stops": [
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 17,
+            "kind": "scheduled",
+            "minute": 35
+          },
+          "name": "桃園公車站",
+          "position": {
+            "lat": 24.9904358,
+            "lon": 121.3124876
+          },
+          "stopId": "1267",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 17,
+            "kind": "scheduled",
+            "minute": 37
+          },
+          "name": "南華中華路口",
+          "position": {
+            "lat": 24.989758,
+            "lon": 121.308715
+          },
+          "stopId": "6055",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "noVehicle"
+          },
+          "eta": {
+            "hour": 17,
+            "kind": "scheduled",
+            "minute": 38
+          },
+          "name": "南華街口",
+          "position": {
+            "lat": 24.989941,
+            "lon": 121.307648
+          },
+          "stopId": "5659",
+          "vehiclePlate": null
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "三民建國路口",
+          "position": {
+            "lat": 24.984679,
+            "lon": 121.307349
+          },
+          "stopId": "1252",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "arriving"
+          },
+          "name": "三民介壽路口",
+          "position": {
+            "lat": 24.982525,
+            "lon": 121.307487
+          },
+          "stopId": "1256",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 5
+          },
+          "name": "桃園監理站",
+          "position": {
+            "lat": 24.978797,
+            "lon": 121.303948
+          },
+          "stopId": "588",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 7
+          },
+          "name": "利台",
+          "position": {
+            "lat": 24.976940703741157,
+            "lon": 121.30295772444975
+          },
+          "stopId": "65126",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 8
+          },
+          "name": "力行街口",
+          "position": {
+            "lat": 24.9757967427475,
+            "lon": 121.30240474377769
+          },
+          "stopId": "65125",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 9
+          },
+          "name": "無線電台",
+          "position": {
+            "lat": 24.972067,
+            "lon": 121.301808
+          },
+          "stopId": "2127",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 10
+          },
+          "name": "小大湳",
+          "position": {
+            "lat": 24.97044,
+            "lon": 121.30148
+          },
+          "stopId": "2129",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 12
+          },
+          "name": "忠勇西街站(G05)",
+          "position": {
+            "lat": 24.966545,
+            "lon": 121.300739
+          },
+          "stopId": "1234",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 15
+          },
+          "name": "介壽大智路口",
+          "position": {
+            "lat": 24.963597,
+            "lon": 121.300145
+          },
+          "stopId": "1237",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 16
+          },
+          "name": "陸光四村",
+          "position": {
+            "lat": 24.9624935,
+            "lon": 121.2999401
+          },
+          "stopId": "9409",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 18
+          },
+          "name": "大湳站(G04)",
+          "position": {
+            "lat": 24.9589836,
+            "lon": 121.2993702
+          },
+          "stopId": "2135",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 20
+          },
+          "name": "大湳市場",
+          "position": {
+            "lat": 24.958888,
+            "lon": 121.297939
+          },
+          "stopId": "1238",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 22
+          },
+          "name": "景雲新村",
+          "position": {
+            "lat": 24.959545335573132,
+            "lon": 121.29475336355043
+          },
+          "stopId": "1239",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 24
+          },
+          "name": "福國街",
+          "position": {
+            "lat": 24.957256,
+            "lon": 121.293242
+          },
+          "stopId": "1240",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 25
+          },
+          "name": "過路坡",
+          "position": {
+            "lat": 24.955626,
+            "lon": 121.292545
+          },
+          "stopId": "1241",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 28
+          },
+          "name": "建國公園",
+          "position": {
+            "lat": 24.956167,
+            "lon": 121.295102
+          },
+          "stopId": "1243",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 29
+          },
+          "name": "建國大成街口",
+          "position": {
+            "lat": 24.956795,
+            "lon": 121.296585
+          },
+          "stopId": "1244",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 32
+          },
+          "name": "大湳站(G04)",
+          "position": {
+            "lat": 24.959175,
+            "lon": 121.299604
+          },
+          "stopId": "576",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 33
+          },
+          "name": "陸光四村",
+          "position": {
+            "lat": 24.962145,
+            "lon": 121.300027
+          },
+          "stopId": "9408",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 35
+          },
+          "name": "介壽大智路口",
+          "position": {
+            "lat": 24.963761,
+            "lon": 121.300429
+          },
+          "stopId": "1236",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 36
+          },
+          "name": "忠勇西街站(G05)",
+          "position": {
+            "lat": 24.966277,
+            "lon": 121.300938
+          },
+          "stopId": "1247",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 38
+          },
+          "name": "小大湳",
+          "position": {
+            "lat": 24.970167,
+            "lon": 121.301699
+          },
+          "stopId": "581",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 39
+          },
+          "name": "無線電台",
+          "position": {
+            "lat": 24.971705,
+            "lon": 121.301939
+          },
+          "stopId": "584",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 42
+          },
+          "name": "力行街口",
+          "position": {
+            "lat": 24.975505,
+            "lon": 121.302529
+          },
+          "stopId": "65047",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 42
+          },
+          "name": "利台",
+          "position": {
+            "lat": 24.976913,
+            "lon": 121.303116
+          },
+          "stopId": "65046",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 43
+          },
+          "name": "桃園監理站",
+          "position": {
+            "lat": 24.979142,
+            "lon": 121.304411
+          },
+          "stopId": "587",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 46
+          },
+          "name": "三民介壽路口",
+          "position": {
+            "lat": 24.982808,
+            "lon": 121.307677
+          },
+          "stopId": "5662",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 47
+          },
+          "name": "三民建國路口",
+          "position": {
+            "lat": 24.984622,
+            "lon": 121.307501
+          },
+          "stopId": "5664",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 52
+          },
+          "name": "南華街口",
+          "position": {
+            "lat": 24.989899,
+            "lon": 121.307991
+          },
+          "stopId": "5268",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 53
+          },
+          "name": "中華民族路口",
+          "position": {
+            "lat": 24.990336,
+            "lon": 121.309339
+          },
+          "stopId": "3097",
+          "vehiclePlate": "526-U7"
+        },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 54
+          },
+          "name": "統領百貨",
+          "position": {
+            "lat": 24.99130070253315,
+            "lon": 121.31220864101041
+          },
+          "stopId": "1354",
+          "vehiclePlate": "526-U7"
+        }
+      ],
+      "vehicles": [
+        {
+          "afterStop": 2,
+          "gpsTime": "2026-12-10T08:59:51Z",
+          "plate": "526-U7",
+          "position": {
+            "lat": 24.989758333333334,
+            "lon": 121.307245
+          },
+          "positionAgeS": 15,
+          "speedKmh": 0.0
+        }
+      ]
+    }
+  ],
+  "name": "桃園 - 景雲新村",
+  "number": "102"
+}

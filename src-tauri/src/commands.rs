@@ -2767,4 +2767,46 @@ mod tests {
             assert!(error["kind"].is_string());
         }
     }
+
+    fn golden_path(name: &str) -> String {
+        format!("{}/golden/{name}.json", env!("CARGO_MANIFEST_DIR"))
+    }
+
+    fn assert_golden(name: &str, ui: &Value) {
+        let file = golden_path(name);
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            let text = serde_json::to_string_pretty(ui).unwrap() + "\n";
+            std::fs::write(&file, text).unwrap();
+            return;
+        }
+        let want: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert!(
+            ui == &want,
+            "{name} differs from {file}; rerun with UPDATE_GOLDEN=1 only when the change is intended"
+        );
+    }
+
+    async fn site_answering(endpoint: &str, sample_name: &str) -> MockServer {
+        let site = fake_site().await;
+        let body = sample(sample_name);
+        answer_at(
+            &site,
+            endpoint,
+            ResponseTemplate::new(200).set_body_json(body),
+        )
+        .await;
+        site
+    }
+
+    #[tokio::test]
+    async fn commands_match_their_golden_outputs() {
+        let site = site_answering(STOP_ARRIVALS, "stopArrivals_spot_13209.json").await;
+        assert_golden("station_13209", &run_station(&site, "13209").await.unwrap());
+        let site = site_answering(ROUTE_LIVE, "routeLive_route1_running.json").await;
+        assert_golden("route_1", &run_route(&site, ROUTE_1).await.unwrap());
+        let site = site_answering(ROUTE_LIVE, "routeLive_route102_withShape.json").await;
+        assert_golden("route_102", &run_route(&site, "LHY30301").await.unwrap());
+        let site = site_answering(NEARBY, "nearby_taoyuanStation_300m.json").await;
+        assert_golden("nearby", &run_nearby(&site).await.unwrap());
+    }
 }

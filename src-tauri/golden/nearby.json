@@ -1,0 +1,253 @@
+{
+  "ageS": 0,
+  "radiusM": 300,
+  "stations": [
+    {
+      "at": {
+        "lat": 24.98759,
+        "lon": 121.31372000000002
+      },
+      "distanceM": 162,
+      "name": "大林延平路口",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 4
+        },
+        "routeNo": "168"
+      },
+      "stopId": "3674"
+    },
+    {
+      "at": {
+        "lat": 24.9904358,
+        "lon": 121.3124876
+      },
+      "distanceM": 174,
+      "name": "桃園公車站",
+      "next": {
+        "eta": {
+          "kind": "arriving"
+        },
+        "routeNo": "1"
+      },
+      "stopId": "1267"
+    },
+    {
+      "at": {
+        "lat": 24.990577,
+        "lon": 121.313636
+      },
+      "distanceM": 178,
+      "name": "復興中正路口(桃園火車站)",
+      "next": {
+        "eta": {
+          "kind": "arriving"
+        },
+        "routeNo": "9023"
+      },
+      "stopId": "13209"
+    },
+    {
+      "at": {
+        "lat": 24.990713,
+        "lon": 121.313449
+      },
+      "distanceM": 190,
+      "name": "復興中正路口",
+      "next": {
+        "eta": {
+          "hour": 17,
+          "kind": "scheduled",
+          "minute": 46
+        },
+        "routeNo": "129"
+      },
+      "stopId": "9572"
+    },
+    {
+      "at": {
+        "lat": 24.989884,
+        "lon": 121.315521
+      },
+      "distanceM": 202,
+      "name": "桃園火車站",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 27
+        },
+        "routeNo": "706"
+      },
+      "stopId": "3145"
+    },
+    {
+      "at": {
+        "lat": 24.9907877,
+        "lon": 121.3141358
+      },
+      "distanceM": 215,
+      "name": "今日飯店",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 27
+        },
+        "routeNo": "5059"
+      },
+      "stopId": "64667"
+    },
+    {
+      "at": {
+        "lat": 24.9898669,
+        "lon": 121.3112638
+      },
+      "distanceM": 227,
+      "name": "桃花園飯店",
+      "next": {
+        "eta": {
+          "kind": "atStop"
+        },
+        "routeNo": "T105"
+      },
+      "stopId": "496"
+    },
+    {
+      "at": {
+        "lat": 24.986848,
+        "lon": 121.312957
+      },
+      "distanceM": 240,
+      "name": "國光客運桃園停車場",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 6
+        },
+        "routeNo": "1816"
+      },
+      "stopId": "302626"
+    },
+    {
+      "at": {
+        "lat": 24.989718,
+        "lon": 121.310887
+      },
+      "distanceM": 256,
+      "name": "桃園站(國光)",
+      "next": {
+        "eta": {
+          "kind": "arriving"
+        },
+        "routeNo": "1816"
+      },
+      "stopId": "269939"
+    },
+    {
+      "at": {
+        "lat": 24.987096,
+        "lon": 121.311727
+      },
+      "distanceM": 259,
+      "name": "福豐街口",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 6
+        },
+        "routeNo": "225"
+      },
+      "stopId": "13007"
+    },
+    {
+      "at": {
+        "lat": 24.989857,
+        "lon": 121.310855
+      },
+      "distanceM": 264,
+      "name": "復興中正路口(桃園火車站)",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 7
+        },
+        "routeNo": "9023"
+      },
+      "stopId": "275351"
+    },
+    {
+      "at": {
+        "lat": 24.986615,
+        "lon": 121.3138944
+      },
+      "distanceM": 270,
+      "name": "桃園總站",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 11
+        },
+        "routeNo": "206"
+      },
+      "stopId": "39015"
+    },
+    {
+      "at": {
+        "lat": 24.986615,
+        "lon": 121.3138944
+      },
+      "distanceM": 270,
+      "name": "桃客總站",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 20
+        },
+        "routeNo": "5096"
+      },
+      "stopId": "4857"
+    },
+    {
+      "at": {
+        "lat": 24.99130070253315,
+        "lon": 121.31220864101041
+      },
+      "distanceM": 277,
+      "name": "統領百貨",
+      "next": {
+        "eta": {
+          "kind": "arriving"
+        },
+        "routeNo": "130"
+      },
+      "stopId": "1354"
+    },
+    {
+      "at": {
+        "lat": 24.986569,
+        "lon": 121.314055
+      },
+      "distanceM": 279,
+      "name": "桃園後站",
+      "next": {
+        "eta": {
+          "kind": "minutes",
+          "value": 40
+        },
+        "routeNo": "189"
+      },
+      "stopId": "2313"
+    },
+    {
+      "at": {
+        "lat": 24.98657,
+        "lon": 121.314149
+      },
+      "distanceM": 282,
+      "name": "桃園客運桃園總站",
+      "next": null,
+      "stopId": "7036"
+    }
+  ],
+  "widenedFromM": null
+}
