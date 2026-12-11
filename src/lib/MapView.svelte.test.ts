@@ -4,6 +4,7 @@ import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { ComponentProps } from "svelte";
 import type { ListedStation } from "./bindings/ipc";
+import type { MapBus } from "./routeMap";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -17,7 +18,8 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
     container: HTMLElement | undefined;
-    onLoad: (() => void) | undefined;
+    listeners: Record<string, (() => void)[]> = {};
+    pxPerDegree = 1;
     framedMaxZoom: number | undefined;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
@@ -41,11 +43,23 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     }
 
     on(event: string, listener: () => void) {
-      if (event === "load") this.onLoad = listener;
+      this.listeners[event] = [...(this.listeners[event] ?? []), listener];
+    }
+
+    fire(event: string) {
+      for (const listener of this.listeners[event] ?? []) listener();
     }
 
     load() {
-      this.onLoad?.();
+      this.fire("load");
+    }
+
+    project([lon, lat]: [number, number]) {
+      return { x: lon * this.pxPerDegree, y: -lat * this.pxPerDegree };
+    }
+
+    getPadding() {
+      return { top: 0, right: 0, bottom: 0, left: 0 };
     }
 
     cameraForBounds() {
@@ -277,9 +291,6 @@ test("the map's own layers take the theme's colours when it changes", async () =
 
   expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(3, 3, 3)");
   expect(layers["route-line-selected"]?.["line-color"]).toBe("rgb(4, 4, 4)");
-  expect(JSON.stringify(layers["route-buses"]?.["icon-image"])).toContain(
-    "light",
-  );
 });
 
 const POLES_25_M_APART = [
@@ -350,4 +361,78 @@ test("a sheet that leaves no room for a mark keeps the map where it was", async 
   await tick();
 
   expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
+});
+
+const CHIP_PX = { width: 80, height: 26 };
+const PX_PER_DEGREE_AT_ZOOM = { z13: 100_000, z17: 1_000_000 };
+
+function busAt(chip: string, lon: number): MapBus {
+  return { chip, old: false, at: { lat: 24.99, lon }, anchor: "left" };
+}
+
+function showBuses(buses: MapBus[], pxPerDegree: number) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+    CHIP_PX.width,
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+    CHIP_PX.height,
+  );
+  const view = showMap(
+    "dark",
+    { kind: "none" },
+    {
+      route: {
+        lines: { type: "FeatureCollection", features: [] },
+        stops: { type: "FeatureCollection", features: [] },
+        buses,
+        bounds: null,
+      },
+      open: { kind: "route" },
+    },
+  );
+  const map = maps.at(-1);
+  if (map) map.pxPerDegree = pxPerDegree;
+  map?.load();
+  return { view, map };
+}
+
+function chipsShown(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".chip:not(.merged)")].map(
+    (c) => c.textContent?.trim() ?? "",
+  );
+}
+
+function bubbles(container: HTMLElement): string[][] {
+  return [...container.querySelectorAll(".bubble")].map((b) =>
+    [...b.querySelectorAll(".tb-bus")].map((c) => c.textContent?.trim() ?? ""),
+  );
+}
+
+test("buses whose chips would overlap merge into one icon and a bubble", async () => {
+  const { view } = showBuses(
+    [
+      busAt("EAL-0565", 121.3),
+      busAt("698-U7", 121.3002),
+      busAt("KKA-3519", 121.4),
+    ],
+    PX_PER_DEGREE_AT_ZOOM.z13,
+  );
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
+  expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("zooming in splits merged buses back into their own chips", async () => {
+  const { view, map } = showBuses(
+    [busAt("EAL-0565", 121.3), busAt("698-U7", 121.3002)],
+    PX_PER_DEGREE_AT_ZOOM.z13,
+  );
+  await tick();
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z17;
+  map?.fire("move");
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["EAL-0565", "698-U7"]);
+  expect(bubbles(view.container)).toEqual([]);
 });

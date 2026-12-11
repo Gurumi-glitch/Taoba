@@ -25,6 +25,7 @@
 - Green and orange also differ in lightness and always carry words; red rows are struck through. Nothing is told apart by hue alone.
 - The basemap is NLSC EMAP drawn in grayscale (`raster-saturation: -1`), reading as `map-ground` with `map-road` streets, so only route lines, stops and buses have colour. In dark the same tiles are inverted with `raster-brightness-min` above `raster-brightness-max` (how it looks on real tiles is not yet checked).
 - A bus marker is `live` while its position is under 60 s old, `idle` from 60 s to 5 min, and hidden after 5 min. A row whose vehicle position is over 60 s old shows its ETA in `idle` with 「位置 75 秒前」 under it (no opacity fades: text must stay 4.5:1).
+- Bus markers that would overlap merge into one bus icon (`.tb-bus.is-merged`, `idle` only when every merged bus is) with a `.tb-busbubble` to its right (to its left when the right has no room) that lists each merged bus as its own chip, in route order and in as many columns as the free map height needs. A bubble that would cover another bus marker takes that bus in too. They merge again as the map zooms, the bubble stays inside the part of the map the search box and sheet leave free, and no bus is ever hidden.
 - Every text pair passes WCAG AA on `surface` and `surface-sunken` in both themes; the usage note on each token gives the ratio.
 
 ### Type

@@ -42,6 +42,7 @@
     token,
     type RouteMap,
   } from "./routeMap";
+  import MapBuses from "./MapBuses.svelte";
   import { RADIANS_PER_DEGREE } from "./units";
 
   let {
@@ -155,7 +156,7 @@
     const max = "raster-brightness-max";
     map.setPaintProperty("nlsc", min, paint[min]);
     map.setPaintProperty("nlsc", max, paint[max]);
-    colourRoute(map, theme);
+    colourRoute(map);
     if (map.getLayer("accuracy")) {
       map.setPaintProperty("accuracy", "fill-color", token(map, "--accuracy"));
     }
@@ -323,6 +324,9 @@
     {/if}
   {/if}
 </div>
+{#if map && loaded && route}
+  <MapBuses {map} buses={route.buses} />
+{/if}
 {#if onsearch}
   <button
     class="tb-btn search-area"

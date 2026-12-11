@@ -69,6 +69,8 @@
 .tb-bus { display: inline-flex; align-items: center; gap: var(--space-1); height: 26px; padding: 0 var(--space-2) 0 3px; border-radius: var(--radius-round); background: var(--live); color: var(--surface); box-shadow: var(--shadow-float); font-size: 12px; line-height: 16px; font-weight: 700; white-space: nowrap; }
 .tb-bus svg { width: 20px; height: 20px; }
 .tb-bus.is-old { background: var(--idle); }
+.tb-bus.is-merged { padding: 0 3px; }
+.tb-busbubble { display: grid; grid-auto-flow: column; justify-items: start; gap: var(--space-1); padding: var(--space-2); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); }
 .tb-stopdot { display: inline-block; width: 14px; height: 14px; border-radius: var(--radius-round); background: var(--surface); border: 3px solid var(--ink); }
 .tb-stopdot.is-here { width: 22px; height: 22px; border-width: 5px; border-color: var(--brand); }
 .tb-polemark { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: var(--radius-round); border: 2px solid var(--line-strong); background: var(--surface); color: var(--ink); box-shadow: var(--shadow-float); font-family: inherit; font-size: 13px; line-height: 16px; font-weight: 700; cursor: pointer; }

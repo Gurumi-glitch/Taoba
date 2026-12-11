@@ -7,27 +7,28 @@ import type {
 import type { GeoJSONSource, Map } from "maplibre-gl";
 import type { Direction, Point, RouteId, RouteLine } from "./bindings/ipc";
 import { freshnessOf } from "./EtaCell.svelte";
-import type { Theme } from "./MapView.svelte";
 import { MS_PER_SECOND } from "./units";
 
-type BusIcon = `bus:${"fresh" | "old"}:${string}`;
 type ChipAnchor = "left" | "right";
+
+export type MapBus = {
+  chip: string;
+  old: boolean;
+  at: Point;
+  anchor: ChipAnchor;
+};
+
+export type Box = { left: number; top: number; right: number; bottom: number };
 
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint>;
-  buses: FeatureCollection<GeoJSONPoint, { icon: BusIcon; anchor: ChipAnchor }>;
+  buses: MapBus[];
   bounds: [southWest: [number, number], northEast: [number, number]] | null;
 };
 
 function point(p: Point): [number, number] {
   return [p.lon, p.lat];
-}
-
-function busIcon(chip: string, ageS: number): BusIcon | null {
-  const freshness = freshnessOf(ageS * MS_PER_SECOND);
-  if (freshness === "stale") return null;
-  return `bus:${freshness === "fresh" ? "fresh" : "old"}:${chip}`;
 }
 
 export function boundsOf(points: Point[]): RouteMap["bounds"] {
@@ -46,7 +47,7 @@ function chipAnchor(at: Point, bounds: RouteMap["bounds"]): ChipAnchor {
   return at.lon > (west + east) / 2 ? "right" : "left";
 }
 
-function busFeature({
+function mapBus({
   chip,
   position,
   ageS,
@@ -56,13 +57,14 @@ function busFeature({
   position: Point;
   ageS: number;
   bounds: RouteMap["bounds"];
-}): RouteMap["buses"]["features"][number] | null {
-  const icon = busIcon(chip, ageS);
-  if (!icon) return null;
+}): MapBus | null {
+  const freshness = freshnessOf(ageS * MS_PER_SECOND);
+  if (freshness === "stale") return null;
   return {
-    type: "Feature",
-    geometry: { type: "Point", coordinates: point(position) },
-    properties: { icon, anchor: chipAnchor(position, bounds) },
+    chip,
+    old: freshness !== "fresh",
+    at: position,
+    anchor: chipAnchor(position, bounds),
   };
 }
 
@@ -80,9 +82,9 @@ export function rowMap({
   bus: { plate: string; position: Point; ageS: number } | null;
 }): RouteMap {
   const bounds = bus ? boundsOf([here, bus.position]) : null;
-  const feature =
+  const shown =
     bus &&
-    busFeature({
+    mapBus({
       chip: `${routeNo} · ${bus.plate}`,
       position: bus.position,
       ageS: bus.ageS,
@@ -100,7 +102,7 @@ export function rowMap({
         })),
     },
     stops: { type: "FeatureCollection", features: [] },
-    buses: { type: "FeatureCollection", features: feature ? [feature] : [] },
+    buses: shown ? [shown] : [],
     bounds,
   };
 }
@@ -118,7 +120,7 @@ export function routeMap({
   const bounds = boundsOf(selected.flatMap((l) => l.points));
   const buses = direction.vehicles.flatMap(
     (v) =>
-      busFeature({
+      mapBus({
         chip: v.plate,
         position: v.position,
         ageS: v.positionAgeS + elapsedS,
@@ -142,28 +144,13 @@ export function routeMap({
         properties: {},
       })),
     },
-    buses: { type: "FeatureCollection", features: buses },
+    buses,
     bounds,
   };
 }
 
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
-const LUCIDE_BUS = [
-  "M8 6v6",
-  "M15 6v6",
-  "M2 12h19.6",
-  "M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3",
-  "M9 18h5",
-  "M9 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
-  "M18 18a2 2 0 1 1-4 0a2 2 0 1 1 4 0",
-];
-const LUCIDE_VIEWBOX = 24;
-const LUCIDE_STROKE = 2;
-const BUS_CHIP_HEIGHT_PX = 26;
-const BUS_ICON_INSET_PX = 3;
-const BUS_ICON_PX = 20;
-const BUS_PLATE_FONT = "700 12px";
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
 const STOP_DOT_ACROSS_PX = 14;
@@ -171,52 +158,6 @@ const STOP_DOT_RING_PX = 3;
 
 export function token(map: Map, name: string): string {
   return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
-}
-
-function drawBus(map: Map, icon: string): ImageData | null {
-  const [, age, chip] = icon.split(":");
-  const ratio = window.devicePixelRatio || 1;
-  const ctx = document.createElement("canvas").getContext("2d");
-  if (!ctx || chip === undefined) return null;
-  const font = `${BUS_PLATE_FONT} ${token(map, "--font-sans")}`;
-  ctx.font = font;
-  const gap = parseFloat(token(map, "--space-1"));
-  const textX = BUS_ICON_INSET_PX + BUS_ICON_PX + gap;
-  const w = Math.ceil(
-    textX + ctx.measureText(chip).width + parseFloat(token(map, "--space-2")),
-  );
-  const h = BUS_CHIP_HEIGHT_PX;
-  const [, dy = "0", blur = "0", ...color] = token(map, "--shadow-float").split(
-    " ",
-  );
-  const margin = parseFloat(blur) + parseFloat(dy);
-  ctx.canvas.width = (w + 2 * margin) * ratio;
-  ctx.canvas.height = (h + 2 * margin) * ratio;
-  ctx.scale(ratio, ratio);
-  ctx.translate(margin, margin);
-  ctx.shadowColor = color.join(" ");
-  ctx.shadowOffsetY = parseFloat(dy);
-  ctx.shadowBlur = parseFloat(blur);
-  ctx.fillStyle = token(map, age === "old" ? "--idle" : "--live");
-  ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, h / 2);
-  ctx.fill();
-  ctx.shadowColor = "transparent";
-  const ink = token(map, "--surface");
-  ctx.save();
-  ctx.translate(BUS_ICON_INSET_PX, BUS_ICON_INSET_PX);
-  ctx.scale(BUS_ICON_PX / LUCIDE_VIEWBOX, BUS_ICON_PX / LUCIDE_VIEWBOX);
-  ctx.strokeStyle = ink;
-  ctx.lineWidth = LUCIDE_STROKE;
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  for (const d of LUCIDE_BUS) ctx.stroke(new Path2D(d));
-  ctx.restore();
-  ctx.fillStyle = ink;
-  ctx.font = font;
-  ctx.textBaseline = "middle";
-  ctx.fillText(chip, textX, h / 2);
-  return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
 const COLOURS = [
@@ -227,7 +168,7 @@ const COLOURS = [
 ] as const;
 
 function addLayers(map: Map): void {
-  for (const id of ["route-lines", "route-stops", "route-buses"]) {
+  for (const id of ["route-lines", "route-stops"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
   map.addLayer({
@@ -255,39 +196,181 @@ function addLayers(map: Map): void {
       "circle-stroke-width": STOP_DOT_RING_PX,
     },
   });
-  map.addLayer({
-    id: "route-buses",
-    type: "symbol",
-    source: "route-buses",
-    layout: { "icon-anchor": ["get", "anchor"] },
-  });
-  map.on("styleimagemissing", ({ id }) => {
-    const image = id.startsWith("bus:") ? drawBus(map, id) : null;
-    if (image) {
-      map.addImage(id, image, { pixelRatio: window.devicePixelRatio || 1 });
-    }
-  });
 }
 
 function setData(map: Map, id: string, data: FeatureCollection): void {
   map.getSource<GeoJSONSource>(id)?.setData(data);
 }
 
-export function colourRoute(map: Map, theme: Theme): void {
+export function colourRoute(map: Map): void {
   if (!map.getLayer("route-stops")) addLayers(map);
   for (const [layer, property, name] of COLOURS) {
     map.setPaintProperty(layer, property, token(map, name));
   }
-  map.setLayoutProperty("route-buses", "icon-image", [
-    "concat",
-    ["get", "icon"],
-    `:${theme}`,
-  ]);
 }
 
 export function showRoute(map: Map, route: RouteMap | null): void {
   if (!map.getLayer("route-stops")) addLayers(map);
   setData(map, "route-lines", route?.lines ?? EMPTY);
   setData(map, "route-stops", route?.stops ?? EMPTY);
-  setData(map, "route-buses", route?.buses ?? EMPTY);
+}
+
+function overlaps(a: Box, b: Box): boolean {
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
+}
+
+export function overlapGroups<T extends { box: Box }>(chips: T[]): T[][] {
+  let groups: T[][] = [];
+  for (const chip of chips) {
+    const touching = groups.filter((g) =>
+      g.some((other) => overlaps(other.box, chip.box)),
+    );
+    groups = [
+      ...groups.filter((g) => !touching.includes(g)),
+      [...touching.flat(), chip],
+    ];
+  }
+  return groups;
+}
+
+export function shiftInside(box: Box, area: Box): { x: number; y: number } {
+  return {
+    x: Math.max(area.left - box.left, Math.min(0, area.right - box.right)),
+    y: Math.max(area.top - box.top, Math.min(0, area.bottom - box.bottom)),
+  };
+}
+
+export function bubbleRows({
+  room,
+  chip,
+  gap,
+  padding,
+}: {
+  room: number;
+  chip: number;
+  gap: number;
+  padding: number;
+}): number {
+  return Math.max(1, Math.floor((room - 2 * padding + gap) / (chip + gap)));
+}
+
+type Spacing = { gap: number; padding: number };
+export type PlacedChip = { box: Box; x: number; y: number };
+export type Bubble<T> = { buses: T[]; icon: Box; box: Box; rows: number };
+
+function widthOf(box: Box): number {
+  return box.right - box.left;
+}
+
+function heightOf(box: Box): number {
+  return box.bottom - box.top;
+}
+
+function mean(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+function bubbleSize(
+  chips: Box[],
+  rows: number,
+  { gap, padding }: Spacing,
+): { across: number; down: number } {
+  const columns = Array.from(
+    { length: Math.ceil(chips.length / rows) },
+    (_, c) => chips.slice(c * rows, (c + 1) * rows),
+  );
+  const widths = columns.map((col) => Math.max(...col.map(widthOf)));
+  const shown = Math.min(rows, chips.length);
+  const chip = Math.max(...chips.map(heightOf));
+  return {
+    across:
+      widths.reduce((sum, w) => sum + w, 0) +
+      (widths.length - 1) * gap +
+      2 * padding,
+    down: shown * chip + (shown - 1) * gap + 2 * padding,
+  };
+}
+
+function squareAround(x: number, y: number, side: number): Box {
+  const half = side / 2;
+  return { left: x - half, top: y - half, right: x + half, bottom: y + half };
+}
+
+function keptInside(box: Box, area: Box): Box {
+  const { x, y } = shiftInside(box, area);
+  return {
+    left: box.left + x,
+    top: box.top + y,
+    right: box.right + x,
+    bottom: box.bottom + y,
+  };
+}
+
+function placeBubble<T extends PlacedChip>(
+  buses: T[],
+  area: Box,
+  spacing: Spacing,
+): Bubble<T> {
+  const { gap, padding } = spacing;
+  const chip = Math.max(...buses.map((b) => heightOf(b.box)));
+  const y = mean(buses.map((b) => b.y));
+  const icon = squareAround(mean(buses.map((b) => b.x)), y, chip);
+  const rows = Math.min(
+    buses.length,
+    bubbleRows({ room: heightOf(area), chip, gap, padding }),
+  );
+  const { across, down } = bubbleSize(
+    buses.map((b) => b.box),
+    rows,
+    spacing,
+  );
+  const fitsRight = icon.right + gap + across <= area.right;
+  const left = fitsRight ? icon.right + gap : icon.left - gap - across;
+  const top = y - down / 2;
+  const box = { left, top, right: left + across, bottom: top + down };
+  return { buses, icon, box: keptInside(box, area), rows };
+}
+
+function footprint<T extends PlacedChip>(
+  buses: T[],
+  area: Box,
+  spacing: Spacing,
+): { buses: T[]; box: Box; bubble: Bubble<T> | null } {
+  const boxes = buses.map((b) => b.box);
+  const bubble = buses.length > 1 ? placeBubble(buses, area, spacing) : null;
+  const all = bubble ? [bubble.icon, bubble.box] : boxes;
+  const box = {
+    left: Math.min(...all.map((b) => b.left)),
+    top: Math.min(...all.map((b) => b.top)),
+    right: Math.max(...all.map((b) => b.right)),
+    bottom: Math.max(...all.map((b) => b.bottom)),
+  };
+  return { buses, box, bubble };
+}
+
+export function mergeBuses<T extends PlacedChip>({
+  buses,
+  area,
+  spacing,
+}: {
+  buses: T[];
+  area: Box;
+  spacing: Spacing;
+}): Bubble<T>[] {
+  let marks = buses.map((b) => footprint([b], area, spacing));
+  for (;;) {
+    const joined = overlapGroups(marks);
+    if (joined.length === marks.length) {
+      return marks.flatMap((m) => (m.bubble ? [m.bubble] : []));
+    }
+    marks = joined.map((j) =>
+      footprint(
+        j.flatMap((m) => m.buses),
+        area,
+        spacing,
+      ),
+    );
+  }
 }
