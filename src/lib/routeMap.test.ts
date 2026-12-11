@@ -116,17 +116,20 @@ test.each([
   { ageS: 61, icons: ["bus:old:5068 · EAL-0573"] },
   { ageS: 300, icons: ["bus:old:5068 · EAL-0573"] },
   { ageS: 301, icons: [] },
-])("an open row's bus $ageS s old draws $icons, route before plate", ({ ageS, icons }) => {
-  const map = rowMap({
-    lines: [],
-    routeId: "LHY30101",
-    routeNo: "5068",
-    here: { lon: 121.3, lat: 24.97 },
-    bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
-  });
+])(
+  "an open row's bus $ageS s old draws $icons, route before plate",
+  ({ ageS, icons }) => {
+    const map = rowMap({
+      lines: [],
+      routeId: "LHY30101",
+      routeNo: "5068",
+      here: { lon: 121.3, lat: 24.97 },
+      bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
+    });
 
-  expect(map.buses.features.map((f) => f.properties.icon)).toEqual(icons);
-});
+    expect(map.buses.features.map((f) => f.properties.icon)).toEqual(icons);
+  },
+);
 
 test("an open row draws its Direction's line and frames the Station and bus", () => {
   const map = rowMap({
