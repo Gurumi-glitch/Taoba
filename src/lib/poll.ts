@@ -29,6 +29,7 @@ export function poll(
   let halted = false;
 
   async function run(priority: Priority): Promise<void> {
+    if (stopped) return;
     clearTimeout(timer);
     const mine = ++latest;
     const isLatest = () => !stopped && mine === latest;

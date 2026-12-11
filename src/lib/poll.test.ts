@@ -109,11 +109,13 @@ test("now() refreshes at once and resets the retry interval", async () => {
   poller.stop();
 });
 
-test("stop() ends every refresh, a pending one included", async () => {
+test("stop() ends every refresh, a pending one and now() included", async () => {
   const refresh = refreshAnswering();
   const poller = poll(refresh, 20_000);
   poller.stop();
+  poller.now();
 
+  expect(refresh).toHaveBeenCalledTimes(1);
   expect(await callsAfter(refresh, 3600)).toBe(0);
 });
 
