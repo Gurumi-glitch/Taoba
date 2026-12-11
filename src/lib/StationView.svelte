@@ -111,6 +111,7 @@
         ? rowMap({
             lines,
             routeId: opened.routeId,
+            routeNo: opened.routeNo,
             here: shown.position,
             bus:
               vehicle && busAgeS !== null

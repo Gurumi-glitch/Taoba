@@ -93,11 +93,11 @@ test("the Stops of the selected Direction are points", () => {
 test("buses are normal up to 60 s of position age, grey to 5 min, hidden after", () => {
   const map = routeMap({ direction: go, lines, elapsedS: 0 });
 
-  expect(map.buses.features.map((f) => f.properties)).toEqual([
-    { plate: "A", icon: "bus:fresh:A" },
-    { plate: "B", icon: "bus:fresh:B" },
-    { plate: "C", icon: "bus:old:C" },
-    { plate: "D", icon: "bus:old:D" },
+  expect(map.buses.features.map((f) => f.properties.icon)).toEqual([
+    "bus:fresh:A",
+    "bus:fresh:B",
+    "bus:old:C",
+    "bus:old:D",
   ]);
 });
 
@@ -112,14 +112,15 @@ test("a bus ages while the fetched data gets older", () => {
 });
 
 test.each([
-  { ageS: 60, icons: ["bus:fresh:EAL-0573"] },
-  { ageS: 61, icons: ["bus:old:EAL-0573"] },
-  { ageS: 300, icons: ["bus:old:EAL-0573"] },
+  { ageS: 60, icons: ["bus:fresh:5068 · EAL-0573"] },
+  { ageS: 61, icons: ["bus:old:5068 · EAL-0573"] },
+  { ageS: 300, icons: ["bus:old:5068 · EAL-0573"] },
   { ageS: 301, icons: [] },
-])("an open row's bus $ageS s old draws $icons", ({ ageS, icons }) => {
+])("an open row's bus $ageS s old draws $icons, route before plate", ({ ageS, icons }) => {
   const map = rowMap({
     lines: [],
     routeId: "LHY30101",
+    routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
     bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS },
   });
@@ -131,6 +132,7 @@ test("an open row draws its Direction's line and frames the Station and bus", ()
   const map = rowMap({
     lines,
     routeId: "LHY30101",
+    routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
     bus: { plate: "EAL-0573", position: { lon: 121.24, lat: 24.96 }, ageS: 9 },
   });
@@ -146,6 +148,7 @@ test("an open row without a bus draws its line and frames nothing", () => {
   const map = rowMap({
     lines,
     routeId: "LHY30101",
+    routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
     bus: null,
   });

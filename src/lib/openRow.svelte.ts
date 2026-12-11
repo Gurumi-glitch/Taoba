@@ -4,7 +4,7 @@ import { pollCommand } from "./poll";
 
 const CHECK_MS = 60_000;
 
-type Target = Pick<Row, "routeGroup" | "routeId" | "stopId">;
+type Target = Pick<Row, "routeGroup" | "routeId" | "routeNo" | "stopId">;
 
 export class OpenRow {
   opened = $state<Target | null>(null);
@@ -51,6 +51,7 @@ export class OpenRow {
       : {
           routeGroup: row.routeGroup,
           routeId: row.routeId,
+          routeNo: row.routeNo,
           stopId: row.stopId,
         };
   }

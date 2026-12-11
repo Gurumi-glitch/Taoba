@@ -15,7 +15,7 @@ type BusIcon = `bus:${"fresh" | "old"}:${string}`;
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint>;
-  buses: FeatureCollection<GeoJSONPoint, { plate: string; icon: BusIcon }>;
+  buses: FeatureCollection<GeoJSONPoint, { icon: BusIcon }>;
   bounds: [southWest: [number, number], northEast: [number, number]] | null;
 };
 
@@ -23,10 +23,10 @@ function point(p: Point): [number, number] {
   return [p.lon, p.lat];
 }
 
-function busIcon(plate: string, ageS: number): BusIcon | null {
+function busIcon(chip: string, ageS: number): BusIcon | null {
   const freshness = freshnessOf(ageS * MS_PER_SECOND);
   if (freshness === "stale") return null;
-  return `bus:${freshness === "fresh" ? "fresh" : "old"}:${plate}`;
+  return `bus:${freshness === "fresh" ? "fresh" : "old"}:${chip}`;
 }
 
 export function boundsOf(points: Point[]): RouteMap["bounds"] {
@@ -40,31 +40,34 @@ export function boundsOf(points: Point[]): RouteMap["bounds"] {
 }
 
 function busFeature(
-  plate: string,
+  chip: string,
   position: Point,
   ageS: number,
 ): RouteMap["buses"]["features"][number] | null {
-  const icon = busIcon(plate, ageS);
+  const icon = busIcon(chip, ageS);
   if (!icon) return null;
   return {
     type: "Feature",
     geometry: { type: "Point", coordinates: point(position) },
-    properties: { plate, icon },
+    properties: { icon },
   };
 }
 
 export function rowMap({
   lines,
   routeId,
+  routeNo,
   here,
   bus,
 }: {
   lines: RouteLine[];
   routeId: RouteId;
+  routeNo: string;
   here: Point;
   bus: { plate: string; position: Point; ageS: number } | null;
 }): RouteMap {
-  const feature = bus && busFeature(bus.plate, bus.position, bus.ageS);
+  const feature =
+    bus && busFeature(`${routeNo} · ${bus.plate}`, bus.position, bus.ageS);
   return {
     lines: {
       type: "FeatureCollection",
@@ -144,16 +147,16 @@ export function token(map: Map, name: string): string {
 }
 
 function drawBus(map: Map, icon: string): ImageData | null {
-  const [, age, plate] = icon.split(":");
+  const [, age, chip] = icon.split(":");
   const ratio = window.devicePixelRatio || 1;
   const ctx = document.createElement("canvas").getContext("2d");
-  if (!ctx || plate === undefined) return null;
+  if (!ctx || chip === undefined) return null;
   const font = `${BUS_PLATE_FONT} ${token(map, "--font-sans")}`;
   ctx.font = font;
   const gap = parseFloat(token(map, "--space-1"));
   const textX = BUS_ICON_INSET_PX + BUS_ICON_PX + gap;
   const w = Math.ceil(
-    textX + ctx.measureText(plate).width + parseFloat(token(map, "--space-2")),
+    textX + ctx.measureText(chip).width + parseFloat(token(map, "--space-2")),
   );
   const h = BUS_CHIP_HEIGHT_PX;
   const [, dy = "0", blur = "0", ...color] = token(map, "--shadow-float").split(
@@ -185,7 +188,7 @@ function drawBus(map: Map, icon: string): ImageData | null {
   ctx.fillStyle = ink;
   ctx.font = font;
   ctx.textBaseline = "middle";
-  ctx.fillText(plate, textX, h / 2);
+  ctx.fillText(chip, textX, h / 2);
   return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
 }
 
