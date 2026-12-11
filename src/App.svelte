@@ -55,6 +55,7 @@
   let innerWidth = $state(window.innerWidth);
   let sheetHeight = $state(0);
   let sheetStop = $state<Stop>("half");
+  let panel = $state<HTMLElement>();
   let station = $state<Station | null>(null);
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
@@ -162,6 +163,7 @@
     pole = null;
     stationBus = null;
     sheetStop = "half";
+    if (panel) panel.scrollTop = 0;
   }
 
   function openRoute(target: RouteTarget): void {
@@ -412,7 +414,7 @@
 
 <main class="tb-app frame">
   {#if layout === "desktop"}
-    <aside class="tb-panel panel" aria-label="站牌與路線">
+    <aside class="tb-panel panel" aria-label="站牌與路線" bind:this={panel}>
       <div class="search-slot">{@render searchBox()}</div>
       {@render content()}
     </aside>

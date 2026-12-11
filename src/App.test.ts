@@ -542,6 +542,21 @@ test("on a desktop the 附近 tab closes the Station", async () => {
   ).toBeTruthy();
 });
 
+test("on a desktop the 附近 tab shows the panel from its top", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+  panel.scrollTop = 300;
+
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+
+  expect(panel.scrollTop).toBe(0);
+});
+
 test("tapping a route number opens its route in the sheet, and back returns", async () => {
   render(App);
   await fireEvent.click(
