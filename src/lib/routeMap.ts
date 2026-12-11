@@ -11,11 +11,12 @@ import type { Theme } from "./MapView.svelte";
 import { MS_PER_SECOND } from "./units";
 
 type BusIcon = `bus:${"fresh" | "old"}:${string}`;
+type ChipAnchor = "left" | "right";
 
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint>;
-  buses: FeatureCollection<GeoJSONPoint, { icon: BusIcon }>;
+  buses: FeatureCollection<GeoJSONPoint, { icon: BusIcon; anchor: ChipAnchor }>;
   bounds: [southWest: [number, number], northEast: [number, number]] | null;
 };
 
@@ -39,17 +40,29 @@ export function boundsOf(points: Point[]): RouteMap["bounds"] {
   ];
 }
 
-function busFeature(
-  chip: string,
-  position: Point,
-  ageS: number,
-): RouteMap["buses"]["features"][number] | null {
+function chipAnchor(at: Point, bounds: RouteMap["bounds"]): ChipAnchor {
+  if (!bounds) return "left";
+  const [[west], [east]] = bounds;
+  return at.lon > (west + east) / 2 ? "right" : "left";
+}
+
+function busFeature({
+  chip,
+  position,
+  ageS,
+  bounds,
+}: {
+  chip: string;
+  position: Point;
+  ageS: number;
+  bounds: RouteMap["bounds"];
+}): RouteMap["buses"]["features"][number] | null {
   const icon = busIcon(chip, ageS);
   if (!icon) return null;
   return {
     type: "Feature",
     geometry: { type: "Point", coordinates: point(position) },
-    properties: { icon },
+    properties: { icon, anchor: chipAnchor(position, bounds) },
   };
 }
 
@@ -66,8 +79,15 @@ export function rowMap({
   here: Point;
   bus: { plate: string; position: Point; ageS: number } | null;
 }): RouteMap {
+  const bounds = bus ? boundsOf([here, bus.position]) : null;
   const feature =
-    bus && busFeature(`${routeNo} · ${bus.plate}`, bus.position, bus.ageS);
+    bus &&
+    busFeature({
+      chip: `${routeNo} · ${bus.plate}`,
+      position: bus.position,
+      ageS: bus.ageS,
+      bounds,
+    });
   return {
     lines: {
       type: "FeatureCollection",
@@ -81,7 +101,7 @@ export function rowMap({
     },
     stops: { type: "FeatureCollection", features: [] },
     buses: { type: "FeatureCollection", features: feature ? [feature] : [] },
-    bounds: bus ? boundsOf([here, bus.position]) : null,
+    bounds,
   };
 }
 
@@ -94,10 +114,17 @@ export function routeMap({
   lines: RouteLine[];
   elapsedS: number;
 }): RouteMap {
-  const buses = direction.vehicles.flatMap(
-    (v) => busFeature(v.plate, v.position, v.positionAgeS + elapsedS) ?? [],
-  );
   const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const bounds = boundsOf(selected.flatMap((l) => l.points));
+  const buses = direction.vehicles.flatMap(
+    (v) =>
+      busFeature({
+        chip: v.plate,
+        position: v.position,
+        ageS: v.positionAgeS + elapsedS,
+        bounds,
+      }) ?? [],
+  );
   return {
     lines: {
       type: "FeatureCollection",
@@ -116,7 +143,7 @@ export function routeMap({
       })),
     },
     buses: { type: "FeatureCollection", features: buses },
-    bounds: boundsOf(selected.flatMap((l) => l.points)),
+    bounds,
   };
 }
 
@@ -232,7 +259,7 @@ function addLayers(map: Map): void {
     id: "route-buses",
     type: "symbol",
     source: "route-buses",
-    layout: { "icon-allow-overlap": true, "icon-anchor": "top-left" },
+    layout: { "icon-anchor": ["get", "anchor"] },
   });
   map.on("styleimagemissing", ({ id }) => {
     const image = id.startsWith("bus:") ? drawBus(map, id) : null;

@@ -160,3 +160,20 @@ test("an open row without a bus draws its line and frames nothing", () => {
   expect(map.buses.features).toEqual([]);
   expect(map.bounds).toBeNull();
 });
+
+test("a bus's chip hangs toward the middle of the route, off neither end", () => {
+  const ends: Direction = {
+    ...go,
+    vehicles: [
+      { ...vehicle("WEST", 0), position: { lon: 121.23, lat: 24.95 } },
+      { ...vehicle("EAST", 0), position: { lon: 121.31, lat: 24.99 } },
+    ],
+  };
+
+  const map = routeMap({ direction: ends, lines, elapsedS: 0 });
+
+  expect(map.buses.features.map((f) => f.properties.anchor)).toEqual([
+    "left",
+    "right",
+  ]);
+});
