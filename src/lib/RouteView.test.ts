@@ -9,6 +9,7 @@ import type {
   Vehicle,
 } from "./bindings/ipc";
 import RouteView from "./RouteView.svelte";
+import type { RouteMap } from "./routeMap";
 
 const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
 
@@ -217,6 +218,38 @@ test("refreshes the route every 20 s", async () => {
   expect(routeCalls).toBe(1);
   await vi.advanceTimersByTimeAsync(1);
   expect(routeCalls).toBe(2);
+});
+
+test("the Map gets a new route only when a bus turns grey, not each second", async () => {
+  vi.useFakeTimers();
+  served = {
+    ...route,
+    directions: [
+      { ...go, vehicles: [bus("EAL-0565", 55, 0), bus("698-U7", 120, 3)] },
+      back,
+    ],
+  };
+  const handed: RouteMap[] = [];
+  render(RouteView, {
+    props: {
+      target,
+      onback: () => {},
+      get map() {
+        return handed.at(-1) ?? null;
+      },
+      set map(next) {
+        if (next) handed.push(next);
+      },
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const first = handed.length;
+
+  await vi.advanceTimersByTimeAsync(10_000);
+
+  expect(handed.slice(first).map((m) => m.buses.map((b) => b.old))).toEqual([
+    [true, true],
+  ]);
 });
 
 test("says why updates fail after 60 s, and 立即更新 fetches at once", async () => {

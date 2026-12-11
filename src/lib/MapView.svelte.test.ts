@@ -637,3 +637,32 @@ test("after a Direction switch, a sheet move frames the new Direction", async ()
 
   expect(map?.camera.center).toEqual(back);
 });
+
+test("new buses on the same route keep its sources and padding", async () => {
+  const bounds = (): RouteMap["bounds"] => [
+    [121.2, 24.9],
+    [121.3, 25],
+  ];
+  const { view, map, props } = showRoute({
+    stops: stopsAt([121.3]),
+    bounds: bounds(),
+  });
+  await tick();
+  if (!map) throw new Error("no map");
+  const setPadding = vi.spyOn(map, "setPadding");
+  const setData = vi.fn();
+  for (const source of Object.values(map.sources)) source.setData = setData;
+
+  props.route = props.route && {
+    ...props.route,
+    bounds: bounds(),
+    buses: [busAt("EAL-0565", 121.25)],
+  };
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["EAL-0565"]);
+  expect({
+    setPadding: setPadding.mock.calls.length,
+    setData: setData.mock.calls.length,
+  }).toEqual({ setPadding: 0, setData: 0 });
+});

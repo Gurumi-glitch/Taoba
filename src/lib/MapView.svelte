@@ -122,6 +122,7 @@
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
+  let padded: { top: number; bottom: number } | null = null;
   let framed: { key: string; coveredBottomPx: number } | null = null;
   let beforeFrame: { center: LngLat; zoom: number } | null = null;
   let movedTo: {
@@ -195,8 +196,13 @@
     }
   });
 
+  const routeLines = $derived(route?.lines);
+  const routeStops = $derived(route?.stops);
+
   $effect(() => {
-    if (map && loaded) showRoute(map, route);
+    if (map && loaded) {
+      showRoute(map, { lines: routeLines, stops: routeStops });
+    }
   });
 
   const lettered = $derived(poles.filter((p) => p.letter));
@@ -214,12 +220,10 @@
   $effect(() => {
     if (!map || !hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
-    map.setPadding({
-      top,
-      right: 0,
-      bottom: coveredBottomPx,
-      left: 0,
-    });
+    if (padded?.top !== top || padded.bottom !== coveredBottomPx) {
+      padded = { top, bottom: coveredBottomPx };
+      map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
+    }
     if (!frameBox) {
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;

@@ -36,9 +36,11 @@ export class OpenRow {
       ? this.evidence.vehicle.positionAgeS + this.elapsedS
       : null,
   );
+  #busFreshness = $derived(
+    this.#busAgeS === null ? null : freshnessOf(this.#busAgeS * MS_PER_SECOND),
+  );
   aging = $derived(
-    this.#busAgeS !== null &&
-      freshnessOf(this.#busAgeS * MS_PER_SECOND) !== "fresh"
+    this.#busAgeS !== null && this.#busFreshness !== "fresh"
       ? positionAge(this.#busAgeS)
       : null,
   );
@@ -105,11 +107,11 @@ export class OpenRow {
       routeNo: opened.routeNo,
       here: opened.here,
       bus:
-        vehicle && this.#busAgeS !== null
+        vehicle && this.#busFreshness !== null
           ? {
               plate: vehicle.plate,
               position: vehicle.position,
-              ageS: this.#busAgeS,
+              freshness: this.#busFreshness,
             }
           : null,
     });

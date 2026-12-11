@@ -19,7 +19,12 @@
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
-  import { routeMap, type RouteMap } from "./routeMap";
+  import {
+    routeBuses,
+    routeShape,
+    type MapBus,
+    type RouteMap,
+  } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
@@ -66,10 +71,22 @@
       live.answer?.directions[0],
   );
 
+  const shape = $derived(direction ? routeShape({ direction, lines }) : null);
+  const drawnBuses = $derived(
+    JSON.stringify(
+      direction && shape
+        ? routeBuses({
+            vehicles: direction.vehicles,
+            elapsedS: live.elapsedS,
+            bounds: shape.bounds,
+          })
+        : [],
+    ),
+  );
+
   $effect(() => {
-    map = direction
-      ? routeMap({ direction, lines, elapsedS: live.elapsedS })
-      : null;
+    const buses: MapBus[] = JSON.parse(drawnBuses);
+    map = shape ? { ...shape, buses } : null;
   });
 
   type Item =
