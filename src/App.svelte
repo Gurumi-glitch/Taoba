@@ -62,6 +62,7 @@
   import type { StarTarget } from "./lib/Star.svelte";
   import StationHead from "./lib/StationHead.svelte";
   import StationView from "./lib/StationView.svelte";
+  import ViewHead from "./lib/ViewHead.svelte";
 
   const DESKTOP_PANEL_PX = 400;
   const DESKTOP_MAP_MIN_PX = 560;
@@ -614,27 +615,7 @@
 {/snippet}
 
 {#snippet settingsHead()}
-  <div class="tb-viewhead">
-    <button
-      class="tb-iconbtn"
-      type="button"
-      aria-label="返回"
-      onclick={() => close("settings")}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m15 18-6-6 6-6"></path>
-      </svg>
-    </button>
-    <h1 class="title settings-title">設定</h1>
-  </div>
+  <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
 {/snippet}
 
 {#snippet tabs()}
@@ -853,12 +834,6 @@
   }
   .tb-search .tb-btn.cancel {
     min-height: var(--target-min);
-  }
-  .settings-title {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    padding-left: var(--space-1);
   }
   .search-over-map {
     position: absolute;
