@@ -2039,6 +2039,26 @@ test("the 我這站 row shows that Stop's plate, position age and 已過 line", 
   expect(within(mine()).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
 });
 
+test("an aging bus position shows once in the 我這站 row, on the plate line", async () => {
+  routeAnswer = route1({
+    cityHall: BACKED_BY_2518,
+    vehicles: ROUTE_1_VEHICLES.map((v) =>
+      v.plate === "EAL-2518" ? { ...v, positionAgeS: 64 } : v,
+    ),
+  });
+  taipeiTime("2026-12-12T08:00:00");
+  render(App);
+  await fireEvent.click(navItem("候車"));
+  const all = await screen.findByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+  await screen.findByRole("region", { name: "我這站" });
+
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+
+  expect(within(mine()).getByText("車牌 EAL-2518 · 位置 64 秒前")).toBeTruthy();
+  expect(within(mine()).getAllByText(/位置 64 秒前/)).toHaveLength(1);
+});
+
 test("等候中 › only switches to 候車; 改等這站 replaces the Wait with no confirm", async () => {
   routeAnswer = ROUTE_T105_TWO_STOPS;
   taipeiTime("2026-12-12T08:00:00");
