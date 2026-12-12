@@ -357,13 +357,19 @@
     };
   }
 
-  function pin(node: HTMLElement, at: Point) {
+  type Pinned = { at: Point; besideLetters?: boolean };
+
+  function pin(node: HTMLElement, { at, besideLetters = false }: Pinned) {
     if (!map) return;
-    const marker = new Marker({ element: node })
+    const marker = new Marker({
+      element: node,
+      anchor: besideLetters ? "right" : "center",
+      offset: [besideLetters ? -POLE_MARKER_PX : 0, 0],
+    })
       .setLngLat([at.lon, at.lat])
       .addTo(map);
     return {
-      update: (next: Point) => marker.setLngLat([next.lon, next.lat]),
+      update: (next: Pinned) => marker.setLngLat([next.at.lon, next.at.lat]),
       destroy: () => marker.remove(),
     };
   }
@@ -415,16 +421,31 @@
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
   {#if map}
-    {#if open.kind === "station" && open.station && lettered.length === 0}
+    {#if open.kind === "station" && open.station}
       <div
-        class="tb-stopdot is-here station"
+        class="tb-station station"
         role="img"
         aria-label={open.station.name}
-        use:pin={open.station.position}
+        use:pin={{
+          at: open.station.position,
+          besideLetters: lettered.length > 0,
+        }}
       >
-        {#if layout === "desktop"}
-          <span class="caption name">{open.station.name}</span>
-        {/if}
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+          ></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        {open.station.name}
       </div>
     {/if}
     <MapStations
@@ -439,7 +460,7 @@
         class="tb-userdot"
         role="img"
         aria-label="你的位置"
-        use:pin={rider.at}
+        use:pin={{ at: rider.at }}
       ></div>
     {/if}
   {/if}
@@ -558,20 +579,7 @@
     bottom: 0;
   }
   .station {
-    position: relative;
-    padding: 0;
-    cursor: pointer;
-  }
-  .name {
-    position: absolute;
-    top: 50%;
-    left: calc(100% + var(--space-1));
-    transform: translateY(-50%);
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    white-space: nowrap;
+    font-family: var(--font-sans);
   }
   .search-area {
     position: absolute;

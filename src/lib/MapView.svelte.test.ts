@@ -290,6 +290,25 @@ test("an open Station hides the other Stations and marks its own place", () => {
   expect(screen.getByRole("img", { name: "東山里" })).toBeTruthy();
 });
 
+test("an open Station with lettered Poles draws its name pill beside them", () => {
+  showMap(
+    "light",
+    { kind: "none" },
+    {
+      poles: POLES_25_M_APART,
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.9893, lon: 121.3136 } },
+      },
+    },
+  );
+
+  const pill = screen.getByRole("img", { name: "東山里" });
+  expect(pill.classList).toContain("tb-station");
+  expect(pill.textContent?.trim()).toBe("東山里");
+  expect(screen.getByRole("button", { name: "只看站牌柱 A 的車" })).toBeTruthy();
+});
+
 test("an open route hides the Stations", () => {
   showMap(
     "dark",
