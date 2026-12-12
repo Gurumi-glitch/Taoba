@@ -2970,16 +2970,12 @@ mod tests {
         assert_eq!(rig.times_at(SCH_CHANGE)[0], 1);
     }
 
-    #[tokio::test]
-    async fn a_tap_on_an_expired_session_does_not_wait_for_a_cross_check() {
-        let dir = TempDir::new().unwrap();
-        let rig = Rig::new(&dir, &json!([])).await;
-        rig.check_routes(4).await;
-        for endpoint in [ROUTE_LIVE, STOP_ARRIVALS] {
+    async fn expire_the_session(rig: &Rig, stop_arrivals_refused: u64) {
+        for (endpoint, times) in [(ROUTE_LIVE, 1), (STOP_ARRIVALS, stop_arrivals_refused)] {
             Mock::given(method("POST"))
                 .and(path(endpoint))
                 .respond_with(ResponseTemplate::new(403))
-                .up_to_n_times(1)
+                .up_to_n_times(times)
                 .with_priority(1)
                 .mount(&rig.site)
                 .await;
@@ -2990,15 +2986,66 @@ mod tests {
             .with_priority(1)
             .mount(&rig.site)
             .await;
+    }
+
+    #[tokio::test]
+    async fn a_tap_on_an_expired_session_does_not_wait_for_a_cross_check() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.check_routes(4).await;
+        expire_the_session(&rig, 1).await;
         let expired_check = async {
             run_check_route(&rig.app, "R4").await.unwrap();
         };
 
         side_by_side(&rig.clock, expired_check, open_13209_after_1_s(&rig)).await;
 
-        let loads = rig.site.received_requests().await.unwrap();
-        let loads = loads.iter().filter(|r| r.url.path() == "/ibusWeb/");
-        assert_eq!(loads.count(), 2);
+        assert_eq!(session_loads(&rig.site).await, 2);
+    }
+
+    #[tokio::test]
+    async fn two_taps_and_a_cross_check_on_one_expired_session_reload_it_once() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.check_routes(4).await;
+        expire_the_session(&rig, 2).await;
+        let expired_check = async {
+            run_check_route(&rig.app, "R4").await.unwrap();
+        };
+        let taps = async {
+            rig.sleep_s(1).await;
+            let open = |stop: &str| {
+                let stop = StopId(stop.to_owned());
+                station(rig.app.state(), rig.app.state(), stop, TAP)
+            };
+            let (a, b) = tokio::join!(open("13209"), open("13210"));
+            to_ui(a).unwrap();
+            to_ui(b).unwrap();
+        };
+
+        side_by_side(&rig.clock, expired_check, taps).await;
+
+        assert_eq!(session_loads(&rig.site).await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_cross_check_takes_no_slot_for_a_session_a_tap_renewed() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.check_routes(4).await;
+        expire_the_session(&rig, 1).await;
+        let expired_check = async {
+            run_check_route(&rig.app, "R4").await.unwrap();
+            for route in 5..9 {
+                run_check_route(&rig.app, &format!("R{route}"))
+                    .await
+                    .unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, expired_check, open_13209_after_1_s(&rig)).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 60, 60, 60, 61, 61]);
     }
 
     async fn tap_a_row_after_1_s(rig: &Rig) {

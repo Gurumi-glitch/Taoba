@@ -98,7 +98,18 @@ impl Schedule {
     }
 
     pub async fn slot(&self, purpose: Purpose) -> Result<(), Error> {
-        while let Some(free_at) = self.take(purpose) {
+        self.slot_while(purpose, || true).await
+    }
+
+    pub async fn slot_while(
+        &self,
+        purpose: Purpose,
+        needed: impl Fn() -> bool,
+    ) -> Result<(), Error> {
+        while needed() {
+            let Some(free_at) = self.take(purpose) else {
+                return Ok(());
+            };
             if matches!(purpose, Purpose::TripChange) {
                 tracing::debug!("{purpose:?} request skipped: no slot until {free_at:?}");
                 return Err(Error::Busy);
