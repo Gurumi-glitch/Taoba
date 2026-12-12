@@ -1578,6 +1578,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn trip_changes_that_fail_to_arrive_again_keep_the_known_ones() {
+        let (site, app) = trip_change_app().await;
+        station_at(&app, &site, "2026-12-10T18:00:00").await;
+        Mock::given(method("POST"))
+            .and(path(SCH_CHANGE))
+            .respond_with(ResponseTemplate::new(503))
+            .with_priority(1)
+            .mount(&site)
+            .await;
+
+        let station = station_at(&app, &site, "2026-12-10T18:05:00").await;
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({
+                "kind": "cancelled",
+                "at": {"hour": 18, "minute": 15},
+                "next": {"hour": 18, "minute": 45},
+                "reason": "駕駛臨時急事",
+            })
+        );
+    }
+
+    #[tokio::test]
     async fn reasons_are_asked_for_a_cancelled_row_and_kept_30_minutes() {
         let (site, app) = trip_change_app().await;
 
@@ -3181,6 +3205,49 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
+    async fn answer_13209_at_clock_time(rig: &Rig) {
+        let clock = Arc::clone(&rig.clock);
+        let arrivals = move |_: &wiremock::Request| {
+            let s = clock.now().as_secs();
+            let server_time = format!("2026-12-10T18:{:02}:{:02}", s / 60, s % 60);
+            let answer = station_101_waits_for(&server_time, "27分");
+            ResponseTemplate::new(200).set_body_json(answer)
+        };
+        Mock::given(method("POST"))
+            .and(path(STOP_ARRIVALS))
+            .respond_with(arrivals)
+            .with_priority(1)
+            .mount(&rig.site)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn trip_changes_that_failed_are_asked_again_only_after_5_minutes() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::with_sch_change(&dir, &json!([]), ResponseTemplate::new(503)).await;
+        answer_13209_at_clock_time(&rig).await;
+        let polls = async {
+            for _ in 0..17 {
+                let stop = StopId("13209".to_owned());
+                station(rig.app.state(), rig.app.state(), stop, POLL)
+                    .await
+                    .unwrap();
+                rig.sleep_s(20).await;
+            }
+        };
+
+        side_by_side(&rig.clock, polls, async {}).await;
+
+        let mut asked = rig.times_at(SCH_CHANGE);
+        asked.dedup();
+        assert_eq!(
+            asked,
+            [0, 300],
+            "getSchChange at {:?}",
+            rig.times_at(SCH_CHANGE)
+        );
+    }
+
     async fn search_after_1_s(rig: &Rig) {
         rig.sleep_s(1).await;
         let typed = rig.clock.now();
@@ -3252,6 +3319,39 @@ mod tests {
 
         assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
         assert_eq!(rig.times_at(SCH_CHANGE), [0]);
+    }
+
+    #[tokio::test]
+    async fn trip_changes_skipped_for_no_slot_are_asked_on_the_next_refresh() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let refreshes = async {
+            for group in 0..9 {
+                let group = RouteGroup(format!("R{group}"));
+                route(
+                    rig.app.state(),
+                    rig.app.state(),
+                    rig.app.state(),
+                    group,
+                    TAP,
+                )
+                .await
+                .unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
+        let refresh = async {
+            rig.sleep_s(60).await;
+            let stop = StopId("13209".to_owned());
+            station(rig.app.state(), rig.app.state(), stop, POLL)
+                .await
+                .unwrap();
+        };
+
+        side_by_side(&rig.clock, refresh, async {}).await;
+
+        assert_eq!(rig.times_at(SCH_CHANGE), [0, 61, 61, 61]);
     }
 
     #[test]
