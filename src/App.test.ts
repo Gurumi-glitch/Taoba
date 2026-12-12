@@ -14,6 +14,7 @@ import App from "./App.svelte";
 import { taipeiDate } from "./lib/timetable";
 import type {
   CommandError,
+  Eta,
   Evidence,
   Favorite,
   ListedRoute,
@@ -21,7 +22,9 @@ import type {
   Nearby,
   Point,
   Route,
+  RouteStop,
   Station,
+  Vehicle,
 } from "./lib/bindings/ipc";
 
 const AROUND_STATION: Nearby = {
@@ -2172,4 +2175,379 @@ test("on a desktop the 候車 tab carries the same dot while a Wait runs", async
   await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
 
   expect(screen.getByRole("tab", { name: "候車，等候中" })).toBeTruthy();
+});
+
+const ROUTE_1_TOWARD_DOME_FROM_STOP_17: [string, string][] = [
+  ["1040", "內壢火車站"],
+  ["1041", "內壢"],
+  ["1043", "漁管處"],
+  ["1044", "桃園醫院"],
+  ["1141", "中華龍壽街口"],
+  ["1048", "龍祥里"],
+  ["1051", "高城居易社區"],
+  ["1053", "中華路"],
+  ["1054", "明光社區"],
+  ["1056", "茄苳溪"],
+  ["38999", "輝煌世紀"],
+  ["1058", "宏太社區"],
+  ["1060", "武陵高中"],
+  ["1203", "新名人賞"],
+  ["1063", "中山國小"],
+  ["1067", "中山中平路口"],
+  ["1070", "中山正光路口"],
+  ["1074", "土地改革館"],
+  ["1077", "桃園市政府"],
+  ["1081", "中山育樂街口"],
+];
+
+const CITY_HALL: Point = { lat: 24.991764, lon: 121.301789 };
+
+const ROUTE_1_VEHICLES: Vehicle[] = [
+  {
+    plate: "EAL-2518",
+    position: { lat: 24.989675, lon: 121.288321 },
+    gpsTime: "2026-12-10T08:40:07Z",
+    positionAgeS: 8,
+    afterStop: 13,
+    speedKmh: 0,
+  },
+  {
+    plate: "EAL-2513",
+    position: { lat: 24.973565, lon: 121.260381 },
+    gpsTime: "2026-12-10T08:40:00Z",
+    positionAgeS: 15,
+    afterStop: 0,
+    speedKmh: 17,
+  },
+  {
+    plate: "EAL-2512",
+    position: { lat: 24.977003, lon: 121.26923 },
+    gpsTime: "2026-12-10T08:40:15Z",
+    positionAgeS: 0,
+    afterStop: 3,
+    speedKmh: 0,
+  },
+];
+
+const BACKED_BY_2518: Pick<RouteStop, "eta" | "vehiclePlate" | "check"> = {
+  eta: { kind: "minutes", value: 5 },
+  vehiclePlate: "EAL-2518",
+  check: { kind: "backed", slip: null, stalledMinutes: null },
+};
+
+function route1({
+  cityHall,
+  vehicles = ROUTE_1_VEHICLES,
+}: {
+  cityHall: Pick<RouteStop, "eta" | "vehiclePlate" | "check">;
+  vehicles?: Vehicle[];
+}): Route {
+  const stops = ROUTE_1_TOWARD_DOME_FROM_STOP_17.map(
+    ([stopId, name]): RouteStop => ({
+      stopId,
+      name,
+      position: CITY_HALL,
+      eta: { kind: "noData" },
+      vehiclePlate: null,
+      check: { kind: "noVehicle" },
+      ...(stopId === "1077" ? cityHall : {}),
+    }),
+  );
+  return {
+    number: "1",
+    name: "中壢 - 桃園",
+    directions: [
+      { routeId: "LHY30101", destination: "桃園巨蛋", stops, vehicles },
+    ],
+    ageS: 0,
+  };
+}
+
+const WAIT_AT_CITY_HALL = {
+  routeGroup: "LHY30101,LHY30102",
+  routeId: "LHY30101",
+  routeNo: "1",
+  stopId: "1077",
+  stopName: "桃園市政府",
+  destination: "桃園巨蛋",
+  date: "2026-12-12",
+};
+
+function waitAtCityHall(cityHall: Route): HTMLElement {
+  routeAnswer = cityHall;
+  taipeiTime("2026-12-12T08:00:00");
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  return screen.getByRole("region", { name: "候車" });
+}
+
+test("a backed answer shows the plate, its position age, the Stops left and a dot track", async () => {
+  const card = waitAtCityHall(route1({ cityHall: BACKED_BY_2518 }));
+
+  expect(await within(card).findByText("5 分")).toBeTruthy();
+  expect(within(card).getByText("車牌 EAL-2518 · 位置 8 秒前")).toBeTruthy();
+  expect(within(card).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
+  expect(
+    within(card).getByRole("img", {
+      name: "車在新名人賞之後，還有 5 站到桃園市政府",
+    }),
+  ).toBeTruthy();
+});
+
+test("when the Backing vehicle changes between answers, the card follows the new plate", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(within(card).getByText("車牌 EAL-2518 · 位置 8 秒前")).toBeTruthy();
+
+  routeAnswer = route1({
+    cityHall: { ...BACKED_BY_2518, vehiclePlate: "EAL-2512" },
+    vehicles: ROUTE_1_VEHICLES.map((v) =>
+      v.plate === "EAL-2518" ? { ...v, afterStop: 19 } : v,
+    ),
+  });
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(within(card).getByText("車牌 EAL-2512 · 位置 0 秒前")).toBeTruthy();
+  expect(within(card).getByText("已過 桃園醫院 · 還有 15 站")).toBeTruthy();
+  expect(within(card).queryByRole("img")).toBeNull();
+});
+
+test("下一班 shows the next Vehicle behind as plate and Stop count", async () => {
+  const card = waitAtCityHall(route1({ cityHall: BACKED_BY_2518 }));
+
+  expect(await within(card).findByText("下一班")).toBeTruthy();
+  expect(within(card).getByText("EAL-2512・還有 15 站")).toBeTruthy();
+});
+
+test("下一班 is hidden when the card has no followed bus", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: {
+        eta: { kind: "minutes", value: 5 },
+        vehiclePlate: null,
+        check: { kind: "noVehicle" },
+      },
+    }),
+  );
+
+  expect(await within(card).findByText("5 分")).toBeTruthy();
+  expect(within(card).queryByText("下一班")).toBeNull();
+  expect(within(card).queryByText(/^車牌/)).toBeNull();
+});
+
+const IN_ETA = { selector: ".tb-eta *" };
+
+function bigEta(card: HTMLElement, text: string): Element | null {
+  return within(card).getByText(text, IN_ETA).closest(".tb-eta");
+}
+
+test("an Unchecked ETA shows in ink with the doubt line and no plate or progress", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: { ...BACKED_BY_2518, check: { kind: "unchecked" } },
+    }),
+  );
+
+  expect(await within(card).findByText("5 分")).toBeTruthy();
+  expect(within(card).getByText("網站預估，尚未核對車輛位置")).toBeTruthy();
+  expect(bigEta(card, "5 分")?.className).not.toMatch(/is-/);
+  expect(within(card).queryByText(/^車牌/)).toBeNull();
+  expect(within(card).queryByText(/^已過/)).toBeNull();
+  expect(within(card).queryByText("下一班")).toBeNull();
+});
+
+const NO_BUS: Pick<RouteStop, "vehiclePlate" | "check"> = {
+  vehiclePlate: null,
+  check: { kind: "noVehicle" },
+};
+
+test("a Scheduled time shows as a clock time in a dashed box labelled 依班表", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: { ...NO_BUS, eta: { kind: "scheduled", hour: 18, minute: 43 } },
+    }),
+  );
+
+  expect(await within(card).findByText("18:43")).toBeTruthy();
+  expect(bigEta(card, "18:43")?.classList.contains("is-sched")).toBe(true);
+  expect(within(card).getByText("依班表")).toBeTruthy();
+  expect(within(card).queryByText("班表．尚未發車")).toBeNull();
+});
+
+test("進站中 shows in large type with the bus on the Boarding stop's dot", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: { ...BACKED_BY_2518, eta: { kind: "atStop" } },
+      vehicles: ROUTE_1_VEHICLES.map((v) =>
+        v.plate === "EAL-2518" ? { ...v, afterStop: 17 } : v,
+      ),
+    }),
+  );
+
+  expect(await within(card).findByText("進站中", IN_ETA)).toBeTruthy();
+  expect(within(card).getByText("車牌 EAL-2518 · 位置 8 秒前")).toBeTruthy();
+  expect(
+    within(card).getByRole("img", { name: "車正在進桃園市政府" }),
+  ).toBeTruthy();
+  expect(within(card).queryByText(/^已過/)).toBeNull();
+});
+
+test.each([
+  { eta: { kind: "lastBusGone" }, shown: ["末班已過"] },
+  {
+    eta: { kind: "suspended", reason: "道路施工" },
+    shown: ["今日停駛", "道路施工"],
+  },
+  { eta: { kind: "noData" }, shown: ["無資料"] },
+] satisfies { eta: Eta; shown: string[] }[])(
+  "$shown.0 shows in the idle style and keeps the Wait",
+  async ({ eta, shown }) => {
+    const card = waitAtCityHall(route1({ cityHall: { ...NO_BUS, eta } }));
+
+    const [big = "", ...rest] = shown;
+    expect(await within(card).findByText(big, IN_ETA)).toBeTruthy();
+    expect(bigEta(card, big)?.classList.contains("is-idle")).toBe(true);
+    for (const text of rest) expect(within(card).getByText(text)).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "停止等候" })).toBeTruthy();
+    expect(storedWait()).toEqual(WAIT_AT_CITY_HALL);
+  },
+);
+
+test("a cancelled Trip shows as Stop rows show it, with the next departure", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: {
+        ...NO_BUS,
+        eta: {
+          kind: "cancelled",
+          at: { hour: 18, minute: 20 },
+          next: { hour: 18, minute: 40 },
+          reason: "車輛調度",
+        },
+      },
+    }),
+  );
+
+  expect(await within(card).findByText("18:20")).toBeTruthy();
+  expect(bigEta(card, "18:20")?.classList.contains("is-cancel")).toBe(true);
+  expect(within(card).getByText("取消．首站發車")).toBeTruthy();
+  expect(
+    within(card).getByText("原因：車輛調度．下一班 18:40（班表）"),
+  ).toBeTruthy();
+});
+
+test("stale data shows idle with its Data age and no countdown, then a skeleton after 5 minutes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+  await vi.advanceTimersByTimeAsync(0);
+  routeGate = new Promise(() => {});
+
+  await vi.advanceTimersByTimeAsync(75_000);
+
+  expect(bigEta(card, "5 分")?.classList.contains("is-stale")).toBe(true);
+  expect(within(card).getByText("75 秒前的資料")).toBeTruthy();
+  const plate = within(card).getByText("車牌 EAL-2518 · 位置 83 秒前");
+  expect(plate.classList.contains("old")).toBe(true);
+  expect(
+    within(card).getByRole("img", {
+      name: "83 秒前，車在新名人賞之後，還有 5 站到桃園市政府",
+    }),
+  ).toBeTruthy();
+
+  await vi.advanceTimersByTimeAsync(4 * 60_000);
+  expect(within(card).queryByText("5 分")).toBeNull();
+});
+
+test("an answer without the Boarding stop says so and offers 停止等候", async () => {
+  const listed = route1({ cityHall: BACKED_BY_2518 });
+  const card = waitAtCityHall({
+    ...listed,
+    directions: listed.directions.map((d) => ({
+      ...d,
+      stops: d.stops.filter((s) => s.stopId !== "1077"),
+    })),
+  });
+
+  expect(
+    await within(card).findByText("這條路線現在沒有這個站牌"),
+  ).toBeTruthy();
+  expect(within(card).getByRole("button", { name: "停止等候" })).toBeTruthy();
+  expect(within(card).queryByText("下一班")).toBeNull();
+});
+
+test("tapping the status line refreshes the card", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+  await vi.advanceTimersByTimeAsync(0);
+  routeGate = new Promise(() => {});
+  await vi.advanceTimersByTimeAsync(25_000);
+  routeGate = Promise.resolve();
+  routeAnswer = route1({
+    cityHall: { ...BACKED_BY_2518, eta: { kind: "minutes", value: 4 } },
+  });
+
+  await fireEvent.click(
+    within(card).getByRole("button", { name: /^25 秒前更新/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(sent.filter((s) => s.cmd === "route").at(-1)?.args).toEqual({
+    group: "LHY30101,LHY30102",
+    priority: "tap",
+  });
+  expect(within(card).getByText("4 分")).toBeTruthy();
+});
+
+test("the live region announces entering each of the four states once, and nothing for minutes", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  const region = screen.getByRole("status");
+  const announced: string[] = [];
+  new MutationObserver(() => {
+    const text = region.textContent?.trim() ?? "";
+    if (text) announced.push(text);
+  }).observe(region, { characterData: true, childList: true, subtree: true });
+
+  const etas: Eta[] = [
+    { kind: "minutes", value: 4 },
+    { kind: "arriving" },
+    { kind: "arriving" },
+    { kind: "atStop" },
+    { kind: "lastBusGone" },
+    { kind: "suspended", reason: null },
+    { kind: "minutes", value: 3 },
+  ];
+  for (const eta of etas) {
+    routeAnswer = route1({ cityHall: { ...BACKED_BY_2518, eta } });
+    await vi.advanceTimersByTimeAsync(20_000);
+  }
+
+  expect(announced).toEqual(["即將進站", "進站中", "末班已過", "今日停駛"]);
+  expect(region.textContent?.trim()).toBe("");
+});
+
+test("候車 asks for the Wait's route line to draw it on the map", async () => {
+  const card = waitAtCityHall(route1({ cityHall: BACKED_BY_2518 }));
+  await within(card).findByText("5 分", IN_ETA);
+
+  expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
+    group: "LHY30101,LHY30102",
+  });
 });

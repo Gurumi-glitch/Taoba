@@ -145,6 +145,7 @@
   const launchWait = savedWait();
   let wait = $state<Wait | null>(launchWait);
   let waitLive = $state.raw(new LiveAnswer<Route>());
+  let waitMap = $state.raw<RouteMap | null>(null);
   let tab = $state<Tab | null>(launchWait ? "wait" : null);
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
@@ -580,8 +581,11 @@
     ),
   );
 
+  const waitShown = $derived(
+    tab === "wait" && wait !== null && openStation === null,
+  );
   const opened: Opened = $derived.by(() => {
-    if (route) return { kind: "route" };
+    if (route || waitShown) return { kind: "route" };
     if (openStation !== null) return { kind: "station", station };
     return { kind: "none" };
   });
@@ -780,7 +784,7 @@
       {#if layout === "desktop"}
         {@render waitHead()}
       {/if}
-      <WaitCard {wait} live={waitLive} onend={endWait} />
+      <WaitCard {wait} live={waitLive} onend={endWait} bind:map={waitMap} />
     {:else if openStation === null && tab === "wait"}
       <RoutePills
         favorites={saved}
@@ -841,7 +845,7 @@
         {onmove}
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
-        route={route ? routeMap : rowBus}
+        route={route ? routeMap : waitShown ? waitMap : rowBus}
         open={opened}
         picked={pickedStop}
       />

@@ -9,8 +9,9 @@
 
 <script lang="ts">
   import type { Check } from "./bindings/ipc";
+  import CancelNote from "./CancelNote.svelte";
   import CheckNotes from "./CheckNotes.svelte";
-  import EtaCell, { clockText } from "./EtaCell.svelte";
+  import EtaCell from "./EtaCell.svelte";
   import type { RouteColour } from "./routeMap";
   import Star from "./Star.svelte";
 
@@ -43,11 +44,6 @@
   } = $props();
 
   const destination = $derived(`往 ${row.destination}`);
-  const cancelNote = $derived.by(() => {
-    if (row.eta.kind !== "cancelled") return null;
-    const next = `下一班 ${clockText(row.eta.next)}（班表）`;
-    return row.eta.reason ? `原因：${row.eta.reason}．${next}` : next;
-  });
 
   function openRoute(e: MouseEvent): void {
     if (e.target instanceof Element && e.target.closest("button")) return;
@@ -82,24 +78,7 @@
   <span class="tb-row-main">
     <span class="tb-dest">{destination}</span>
     <CheckNotes eta={row.eta} {check} {ontoggle} />
-    {#if cancelNote}
-      <span class="tb-note is-cancel cancel-note">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="10"></circle>
-          <path d="m15 9-6 6"></path>
-          <path d="m9 9 6 6"></path>
-        </svg>
-        {cancelNote}
-      </span>
-    {/if}
+    <CancelNote eta={row.eta} />
   </span>
   <EtaCell eta={row.eta} {ageS} {check} {aging} {open} {ontoggle} />
   {#if onstar}
@@ -126,9 +105,5 @@
   }
   .centered {
     align-items: center;
-  }
-  .cancel-note {
-    word-break: keep-all;
-    overflow-wrap: anywhere;
   }
 </style>
