@@ -330,6 +330,7 @@
   const viewOpen = $derived(routeOpen || stationOpen);
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
   const sheetHead = $derived.by(() => {
+    if (settingsOpen) return settingsHead;
     if (showSearch || route) return undefined;
     return stationOpen ? stationHead : tabs;
   });
@@ -519,11 +520,6 @@
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
     return route ? `路線 ${route.routeNo}` : "附近與最愛";
-  });
-
-  const sheetHead = $derived.by(() => {
-    if (settingsOpen) return settingsHead;
-    return !showSearch && !viewOpen ? tabs : undefined;
   });
 
   const offerSearchArea = $derived(
