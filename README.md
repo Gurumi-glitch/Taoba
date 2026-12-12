@@ -102,7 +102,7 @@ platform. Then run:
 ```sh
 npm ci              # installs the packages and the git hooks
 npm run tauri dev   # starts the app
-npm run gate        # runs every check that CI runs
+npm run gate        # runs what the CI workflow (ci.yml) runs
 ```
 
 ## Contributing
