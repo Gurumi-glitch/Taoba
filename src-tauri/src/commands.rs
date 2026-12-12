@@ -992,6 +992,108 @@ mod tests {
         );
     }
 
+    struct BusIn<'a> {
+        file: &'a str,
+        way: &'a str,
+        plate: &'a str,
+    }
+
+    const KKA_1852: BusIn = BusIn {
+        file: "routeLive_route1816.json",
+        way: "back",
+        plate: "KKA-1852",
+    };
+
+    async fn after_stop_of(bus: &BusIn<'_>, edit: impl FnOnce(&mut Value)) -> Value {
+        let mut live = sample(bus.file);
+        let raw = live["vehicles"][bus.way].as_array_mut().unwrap();
+        edit(raw.iter_mut().find(|v| v["plate"] == bus.plate).unwrap());
+        let site = fake_site().await;
+        answer_route(&site, &live).await;
+        let route = run_route(&site, "R").await.unwrap();
+        let way = usize::from(bus.way == "back");
+        let vehicles = route["directions"][way]["vehicles"].as_array().unwrap();
+        let vehicle = vehicles.iter().find(|v| v["plate"] == bus.plate);
+        vehicle.unwrap()["afterStop"].clone()
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_whose_after_idx_lags_its_position_passed_the_stop_before_it() {
+        let after = after_stop_of(&KKA_1852, |bus| bus["afterIdx"] = json!(3)).await;
+
+        assert_eq!(after, 6);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_whose_position_is_over_2_minutes_old_keeps_its_after_idx() {
+        let after = after_stop_of(&KKA_1852, |bus| {
+            bus["afterIdx"] = json!(3);
+            bus["posAgeS"] = json!(121);
+        })
+        .await;
+
+        assert_eq!(after, 2);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_whose_position_is_2_minutes_old_follows_it() {
+        let after = after_stop_of(&KKA_1852, |bus| {
+            bus["afterIdx"] = json!(3);
+            bus["posAgeS"] = json!(120);
+        })
+        .await;
+
+        assert_eq!(after, 6);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_at_the_stop_after_its_after_idx_keeps_its_after_idx() {
+        let after = after_stop_of(&KKA_1852, |_| {}).await;
+
+        assert_eq!(after, 6);
+    }
+
+    const ON_ROUTE_102: BusIn = BusIn {
+        file: "routeLive_route102_withShape.json",
+        way: "go",
+        plate: "526-U7",
+    };
+
+    #[tokio::test]
+    async fn a_circular_vehicle_behind_its_after_idx_keeps_it() {
+        let after = after_stop_of(&ON_ROUTE_102, |bus| bus["afterIdx"] = json!(6)).await;
+
+        assert_eq!(after, 5);
+    }
+
+    #[tokio::test]
+    async fn a_circular_vehicle_lagging_on_its_first_pass_stays_on_it() {
+        let live = sample(ON_ROUTE_102.file);
+        let return_pass = live["go"][31].clone();
+
+        let after = after_stop_of(&ON_ROUTE_102, |bus| {
+            bus["afterIdx"] = json!(1);
+            bus["lat"] = return_pass["lat"].clone();
+            bus["lon"] = return_pass["lon"].clone();
+        })
+        .await;
+
+        assert_eq!(after, 1);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_far_from_every_stop_ahead_keeps_its_after_idx() {
+        let eal_3722 = BusIn {
+            file: "routeLive_route1_running.json",
+            way: "go",
+            plate: "EAL-3722",
+        };
+
+        let after = after_stop_of(&eal_3722, |_| {}).await;
+
+        assert_eq!(after, 0);
+    }
+
     #[tokio::test]
     async fn station_13209_has_23_stops_on_4_poles() {
         let site = fake_site().await;
