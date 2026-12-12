@@ -19,12 +19,14 @@
     starred,
     focus,
     onopen,
+    reach = $bindable(0),
   }: {
     map: Map;
     stations: ListedStation[];
     starred: boolean;
     focus: Point;
     onopen: (stopId: StopId) => void;
+    reach?: number;
   } = $props();
 
   type Placed = PlacedChip & { station: ListedStation; at: number; name: Box };
@@ -77,6 +79,8 @@
     markGap = parseFloat(style.getPropertyValue("--space-3")) || 0;
     const first = names[0]?.parentElement;
     nameGap = first ? parseFloat(getComputedStyle(first).columnGap) || 0 : 0;
+    const widest = Math.max(0, ...sizes.map((size) => size.width));
+    if (widest > 0) reach = STOP_DOT_ACROSS_PX / 2 + nameGap + widest;
   }
 
   function place(station: ListedStation, at: number): Placed {

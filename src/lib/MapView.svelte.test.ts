@@ -512,6 +512,28 @@ const POLES_25_M_APART = [
   { id: "1341", letter: "B", position: { lat: 24.9895, lon: 121.3138 } },
 ].map((p) => ({ ...p, stopIds: [] }));
 
+test("a frame over listed Stations leaves room right of the dots for their names", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(80);
+  const overview: RouteMap = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.3, 24.96],
+      [121.3, 24.97],
+    ],
+    whole: null,
+    row: "favorites",
+  };
+  showMap("light", { kind: "none" }, { stations: NEAR, route: overview });
+  await tick();
+
+  expect(maps.at(-1)?.framedPadding).toMatchObject({
+    left: 28,
+    right: 28 + 87,
+  });
+});
+
 test("an open multi-Pole Station frames its Poles up to z18", () => {
   showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
 

@@ -224,7 +224,9 @@
     }
     return null;
   });
-  const frameKey = $derived(JSON.stringify(frameBox));
+  let nameReach = $state(0);
+  const reach = $derived(open.kind === "none" ? nameReach : 0);
+  const frameKey = $derived(JSON.stringify([frameBox, reach]));
   const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
@@ -257,8 +259,9 @@
     if (!hasRoomForMark()) return;
     const frame = FRAME_PADDING_PX[layout];
     const bottom = frame + coveredNow();
+    const right = frame + reach;
     const options = {
-      padding: { top: frame, right: frame, bottom, left: frame },
+      padding: { top: frame, right, bottom, left: frame },
       maxZoom: framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM,
       animate: false,
     };
@@ -430,6 +433,7 @@
       {focus}
       {starred}
       {onopen}
+      bind:reach={nameReach}
     />
     {#if rider.kind === "found"}
       <div
