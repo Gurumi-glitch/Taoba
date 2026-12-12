@@ -262,10 +262,6 @@ the reviewer checks the diff against it.
 - A CSP or other `tauri.conf.json` security change checked in `tauri dev`,
   which serves the UI from Vite without the CSP. Check it in the built app
   with `verify-taoba`.
-- A lock held across a wait whose length depends on the holder's priority,
-  such as a request slot. A tap queued on the lock inherits a cross-check's
-  wait. Share the work in flight instead, as `ask_once` does, and let a
-  caller join only work waiting at its own priority or higher.
 - Work another caller may already have done (a session reload) that takes a
   request slot before it checks whether it is still needed. Check before
   taking the slot, and again before sending.
