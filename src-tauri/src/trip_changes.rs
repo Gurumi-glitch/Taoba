@@ -177,14 +177,13 @@ impl Memory {
         mut found: Result<HashMap<RouteId, DayChanges>, ebus::Error>,
         now: SiteTime,
     ) {
-        match &found {
-            Err(ebus::Error::Busy) => return,
-            Ok(_) | Err(ebus::Error::Refused) => {}
-            Err(err) => tracing::debug!("getSchChange: {err}"),
+        if let Err(err) = &found {
+            tracing::debug!("getSchChange: {err}");
         }
         for id in routes {
             let value = match &mut found {
                 Ok(days) => Days::Known(days.remove(id).unwrap_or_default()),
+                Err(ebus::Error::Busy) => return,
                 Err(ebus::Error::Refused) => Days::Refused,
                 Err(_) => self.days.remove(id).map_or(Days::Failed, |k| k.value),
             };
