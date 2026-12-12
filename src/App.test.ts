@@ -231,7 +231,8 @@ const EVIDENCE_T105: Evidence = {
 
 let saved: Favorite[] = [];
 let favoriteGate: Promise<void> = Promise.resolve();
-let favoriteFailure: CommandError | null = null;
+let favoriteFailure: unknown = null;
+let favoritesFailure: unknown = null;
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
@@ -314,6 +315,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "stations":
         return stationsAnswer;
       case "favorites":
+        if (favoritesFailure) throw favoritesFailure;
+        return favoritesAnswer(cmd);
       case "favorite_times":
         return favoritesAnswer(cmd);
       case "add_favorite":
@@ -399,6 +402,7 @@ beforeEach(() => {
   saved = [];
   favoriteGate = Promise.resolve();
   favoriteFailure = null;
+  favoritesFailure = null;
   stationFailure = null;
   routesFailure = null;
   stationAnswer = STATION_13209;
@@ -1502,6 +1506,29 @@ test("a star empties at once, and fills again when removing fails", async () => 
     await screen.findByRole("button", { name: "從最愛移除 T105" }),
   ).toBeTruthy();
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("an unexpected failure to save a star shows the app failure message", async () => {
+  favoriteFailure = "invalid args `stopId` for command `add_favorite`";
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "把 T105 加入最愛" })).toBeTruthy();
+});
+
+test("an unexpected failure to load Favorites shows the app failure message on 附近", async () => {
+  favoritesFailure = "invalid args for command `favorites`";
+  render(App);
+
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
