@@ -1240,3 +1240,15 @@ test("back from a route, the Station's map is where the rider panned it", async 
   await tick();
   expect(map?.camera).toEqual(RIDER_CAMERA);
 });
+
+test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 764 }));
+  render(MapView, props);
+  await tick();
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});

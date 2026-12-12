@@ -121,6 +121,8 @@
     phone: 64,
     desktop: 0,
   };
+  const LOCATE_BUTTON_PX = 44;
+  const LOCATE_GAP_PX = 12;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
@@ -317,6 +319,12 @@
     locating = false;
   }
 
+  let innerHeight = $state(window.innerHeight);
+  const locateFits = $derived(
+    innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx >=
+      LOCATE_BUTTON_PX + LOCATE_GAP_PX,
+  );
+
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
     return container.clientHeight - top - coveredBottomPx >= POLE_MARKER_PX;
@@ -415,6 +423,8 @@
     return button;
   }
 </script>
+
+<svelte:window bind:innerHeight />
 
 <div class="map" bind:this={container}>
   {#if failed}
@@ -520,7 +530,7 @@
   </div>
   <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
-  {#if rider.kind === "found"}
+  {#if rider.kind === "found" && locateFits}
     <button
       class="tb-mapbtn locate"
       type="button"
