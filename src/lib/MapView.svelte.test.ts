@@ -19,6 +19,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
     tiles: Record<string, unknown> = {};
+    zooms: Pick<LayerSpecification, "id" | "minzoom" | "maxzoom">[] = [];
     container: HTMLElement | undefined;
     listeners: Record<string, ((event: object) => void)[]> = {};
     pxPerDegree = 1;
@@ -32,6 +33,8 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       this.maxZoom = maxZoom;
       for (const layer of typeof style === "object" ? style.layers : []) {
         if ("paint" in layer) this.paint[layer.id] = { ...layer.paint };
+        const { id, minzoom, maxzoom } = layer;
+        this.zooms.push({ id, minzoom, maxzoom });
       }
       for (const [id, source] of Object.entries(
         typeof style === "object" ? style.sources : {},
@@ -53,6 +56,14 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     on(event: string, listener: (event: object) => void) {
       this.listeners[event] = [...(this.listeners[event] ?? []), listener];
+    }
+
+    drawnAt(zoom: number) {
+      return this.zooms
+        .filter(({ minzoom = 0, maxzoom = Infinity }) => {
+          return minzoom <= zoom && zoom < maxzoom;
+        })
+        .map(({ id }) => id);
     }
 
     fire(event: string, data: object = {}) {
@@ -293,10 +304,23 @@ test("both basemap layers ask the app's basemap protocol for tiles", () => {
   });
 });
 
-test("the map cannot zoom in past z19", () => {
+test("the map cannot zoom in past z18, where it draws EMAP16's z19 tiles", () => {
   showMap("light");
 
-  expect(maps.at(-1)?.maxZoom).toBe(19);
+  expect(maps.at(-1)?.maxZoom).toBe(18);
+});
+
+test("the detail basemap takes over from the open one at map zoom 14.5", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.drawnAt(14.49)).toEqual(["nlsc"]);
+  expect(maps.at(-1)?.drawnAt(14.5)).toEqual(["nlsc-detail"]);
+});
+
+test("the open basemap loads no tiles under the detail one at zoom 16", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.drawnAt(16)).toEqual(["nlsc-detail"]);
 });
 
 test("the map's own layers take the theme's colours when it changes", async () => {
