@@ -34,9 +34,7 @@ function readWait(): Wait | null {
 
 export function savedWait(): Wait | null {
   const wait = readWait();
-  if (wait?.date === taipeiDate(Date.now())) return wait;
-  forgetWait();
-  return null;
+  return wait?.date === taipeiDate(Date.now()) ? wait : null;
 }
 
 export function rememberWait(wait: Wait): void {
@@ -54,7 +52,7 @@ export function isWaitingAt(
   return wait?.routeId === at.routeId && wait.stopId === at.stopId;
 }
 
-export type Progress = { passed: string; left: number };
+type Progress = { passed: string; left: number };
 
 function followedBus(direction: Direction, stop: RouteStop): Vehicle | null {
   if (stop.check.kind !== "backed") return null;
@@ -106,7 +104,7 @@ export function progressOf({
   return passed ? { passed: passed.name, left: index - bus.afterStop } : null;
 }
 
-export type Behind = { plate: string; left: number };
+type Behind = { plate: string; left: number };
 
 export function nextBehind({
   direction,

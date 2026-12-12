@@ -147,6 +147,7 @@
   });
 
   const launchWait = savedWait();
+  if (!launchWait) forgetWait();
   let wait = $state<Wait | null>(launchWait);
   let waitLive = $state.raw(new LiveAnswer<Route>());
   let waitMap = $state.raw<RouteMap | null>(null);
