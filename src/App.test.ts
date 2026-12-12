@@ -236,6 +236,7 @@ let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
 let routesAnswer: ListedRoute[] = ROUTES;
+let routesFailure: unknown = null;
 let routeAnswer: Route = ROUTE_T105;
 let routeGate: Promise<void> = Promise.resolve();
 let systemBack: Channel<{ canGoBack: boolean }> | null = null;
@@ -306,7 +307,10 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "evidence":
         return EVIDENCE_T105;
       case "routes":
-        return routeGate.then(() => routesAnswer);
+        return routeGate.then(() => {
+          if (routesFailure) throw routesFailure;
+          return routesAnswer;
+        });
       case "stations":
         return stationsAnswer;
       case "favorites":
@@ -396,6 +400,7 @@ beforeEach(() => {
   favoriteGate = Promise.resolve();
   favoriteFailure = null;
   stationFailure = null;
+  routesFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
   fixAt = RIDER;
@@ -1108,6 +1113,16 @@ test("a route number lists the routes it starts, in number order", async () => {
   expect(sent.find((s) => s.cmd === "routes")?.args).toEqual({
     priority: "tap",
   });
+});
+
+test("an unexpected route list failure in search shows the app failure message", async () => {
+  routesFailure = "invalid args `priority` for command `routes`";
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "1" } });
+
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
 });
 
 test("picking a route opens the route view, and back returns to the results", async () => {
@@ -1910,6 +1925,28 @@ test("the 候車 pills show the loading skeleton until the route list arrives", 
   listLands();
 
   expect(await pillsIn("全部路線")).toContain("1");
+  expect(screen.queryByLabelText("載入中")).toBeNull();
+});
+
+test("a failed route list on 候車 shows its message instead of skeleton rows", async () => {
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await fireEvent.click(navItem("候車"));
+
+  expect(await screen.findByText("沒有網路連線")).toBeTruthy();
+  expect(screen.queryByLabelText("載入中")).toBeNull();
+});
+
+test("an unexpected route list failure on 候車 shows the app failure message", async () => {
+  routesFailure = "invalid args `priority` for command `routes`";
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await fireEvent.click(navItem("候車"));
+
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
   expect(screen.queryByLabelText("載入中")).toBeNull();
 });
 

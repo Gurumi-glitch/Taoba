@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isCommandError, routes, stations } from "./api";
+  import { commandErrorOf, routes, stations } from "./api";
   import type { ListedRoute, ListedStation, StopId } from "./bindings/ipc";
   import {
     forgetAllSearches,
@@ -32,8 +32,7 @@
   let recent = $state(recentSearches());
 
   function failed(err: unknown): void {
-    if (!isCommandError(err)) throw err;
-    error = err.message;
+    error = commandErrorOf(err).message;
   }
 
   $effect(() => {
