@@ -109,8 +109,6 @@
     padding: var(--space-3) var(--space-4);
   }
   .pills.grid {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding-bottom: var(--space-6);
   }
   .pills .tb-pill {
@@ -119,5 +117,8 @@
     border: 1px solid var(--line-strong);
     font-family: inherit;
     cursor: pointer;
+  }
+  .grid .tb-pill {
+    min-width: round(down, calc((100% - 4 * var(--space-2)) / 5), 1px);
   }
 </style>

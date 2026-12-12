@@ -994,7 +994,7 @@
     padding: var(--space-3) var(--space-4);
     color: var(--doubt);
   }
-  .tb-search input:focus-visible {
+  :global(.tb-search input:focus-visible) {
     outline: none;
   }
   .tb-search:has(.tb-iconbtn:focus) {
