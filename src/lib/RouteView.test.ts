@@ -167,7 +167,7 @@ test("a bus whose position is over 60 s old is grey, and so is its ETA", async (
     "tb-eta is-live",
     "tb-eta is-live",
     "tb-eta is-live",
-    "tb-eta is-aging",
+    "tb-eta is-stale",
   ]);
 });
 
@@ -269,7 +269,7 @@ test("says why updates fail after 60 s, and 立即更新 fetches at once", async
 
   const bar = container.querySelector(".tb-status.is-failed");
   expect(bar?.textContent).toContain("沒有網路連線");
-  expect(bar?.textContent).toContain("顯示 1 分鐘前的資料");
+  expect(bar?.textContent).toContain("顯示 61 秒前的資料");
   const calls = routeCalls;
   await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
   expect(routeCalls).toBe(calls + 1);

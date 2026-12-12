@@ -571,6 +571,26 @@ test("with location, lists the Stations around the rider", async () => {
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
 });
 
+test("the first frame already shows skeleton rows", () => {
+  render(App);
+
+  expect(screen.getByLabelText("載入中")).toBeTruthy();
+});
+
+test("a slow GPS fix still shows the shell with skeleton rows", async () => {
+  backend({ permission: "granted" });
+  fixGate = new Promise(() => {});
+  render(App);
+
+  const loading = await screen.findByLabelText("載入中");
+  expect(loading.querySelectorAll(".tb-skel-row")).toHaveLength(5);
+  expect(
+    screen.getByRole("tab", { name: "附近", selected: true }),
+  ).toBeTruthy();
+  expect(screen.getByText("更新中")).toBeTruthy();
+  expect(nearbyAsks()).toEqual([]);
+});
+
 test("shows the system prompt on first open, then never by itself", async () => {
   backend({ permission: "prompt", answer: "denied" });
   render(App);
