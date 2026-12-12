@@ -823,6 +823,9 @@
   .tb-search input:focus-visible {
     outline: none;
   }
+  .tb-search:has(.tb-iconbtn:focus) {
+    outline: none;
+  }
   .tb-search input::-webkit-search-cancel-button {
     appearance: none;
   }
