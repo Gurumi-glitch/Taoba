@@ -37,8 +37,14 @@ pub struct TripChanges {
 
 #[derive(Default)]
 struct Memory {
-    days: HashMap<RouteId, Kept<Option<DayChanges>>>,
+    days: HashMap<RouteId, Kept<Days>>,
     reasons: HashMap<RouteId, Kept<Option<Vec<Reason>>>>,
+}
+
+enum Days {
+    Known(DayChanges),
+    Refused,
+    Failed,
 }
 
 struct Kept<T> {
@@ -168,21 +174,20 @@ impl Memory {
     fn keep_days(
         &mut self,
         routes: &[RouteId],
-        found: Result<HashMap<RouteId, DayChanges>, ebus::Error>,
+        mut found: Result<HashMap<RouteId, DayChanges>, ebus::Error>,
         now: SiteTime,
     ) {
-        let mut found = match found {
-            Ok(days) => Some(days),
-            Err(ebus::Error::Refused) => None,
-            Err(err) => {
-                tracing::debug!("getSchChange: {err}");
-                return;
-            }
-        };
+        match &found {
+            Err(ebus::Error::Busy) => return,
+            Ok(_) | Err(ebus::Error::Refused) => {}
+            Err(err) => tracing::debug!("getSchChange: {err}"),
+        }
         for id in routes {
-            let value = found
-                .as_mut()
-                .map(|days| days.remove(id).unwrap_or_default());
+            let value = match &mut found {
+                Ok(days) => Days::Known(days.remove(id).unwrap_or_default()),
+                Err(ebus::Error::Refused) => Days::Refused,
+                Err(_) => self.days.remove(id).map_or(Days::Failed, |k| k.value),
+            };
             self.days.insert(id.clone(), Kept { at: now, value });
         }
     }
@@ -219,11 +224,16 @@ impl Memory {
     }
 
     fn day(&self, id: &RouteId) -> Option<&DayChanges> {
-        self.days.get(id)?.value.as_ref()
+        match &self.days.get(id)?.value {
+            Days::Known(day) => Some(day),
+            Days::Refused | Days::Failed => None,
+        }
     }
 
     fn is_refused(&self, id: &RouteId) -> bool {
-        self.days.get(id).is_some_and(|k| k.value.is_none())
+        self.days
+            .get(id)
+            .is_some_and(|k| matches!(k.value, Days::Refused))
     }
 
     fn edit(&self, id: &RouteId, eta: &mut Eta, now: SiteTime) {
