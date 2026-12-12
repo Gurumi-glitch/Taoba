@@ -12,6 +12,8 @@ export type CommandError = { kind: FailureKind, message: string, };
 
 export type Direction = { routeId: RouteId, destination: string, stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
 
+export type DirectionTimetable = { routeId: RouteId, days: Array<TimetableDay>, };
+
 export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "lastBusGone" } | { "kind": "cancelled", at: Clock, next: Clock, reason: string | null, } | { "kind": "suspended", reason: string | null, } | { "kind": "noData" };
 
 export type EtaRead = { hour: number, minute: number, eta: Eta, };
@@ -69,5 +71,9 @@ export type Slip = { times: number, minutes: number, };
 export type Station = { stopId: StopId, name: string, position: Point, poles: Array<Pole>, rows: Array<Row>, ageS: number, };
 
 export type StopId = string;
+
+export type Timetable = { directions: Array<DirectionTimetable>, };
+
+export type TimetableDay = { weekday: number, departures: Array<Clock>, };
 
 export type Vehicle = { plate: string, position: Point, gpsTime: string, positionAgeS: number, afterStop: number | null, speedKmh: number, };

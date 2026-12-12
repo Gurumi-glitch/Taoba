@@ -44,7 +44,7 @@
     sub: string | null;
   };
 
-  function twoDigits(n: number): string {
+  export function twoDigits(n: number): string {
     return String(n).padStart(2, "0");
   }
 

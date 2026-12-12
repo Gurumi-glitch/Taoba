@@ -17,6 +17,7 @@ use crate::{
         RouteLine,
         Station,
         StopId,
+        Timetable,
         favorite_stations, //
     },
     ebus::{
@@ -27,6 +28,7 @@ use crate::{
         self,
         Favorites, //
     },
+    timetables::Timetables,
     trip_changes::TripChanges, //
 };
 use serde::Serialize;
@@ -232,6 +234,16 @@ pub async fn evidence(
 }
 
 #[tauri::command]
+pub async fn timetable(
+    ebus: tauri::State<'_, ebus::Client>,
+    timetables: tauri::State<'_, Timetables>,
+    group: RouteGroup,
+    date: String,
+) -> Result<Timetable, CommandError> {
+    Ok(timetables.of_day(&ebus, &group, &date).await?)
+}
+
+#[tauri::command]
 pub async fn route_line(
     ebus: tauri::State<'_, ebus::Client>,
     cache: tauri::State<'_, DeviceCache>,
@@ -386,6 +398,7 @@ mod tests {
         app.manage(clock);
         app.manage(Checks::default());
         app.manage(TripChanges::default());
+        app.manage(Timetables::default());
         app
     }
 
@@ -3044,6 +3057,107 @@ mod tests {
         }
     }
 
+    const WEEK_TIMETABLE: &str = "/ibusWeb/ibus_gis/getRouteWeekTimeTable/";
+    const SAMPLE_TODAY: &str = "2026-12-12";
+
+    async fn run_timetable(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        group: &str,
+        date: &str,
+    ) -> Result<Value, Value> {
+        let group = RouteGroup(group.to_owned());
+        to_ui(timetable(app.state(), app.state(), group, date.to_owned()).await)
+    }
+
+    #[tokio::test]
+    async fn a_timetable_shows_today_and_tomorrow_from_the_first_stop() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+
+        let toward = &ui["directions"][0];
+        assert_eq!(toward["routeId"], "LHY30101");
+        let [today, tomorrow] = toward["days"].as_array().unwrap().as_slice() else {
+            panic!("want two days, got {}", toward["days"]);
+        };
+        assert_eq!(today["weekday"], 6);
+        assert_eq!(today["departures"].as_array().unwrap().len(), 75);
+        assert_eq!(today["departures"][0], json!({"hour": 5, "minute": 25}));
+        assert_eq!(today["departures"][74], json!({"hour": 22, "minute": 30}));
+        assert_eq!(tomorrow["weekday"], 7);
+    }
+
+    #[tokio::test]
+    async fn a_timetable_starts_at_the_asked_date() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, ROUTE_1, "2026-12-13").await.unwrap();
+
+        let days = &ui["directions"][1]["days"];
+        assert_eq!(days[0]["weekday"], 7);
+        assert_eq!(days[1]["weekday"], 1);
+        assert_eq!(days[1]["departures"].as_array().unwrap().len(), 114);
+    }
+
+    #[tokio::test]
+    async fn a_day_without_departures_has_an_empty_list() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route238_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, "LHY23801,LHY23802", SAMPLE_TODAY)
+            .await
+            .unwrap();
+
+        let days = &ui["directions"][0]["days"];
+        assert_eq!(days[0]["departures"], json!([]));
+        assert_eq!(days[1]["departures"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_timetable_is_asked_once_a_day() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(WEEK_TIMETABLE))
+            .and(body_json(json!({"routeIds": ROUTE_1})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(sample("routeWeekTimeTable_route1_week.json")),
+            )
+            .expect(2)
+            .mount(&site)
+            .await;
+        let app = app_for(&site);
+
+        run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        wait_s(&app, 3600);
+        run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        run_timetable(&app, ROUTE_1, "2026-12-13").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_departure_that_is_not_a_clock_time_is_a_format_change() {
+        let mut body = sample("routeWeekTimeTable_route1_week.json");
+        body["routes"][0]["Days"][0]["Departures"][0] = json!("5:25 AM");
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            WEEK_TIMETABLE,
+            ResponseTemplate::new(200).set_body_json(body),
+        )
+        .await;
+        let app = app_for(&site);
+
+        assert_eq!(
+            run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await,
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
+        );
+    }
+
     fn golden_path(name: &str) -> String {
         format!("{}/golden/{name}.json", env!("CARGO_MANIFEST_DIR"))
     }
@@ -3089,5 +3203,9 @@ mod tests {
         assert_golden("route_line_1", &line);
         let site = site_answering(NEARBY, "nearby_taoyuanStation_300m.json").await;
         assert_golden("nearby", &run_nearby(&site).await.unwrap());
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+        let week = run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        assert_golden("timetable_1", &week);
     }
 }

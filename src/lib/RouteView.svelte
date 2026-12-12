@@ -17,8 +17,13 @@
 </script>
 
 <script lang="ts">
-  import { route, routeLine } from "./api";
-  import type { RouteLine, RouteStop, Vehicle } from "./bindings/ipc";
+  import { commandErrorOf, route, routeLine, timetable } from "./api";
+  import type {
+    RouteLine,
+    RouteStop,
+    Timetable,
+    Vehicle,
+  } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
@@ -31,6 +36,9 @@
   } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
+  import { taipeiDate } from "./timetable";
+  import type { OpenedTimetable } from "./TimetableView.svelte";
+  import TimesRow, { type Times } from "./TimesRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
 
@@ -43,6 +51,7 @@
     isStarred = () => false,
     onstar,
     onstop = () => {},
+    ontimetable = () => {},
   }: {
     target: Omit<RouteTarget, "backTo">;
     shown?: Route | null;
@@ -50,6 +59,7 @@
     isStarred?: (stop: StarTarget) => boolean;
     onstar?: (stop: StarTarget) => void;
     onstop?: (stop: RouteStop) => void;
+    ontimetable?: (opened: OpenedTimetable) => void;
   } = $props();
 
   const live = new LiveAnswer<Route>();
@@ -73,9 +83,44 @@
     shown = live.answer;
   });
 
+  let week = $state<
+    { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
+  >({ kind: "loading" });
+
+  $effect(() => {
+    let current = true;
+    week = { kind: "loading" };
+    timetable(group, taipeiDate(Date.now())).then(
+      (found) => {
+        if (current) week = { kind: "found", timetable: found };
+      },
+      (err: unknown) => {
+        if (current)
+          week = { kind: "failed", message: commandErrorOf(err).message };
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
   const direction = $derived(
     live.answer && directionOf(live.answer, target.routeId),
   );
+
+  const times: Times = $derived.by(() => {
+    if (week.kind !== "found") return week;
+    const id = direction?.routeId;
+    const found = week.timetable.directions.find((d) => d.routeId === id);
+    return { kind: "found", days: found?.days ?? [] };
+  });
+  const origin = $derived(direction?.stops[0]?.name ?? "");
+
+  function openTimetable(): void {
+    if (times.kind !== "found" || !direction) return;
+    const { destination } = direction;
+    ontimetable({ days: times.days, origin, destination });
+  }
 
   const shape = $derived(
     direction ? routeShape({ direction, lines, here: target.fromStop }) : null,
@@ -139,6 +184,9 @@
 </script>
 
 <div class="route">
+  {#if direction}
+    <TimesRow {times} {origin} onopen={openTimetable} />
+  {/if}
   {#if live.answer || live.error}
     <UpdateStatus
       updatedAt={live.answeredAtMs}

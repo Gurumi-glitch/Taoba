@@ -156,6 +156,22 @@ pub struct Clock {
 }
 
 impl Clock {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (hour, minute) = text.split_once(':')?;
+        if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
+            return None;
+        }
+        let hour: u32 = hour
+            .parse()
+            .ok()
+            .filter(|h| i64::from(*h) < HOURS_PER_DAY)?;
+        let minute: u32 = minute
+            .parse()
+            .ok()
+            .filter(|m| i64::from(*m) < MINUTES_PER_HOUR)?;
+        Some(Clock { hour, minute })
+    }
+
     pub fn of(at: SiteTime) -> Self {
         let minute_of_day = at.minutes().rem_euclid(MINUTES_PER_DAY);
         Clock {
@@ -643,18 +659,7 @@ enum EtaGroup {
 }
 
 fn parse_clock(text: &str) -> Option<Eta> {
-    let (hour, minute) = text.split_once(':')?;
-    if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
-        return None;
-    }
-    let hour: u32 = hour
-        .parse()
-        .ok()
-        .filter(|h| i64::from(*h) < HOURS_PER_DAY)?;
-    let minute: u32 = minute
-        .parse()
-        .ok()
-        .filter(|m| i64::from(*m) < MINUTES_PER_HOUR)?;
+    let Clock { hour, minute } = Clock::parse(text)?;
     Some(Eta::Scheduled { hour, minute })
 }
 
@@ -668,4 +673,25 @@ pub struct DayChanges {
 pub struct Reason {
     pub departure: SiteTime,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Timetable {
+    pub directions: Vec<DirectionTimetable>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct DirectionTimetable {
+    pub route_id: RouteId,
+    pub days: Vec<TimetableDay>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct TimetableDay {
+    pub weekday: u8,
+    pub departures: Vec<Clock>,
 }

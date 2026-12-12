@@ -17,6 +17,7 @@ import type {
   RouteLine,
   Station,
   StopId,
+  Timetable,
 } from "./bindings/ipc";
 import { MS_PER_SECOND } from "./units";
 
@@ -120,4 +121,8 @@ export function isCommandError(err: unknown): err is CommandError {
     Object.hasOwn(kinds, err.kind) &&
     typeof err.message === "string"
   );
+}
+
+export function timetable(group: RouteGroup, date: string): Promise<Timetable> {
+  return invoke<Timetable>("timetable", { group, date });
 }
