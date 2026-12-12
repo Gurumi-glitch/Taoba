@@ -347,8 +347,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   });
 }
 
-function nearbyAsks(): unknown[] {
-  return sent.filter((s) => s.cmd === "nearby").map((s) => s.args);
+function asks(cmd: string): unknown[] {
+  return sent.filter((s) => s.cmd === cmd).map((s) => s.args);
 }
 
 function asked(cmd: string): boolean {
@@ -711,7 +711,7 @@ test("opens on the Stations near 桃園火車站 when there is no location", asy
   expect(row.textContent).not.toContain("條路線");
   expect(within(row).getByText("168").className).toContain("tb-pill");
   expect(within(row).getByText("4 分")).toBeTruthy();
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+  expect(asks("nearby")).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
   expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
   expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
 });
@@ -738,7 +738,7 @@ test("opens on the last map centre stored on the device", async () => {
   render(App);
 
   await screen.findByRole("link", { name: /大林延平路口/ });
-  expect(nearbyAsks()).toEqual([
+  expect(asks("nearby")).toEqual([
     { at: { lat: 25, lon: 121.2 }, priority: "tap" },
   ]);
 });
@@ -776,12 +776,12 @@ test("refreshes the next buses every 60 s while 附近 shows", async () => {
   vi.useFakeTimers();
   render(App);
   await vi.advanceTimersByTimeAsync(0);
-  expect(nearbyAsks()).toHaveLength(1);
+  expect(asks("nearby")).toHaveLength(1);
 
   await vi.advanceTimersByTimeAsync(59_000);
-  expect(nearbyAsks()).toHaveLength(1);
+  expect(asks("nearby")).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(nearbyAsks()).toHaveLength(2);
+  expect(asks("nearby")).toHaveLength(2);
 });
 
 test("with location, lists the Stations around the rider", async () => {
@@ -789,7 +789,7 @@ test("with location, lists the Stations around the rider", async () => {
   render(App);
 
   await screen.findByRole("link", { name: /大林延平路口/ });
-  expect(nearbyAsks()).toEqual([
+  expect(asks("nearby")).toEqual([
     { at: { lat: 24.9885, lon: 121.3121 }, priority: "tap" },
   ]);
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
@@ -810,7 +810,7 @@ test("a slow GPS fix still shows the shell with skeleton rows", async () => {
   expect(loading.querySelectorAll(".tb-skel-row")).toHaveLength(5);
   expect(navItem("附近").getAttribute("aria-current")).toBe("page");
   expect(screen.getByText("更新中")).toBeTruthy();
-  expect(nearbyAsks()).toEqual([]);
+  expect(asks("nearby")).toEqual([]);
 });
 
 test("shows the system prompt on first open, then never by itself", async () => {
@@ -819,7 +819,7 @@ test("shows the system prompt on first open, then never by itself", async () => 
 
   expect(await screen.findByRole("button", { name: "開啟定位" })).toBeTruthy();
   expect(asked("plugin:geolocation|request_permissions")).toBe(true);
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+  expect(asks("nearby")).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 });
 
 test("after a denial the app waits for 開啟定位", async () => {
@@ -831,7 +831,7 @@ test("after a denial the app waits for 開啟定位", async () => {
   );
 
   await vi.waitFor(() =>
-    expect(nearbyAsks()).toContainEqual({
+    expect(asks("nearby")).toContainEqual({
       at: { lat: 24.9885, lon: 121.3121 },
       priority: "tap",
     }),
@@ -857,7 +857,7 @@ test("a fix worse than 500 m counts as no location", async () => {
     await screen.findByText("只有大約位置，附近站牌可能不準"),
   ).toBeTruthy();
   expect(screen.getByRole("button", { name: "開啟精確位置" })).toBeTruthy();
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+  expect(asks("nearby")).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 });
 
 test("on a desktop the Station's ‹ 返回 works like Esc", async () => {
@@ -1487,12 +1487,12 @@ test("a fix that lands after the rider opened 附近 asks 附近 again for it", 
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(0);
-  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+  expect(asks("nearby")).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 
   fixLands();
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(nearbyAsks()).toEqual([
+  expect(asks("nearby")).toEqual([
     { at: TAOYUAN_STATION, priority: "tap" },
     { at: RIDER, priority: "tap" },
   ]);
@@ -1509,12 +1509,12 @@ test("a fix that lands after the rider left 附近 does not poll 附近", async 
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(navItem("最愛"));
-  const before = nearbyAsks().length;
+  const before = asks("nearby").length;
 
   fixLands();
   await vi.advanceTimersByTimeAsync(60_000);
 
-  expect(nearbyAsks()).toHaveLength(before);
+  expect(asks("nearby")).toHaveLength(before);
 });
 
 test("搜尋這個區域 shows on 附近 and searches the Map centre", async () => {
@@ -1528,7 +1528,7 @@ test("搜尋這個區域 shows on 附近 and searches the Map centre", async () 
   await fireEvent.click(searchArea);
 
   await vi.waitFor(() =>
-    expect(nearbyAsks().at(-1)).toEqual({ at: FAR_CENTRE, priority: "tap" }),
+    expect(asks("nearby").at(-1)).toEqual({ at: FAR_CENTRE, priority: "tap" }),
   );
 });
 
@@ -1571,12 +1571,12 @@ test("a foreground fix that lands after the rider opened 附近 asks again", asy
   backgroundThenForeground();
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(0);
-  expect(nearbyAsks()).toEqual([{ at: RIDER, priority: "tap" }]);
+  expect(asks("nearby")).toEqual([{ at: RIDER, priority: "tap" }]);
 
   fixLands();
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(nearbyAsks()).toEqual([
+  expect(asks("nearby")).toEqual([
     { at: RIDER, priority: "tap" },
     { at: FAR_CENTRE, priority: "tap" },
   ]);
@@ -2118,10 +2118,6 @@ test("back on 候車 in the same session, the card keeps its answer and Data age
   expect(within(card).queryByLabelText("載入中")).toBeNull();
 });
 
-function routeAsks(): number {
-  return sent.filter((s) => s.cmd === "route").length;
-}
-
 test("the card refreshes every 20 s only while 候車 shows", async () => {
   localStorage.setItem(
     "wait",
@@ -2130,22 +2126,22 @@ test("the card refreshes every 20 s only while 候車 shows", async () => {
   vi.useFakeTimers();
   render(App);
   await vi.advanceTimersByTimeAsync(0);
-  expect(routeAsks()).toBe(1);
+  expect(asks("route").length).toBe(1);
   expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
     group: "LHY10501",
     priority: "tap",
   });
 
   await vi.advanceTimersByTimeAsync(19_000);
-  expect(routeAsks()).toBe(1);
+  expect(asks("route").length).toBe(1);
   await vi.advanceTimersByTimeAsync(1_000);
-  expect(routeAsks()).toBe(2);
+  expect(asks("route").length).toBe(2);
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(routeAsks()).toBe(2);
+  expect(asks("route").length).toBe(2);
   await fireEvent.click(navItem("候車，等候中"));
   await vi.advanceTimersByTimeAsync(0);
-  expect(routeAsks()).toBe(3);
+  expect(asks("route").length).toBe(3);
 });
 
 test("while a Wait runs, 候車 carries a dot named 候車，等候中 on other tabs", async () => {
@@ -2793,17 +2789,17 @@ test("opening 沿途站牌 sends no extra route request; it shares the card's 20
   vi.useFakeTimers();
   render(App);
   await vi.advanceTimersByTimeAsync(0);
-  expect(routeAsks()).toBe(1);
+  expect(asks("route").length).toBe(1);
 
   await fireEvent.click(screen.getByRole("button", { name: "查看沿途站牌 ›" }));
   await vi.advanceTimersByTimeAsync(0);
-  expect(routeAsks()).toBe(1);
+  expect(asks("route").length).toBe(1);
   expect(timeline()[0]).toBe("武陵高中 已過");
   await vi.advanceTimersByTimeAsync(20_000);
-  expect(routeAsks()).toBe(2);
+  expect(asks("route").length).toBe(2);
   await pressEsc();
   await vi.advanceTimersByTimeAsync(0);
-  expect(routeAsks()).toBe(2);
+  expect(asks("route").length).toBe(2);
 });
 
 const OFFLINE: CommandError = { kind: "offline", message: "沒有網路" };
