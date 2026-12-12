@@ -228,8 +228,9 @@ const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
-export const STOP_DOT_ACROSS_PX = 12;
-const STOP_DOT_RING_PX = 3;
+export const STOP_DOT_ACROSS_PX = 14;
+export const ROUTE_DOT_ACROSS_PX = 12;
+const ROUTE_DOT_RING_PX = 3;
 export const HERE_DOT_ACROSS_PX = 22;
 const HERE_DOT_RING_PX = 5;
 
@@ -274,13 +275,13 @@ function addLayers(map: Map): void {
         "case",
         ["get", "here"],
         HERE_DOT_ACROSS_PX / 2 - HERE_DOT_RING_PX,
-        STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
+        ROUTE_DOT_ACROSS_PX / 2 - ROUTE_DOT_RING_PX,
       ],
       "circle-stroke-width": [
         "case",
         ["get", "here"],
         HERE_DOT_RING_PX,
-        STOP_DOT_RING_PX,
+        ROUTE_DOT_RING_PX,
       ],
     },
   });

@@ -4,7 +4,7 @@
   import {
     clearOfEarlier,
     HERE_DOT_ACROSS_PX,
-    STOP_DOT_ACROSS_PX,
+    ROUTE_DOT_ACROSS_PX,
     type RouteMap,
   } from "./routeMap";
 
@@ -25,7 +25,7 @@
     const { x: dot, y } = map.project([lon, lat]);
     const across = stop.properties.here
       ? HERE_DOT_ACROSS_PX
-      : STOP_DOT_ACROSS_PX;
+      : ROUTE_DOT_ACROSS_PX;
     const radius = across / 2;
     const x = dot + radius;
     const left = x + gap;
