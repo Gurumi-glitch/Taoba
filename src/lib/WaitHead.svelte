@@ -9,7 +9,7 @@
 <div class="head" class:desktop={layout === "desktop"}>
   <span class="tb-pill">{wait.routeNo}</span>
   <div class="text">
-    <h1 class="heading title">{toward(wait.destination)}</h1>
+    <h1 class="heading name">{toward(wait.destination)}</h1>
     <div class="body-sm">
       <span class="muted">上車站</span>
       <span class="stop">{wait.stopName}</span>
@@ -31,7 +31,7 @@
     flex: 1;
     min-width: 0;
   }
-  .title {
+  .name {
     margin: 0;
     color: var(--ink);
   }
