@@ -2,9 +2,11 @@
   import { untrack } from "svelte";
   import { station } from "./api";
   import type { Check, PoleId, Row, Station, StopId } from "./bindings/ipc";
+  import { TIMES_HIDDEN } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
   import type { RouteMap } from "./routeMap";
+  import SkeletonRows from "./SkeletonRows.svelte";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
@@ -97,7 +99,7 @@
   {@const open = openRow.isOpen(row)}
   <StopRow
     {row}
-    freshness={live.freshness}
+    ageS={live.elapsedS}
     onroute={(r) => {
       if (live.answer) onroute(r, live.answer.name);
     }}
@@ -151,17 +153,19 @@
       </div>
     {/if}
   </header>
-  {#if live.answer || live.error}
-    <div class="top-line">
-      <UpdateStatus
-        updatedAt={live.answeredAtMs}
-        now={now()}
-        error={live.error}
-        onretry={() => live.retry()}
-      />
-    </div>
-  {/if}
-  {#if live.answer}
+  <div class="top-line">
+    <UpdateStatus
+      updatedAt={live.answeredAtMs}
+      now={now()}
+      error={live.error}
+      loading={live.loading}
+      onretry={() => live.retry()}
+    />
+  </div>
+  {#if live.answer && live.freshness === "stale"}
+    <div class="tb-section">{TIMES_HIDDEN}</div>
+    <SkeletonRows />
+  {:else if live.answer}
     {#if picked}
       <div class="tb-section picked" bind:this={pickedHeading}>
         <span class="ink">站牌 {picked.letter} 的車</span>
@@ -184,7 +188,7 @@
       {@render stopRow(row)}
     {/each}
   {:else if !live.error}
-    <p class="body-sm muted message">…</p>
+    <SkeletonRows />
   {/if}
 </section>
 
@@ -226,9 +230,5 @@
     font: inherit;
     color: var(--brand);
     cursor: pointer;
-  }
-  .message {
-    margin: 0;
-    padding: var(--space-4);
   }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Check, Clock, Eta } from "./bindings/ipc";
-  import { SECONDS_PER_MINUTE } from "./units";
+  import { MS_PER_MINUTE, MS_PER_SECOND, SECONDS_PER_MINUTE } from "./units";
 
   export type Freshness = "fresh" | "aging" | "stale";
 
@@ -13,6 +13,12 @@
       ? `${seconds} 秒前`
       : `${Math.floor(seconds / SECONDS_PER_MINUTE)} 分鐘前`;
   }
+
+  export function dataAge(ageS: number): string {
+    return `${ago(ageS)}的資料`;
+  }
+
+  export const TIMES_HIDDEN = `超過 ${STALE_MS / MS_PER_MINUTE} 分鐘沒更新的不顯示時間`;
 
   export function positionAge(ageS: number): string {
     return `位置 ${ago(ageS)}`;
@@ -29,7 +35,7 @@
     state:
       | "is-live"
       | "is-doubt"
-      | "is-aging"
+      | "is-stale"
       | "is-sched"
       | "is-cancel"
       | "is-idle";
@@ -93,22 +99,18 @@
 
   export function agedView(
     view: EtaView,
-    freshness: Freshness,
+    ageS: number,
     aging: string | null,
-  ): EtaView {
+  ): EtaView | null {
     if (view.state !== "is-live" && view.state !== "is-doubt") {
       return view;
     }
+    const freshness = freshnessOf(ageS * MS_PER_SECOND);
     if (freshness === "stale") {
-      return { state: "is-aging", big: "—", badge: false, sub: "資料過舊" };
+      return null;
     }
     if (freshness === "aging" || aging) {
-      return {
-        ...view,
-        state: "is-aging",
-        badge: false,
-        sub: aging ?? view.sub,
-      };
+      return { ...view, state: "is-stale", sub: aging ?? dataAge(ageS) };
     }
     return view;
   }
@@ -117,12 +119,12 @@
 <script lang="ts">
   let {
     eta,
-    freshness,
+    ageS,
     check,
     aging = null,
   }: {
     eta: Eta;
-    freshness: Freshness;
+    ageS: number;
     check: Check;
     aging?: string | null;
   } = $props();
@@ -145,21 +147,28 @@
     }
   }
 
-  const view = $derived(agedView(checked(etaView(eta)), freshness, aging));
+  const view = $derived(agedView(checked(etaView(eta)), ageS, aging));
 </script>
 
-<span class="tb-eta {view.state}">
-  {#if view.badge}
-    <span class="tb-badge">{view.big}</span>
-  {:else}
-    <span class="tb-eta-big">{view.big}</span>
-  {/if}
-  {#if view.sub}
-    <span class="tb-eta-sub">{view.sub}</span>
-  {/if}
-</span>
+{#if view}
+  <span class="tb-eta {view.state}">
+    {#if view.badge}
+      <span class="tb-badge">{view.big}</span>
+    {:else}
+      <span class="tb-eta-big">{view.big}</span>
+    {/if}
+    {#if view.sub}
+      <span class="tb-eta-sub">{view.sub}</span>
+    {/if}
+  </span>
+{:else}
+  <span class="tb-skel is-eta skel-eta" aria-hidden="true"></span>
+{/if}
 
 <style>
+  .skel-eta {
+    width: calc(2 * var(--space-8));
+  }
   .is-doubt .tb-eta-big {
     color: var(--doubt);
   }

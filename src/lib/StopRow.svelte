@@ -10,12 +10,12 @@
 <script lang="ts">
   import type { Check } from "./bindings/ipc";
   import CheckNotes from "./CheckNotes.svelte";
-  import EtaCell, { clockText, type Freshness } from "./EtaCell.svelte";
+  import EtaCell, { clockText } from "./EtaCell.svelte";
   import Star from "./Star.svelte";
 
   let {
     row,
-    freshness,
+    ageS,
     onroute,
     check = { kind: "unchecked" },
     aging = null,
@@ -28,7 +28,7 @@
     centered = false,
   }: {
     row: RowData;
-    freshness: Freshness;
+    ageS: number;
     onroute: (row: RowData) => void;
     check?: Check;
     aging?: string | null;
@@ -96,7 +96,7 @@
         </span>
       {/if}
     </span>
-    <EtaCell eta={row.eta} {freshness} {check} {aging} />
+    <EtaCell eta={row.eta} {ageS} {check} {aging} />
   </button>
   {#if onstar}
     <Star routeNo={row.routeNo} {starred} onclick={onstar} />

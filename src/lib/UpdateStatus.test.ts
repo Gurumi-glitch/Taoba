@@ -28,3 +28,14 @@ test("a tap inside the 20 s cache answers 剛更新過 without asking again", as
   expect(onretry).not.toHaveBeenCalled();
   expect(line.textContent).toContain("剛更新過");
 });
+
+test("a tap on the line of data over 60 s old refreshes", async () => {
+  const onretry = vi.fn();
+  render(UpdateStatus, { updatedAt: NOW - 75_000, now: NOW, onretry });
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: /顯示 75 秒前的資料/ }),
+  );
+
+  expect(onretry).toHaveBeenCalledOnce();
+});
