@@ -275,7 +275,7 @@ test("the Map gets a new route only when a bus turns grey, not each second", asy
   ]);
 });
 
-test("says why updates fail after 60 s, and 立即更新 fetches at once", async () => {
+test("says updates failed after 60 s, and 立即更新 fetches at once", async () => {
   vi.useFakeTimers();
   let fail = false;
   mockIPC((cmd) => {
@@ -292,10 +292,9 @@ test("says why updates fail after 60 s, and 立即更新 fetches at once", async
   await vi.advanceTimersByTimeAsync(61_000);
 
   const bar = container.querySelector(".tb-status.is-failed");
-  expect(bar?.textContent).toContain("沒有網路連線");
-  expect(bar?.textContent).toContain("顯示 61 秒前的資料");
+  expect(bar?.textContent).toContain("更新失敗，顯示 61 秒前的資料");
   const calls = routeCalls;
-  await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+  await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
   expect(routeCalls).toBe(calls + 1);
 });
 

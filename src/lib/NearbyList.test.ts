@@ -40,13 +40,13 @@ function nextBus(container: HTMLElement): Element | null {
   return container.querySelector(".tb-eta");
 }
 
-test("says why updates fail after 60 s and retries on 立即更新", async () => {
+test("says updates failed after 60 s and retries on 立即更新", async () => {
   const onretry = vi.fn();
   const { container } = show(61, UNAVAILABLE, onretry);
 
   expect(container.querySelector(".tb-status.is-failed")).not.toBeNull();
-  expect(screen.getByText("公車網站暫時沒有回應")).toBeTruthy();
-  await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+  expect(screen.getByText("更新失敗，顯示 61 秒前的資料")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
   expect(onretry).toHaveBeenCalledOnce();
   expect(nextBus(container)?.classList.contains("is-stale")).toBe(true);
 });

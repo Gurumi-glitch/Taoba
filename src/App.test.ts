@@ -949,7 +949,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(1_000);
 
-  expect(screen.getByText("顯示 3 分鐘前的資料")).toBeTruthy();
+  expect(screen.getByText("更新失敗，顯示 3 分鐘前的資料")).toBeTruthy();
   expect(screen.queryByText("資料過舊")).toBeNull();
 });
 
