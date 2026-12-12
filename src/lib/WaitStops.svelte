@@ -148,14 +148,15 @@
   .stop {
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
+    padding-block: 0;
   }
   .pick {
     display: grid;
     grid-template-columns: var(--dot-col) minmax(0, 1fr) auto;
     column-gap: inherit;
     align-items: center;
-    margin: calc(-1 * var(--space-3)) 0;
-    padding: var(--space-3) 0;
+    min-height: var(--target-min);
+    padding: 0;
     border: 0;
     background: none;
     font: inherit;
@@ -174,6 +175,8 @@
     align-items: center;
     justify-content: center;
     align-self: stretch;
+  }
+  .bus .rail {
     margin: calc(-1 * var(--space-3)) 0;
   }
   .track {

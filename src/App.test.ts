@@ -2039,6 +2039,26 @@ test("the 我這站 row shows that Stop's plate, position age and 已過 line", 
   expect(within(mine()).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
 });
 
+test("an aging bus position shows once in the 我這站 row, on the plate line", async () => {
+  routeAnswer = route1({
+    cityHall: BACKED_BY_2518,
+    vehicles: ROUTE_1_VEHICLES.map((v) =>
+      v.plate === "EAL-2518" ? { ...v, positionAgeS: 64 } : v,
+    ),
+  });
+  taipeiTime("2026-12-12T08:00:00");
+  render(App);
+  await fireEvent.click(navItem("候車"));
+  const all = await screen.findByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+  await screen.findByRole("region", { name: "我這站" });
+
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+
+  expect(within(mine()).getByText("車牌 EAL-2518 · 位置 64 秒前")).toBeTruthy();
+  expect(within(mine()).getAllByText(/位置 64 秒前/)).toHaveLength(1);
+});
+
 test("等候中 › only switches to 候車; 改等這站 replaces the Wait with no confirm", async () => {
   routeAnswer = ROUTE_T105_TWO_STOPS;
   taipeiTime("2026-12-12T08:00:00");
@@ -2421,6 +2441,51 @@ test("when the Backing vehicle changes between answers, the card follows the new
   expect(within(card).getByText("車牌 EAL-2512 · 位置 0 秒前")).toBeTruthy();
   expect(within(card).getByText("已過 桃園醫院 · 還有 15 站")).toBeTruthy();
   expect(within(card).queryByRole("img")).toBeNull();
+});
+
+function routeWith2518After(afterStop: number): Route {
+  return route1({
+    cityHall: BACKED_BY_2518,
+    vehicles: ROUTE_1_VEHICLES.map((v) =>
+      v.plate === "EAL-2518" ? { ...v, afterStop } : v,
+    ),
+  });
+}
+
+function middleDots(track: HTMLElement): number {
+  return track.querySelectorAll(".tb-stopdot.is-route").length;
+}
+
+test("the card's track and 已過 line move with the bus on every 20 s answer", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = routeWith2518After(14);
+  render(App);
+  await fireEvent.click(navItem("候車"));
+  await vi.advanceTimersByTimeAsync(0);
+  const all = screen.getByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+  await fireEvent.click(
+    within(mine()).getByRole("button", { name: "在這等車" }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  const card = screen.getByRole("region", { name: "候車" });
+  expect(within(card).getByText("已過 中山國小 · 還有 4 站")).toBeTruthy();
+  const before = within(card).getByRole("img", {
+    name: "車在中山國小之後，還有 4 站到 桃園市政府",
+  });
+  expect(middleDots(before)).toBe(3);
+
+  routeAnswer = routeWith2518After(16);
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(within(card).getByText("已過 中山正光路口 · 還有 2 站")).toBeTruthy();
+  const after = within(card).getByRole("img", {
+    name: "車在中山正光路口之後，還有 2 站到 桃園市政府",
+  });
+  expect(middleDots(after)).toBe(1);
 });
 
 test("下一班 shows the next Vehicle behind as plate and Stop count", async () => {

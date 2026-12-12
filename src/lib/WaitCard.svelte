@@ -112,12 +112,6 @@
       <span class="tb-skel skel" aria-hidden="true"></span>
     </div>
   {/if}
-  {#if next}
-    <div class="next">
-      <span class="label muted">下一班</span>
-      <span class="label plate">{next}</span>
-    </div>
-  {/if}
   <div class="follow">
     {#if departedLine}
       <span class="body-sm muted">{departedLine}</span>
@@ -126,6 +120,12 @@
       查看沿途站牌 ›
     </button>
   </div>
+  {#if next}
+    <div class="next">
+      <span class="label muted">下一班</span>
+      <span class="label plate">{next}</span>
+    </div>
+  {/if}
   <button class="tb-btn end" type="button" onclick={onend}>停止等候</button>
 </div>
 

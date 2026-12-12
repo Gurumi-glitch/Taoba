@@ -236,7 +236,7 @@
             eta={mine.stop.eta}
             ageS={live.elapsedS}
             check={mine.stop.check}
-            aging={mine.aging}
+            aging={minePlate ? null : mine.aging}
           />
           {#if minePlate}
             <div class="mine-bus">
