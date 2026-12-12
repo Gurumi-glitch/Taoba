@@ -8,6 +8,7 @@ import type { GeoJSONSource, Map } from "maplibre-gl";
 import type {
   Direction,
   Point,
+  RouteGroup,
   RouteId,
   RouteLine,
   RouteStop,
@@ -19,11 +20,15 @@ import { MS_PER_SECOND } from "./units";
 
 type ChipAnchor = "left" | "right";
 
+const ROUTE_COLOURS = ["is-r1", "is-r2", "is-r3", "is-r4", "is-r5"] as const;
+export type RouteColour = (typeof ROUTE_COLOURS)[number];
+
 export type MapBus = {
   chip: string;
   old: boolean;
   at: Point;
   anchor: ChipAnchor;
+  colour: RouteColour | null;
 };
 
 export type Box = { left: number; top: number; right: number; bottom: number };
@@ -75,7 +80,52 @@ function mapBus({
     old: freshness !== "fresh",
     at: position,
     anchor: chipAnchor(position, bounds),
+    colour: null,
   };
+}
+
+export function routeColours(
+  groups: RouteGroup[],
+): Partial<Record<RouteGroup, RouteColour>> {
+  const distinct = [...new Set(groups)];
+  return Object.fromEntries(
+    distinct.map((group, i) => [
+      group,
+      ROUTE_COLOURS[i % ROUTE_COLOURS.length],
+    ]),
+  );
+}
+
+const APPROACHING_SHOWN = 2;
+
+export function approachingBuses({
+  direction,
+  stopId,
+  routeNo,
+  colour,
+  elapsedS,
+}: {
+  direction: Direction;
+  stopId: StopId;
+  routeNo: string;
+  colour: RouteColour;
+  elapsedS: number;
+}): MapBus[] {
+  const here = direction.stops.findIndex((s) => s.stopId === stopId);
+  const before = direction.vehicles.flatMap((v) =>
+    v.afterStop !== null && v.afterStop < here ? [v] : [],
+  );
+  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
+  const shown = before.flatMap((v) => {
+    const bus = mapBus({
+      chip: routeNo,
+      position: v.position,
+      freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+      bounds: null,
+    });
+    return bus ? [{ ...bus, colour }] : [];
+  });
+  return shown.slice(0, APPROACHING_SHOWN);
 }
 
 export function rowMap({

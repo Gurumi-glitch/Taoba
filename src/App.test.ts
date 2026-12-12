@@ -207,6 +207,8 @@ const EVIDENCE_T105: Evidence = {
 };
 
 let saved: Favorite[] = [];
+let favoriteGate: Promise<void> = Promise.resolve();
+let favoriteFailure: CommandError | null = null;
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
@@ -280,10 +282,14 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "stations":
         return stationsAnswer;
       case "favorites":
-      case "add_favorite":
-      case "remove_favorite":
       case "favorite_times":
         return favoritesAnswer(cmd);
+      case "add_favorite":
+      case "remove_favorite":
+        return favoriteGate.then(() => {
+          if (favoriteFailure) throw favoriteFailure;
+          return favoritesAnswer(cmd);
+        });
       case "plugin:app|register_listener":
         if (!hasHandler(args)) throw new Error("no back-button handler");
         systemBack = args.handler;
@@ -349,6 +355,8 @@ beforeEach(() => {
   localStorage.clear();
   window.innerWidth = 390;
   saved = [];
+  favoriteGate = Promise.resolve();
+  favoriteFailure = null;
   stationFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
@@ -922,6 +930,7 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
     stopId: "13209",
     group: "LHY10501",
+    routeId: "LHY10501",
   });
   await fireEvent.click(star);
 
@@ -931,7 +940,45 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
     station: "13209",
     group: "LHY10501",
+    routeIds: ["LHY10501"],
   });
+});
+
+test("a star fills at once, and empties again when saving fails", async () => {
+  let failSave = () => {};
+  favoriteGate = new Promise((resolve) => (failSave = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(screen.getByRole("button", { name: "從最愛移除 T105" })).toBeTruthy();
+  failSave();
+  expect(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("a star empties at once, and fills again when removing fails", async () => {
+  saved = [T105_AT_13209];
+  let failRemove = () => {};
+  render(App);
+  const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
+  favoriteGate = new Promise((resolve) => (failRemove = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+
+  await fireEvent.click(star);
+
+  expect(screen.getByRole("button", { name: "把 T105 加入最愛" })).toBeTruthy();
+  failRemove();
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {

@@ -11,6 +11,7 @@
   import type { Check } from "./bindings/ipc";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { clockText, type Freshness } from "./EtaCell.svelte";
+  import type { RouteColour } from "./routeMap";
   import Star from "./Star.svelte";
 
   let {
@@ -26,6 +27,7 @@
     starred = false,
     onstar,
     centered = false,
+    colour = null,
   }: {
     row: RowData;
     freshness: Freshness;
@@ -39,6 +41,7 @@
     starred?: boolean;
     onstar?: () => void;
     centered?: boolean;
+    colour?: RouteColour | null;
   } = $props();
 
   const destination = $derived(`往 ${row.destination}`);
@@ -57,7 +60,7 @@
   class:centered
 >
   <button
-    class="tb-pill pill"
+    class={["tb-pill pill", colour]}
     class:is-selected={open}
     type="button"
     onclick={() => onroute(row)}

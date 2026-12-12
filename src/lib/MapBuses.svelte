@@ -93,7 +93,7 @@
   {#each buses as bus, i (i)}
     <span
       bind:this={chips[i]}
-      class="tb-bus chip"
+      class={["tb-bus chip", bus.colour]}
       class:is-old={bus.old}
       class:hang-right={bus.anchor === "right"}
       class:merged={hidden.has(i)}
@@ -109,7 +109,7 @@
       style:grid-template-rows="repeat({bubble.rows}, auto)"
     >
       {#each bubble.buses as { bus }, j (j)}
-        <span class="tb-bus" class:is-old={bus.old}>
+        <span class={["tb-bus", bus.colour]} class:is-old={bus.old}>
           <BusIcon />{bus.chip}
         </span>
       {/each}
