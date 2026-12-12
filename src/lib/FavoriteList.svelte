@@ -18,6 +18,7 @@
   import { poll } from "./poll";
   import {
     approachingBuses,
+    boundsOf,
     EMPTY,
     routeColours,
     type MapBus,
@@ -108,14 +109,18 @@
       .flatMap(busesOf),
   );
   const drawnBuses = $derived(JSON.stringify(buses));
+  const OVERVIEW = "favorites";
 
   $effect(() => {
-    if (openRow.map || drawnBuses === "[]") {
+    if (openRow.map || favorites.length === 0) {
       bus = openRow.map;
       return;
     }
+    void drawnBuses;
     const shown = untrack(() => buses);
-    bus = { lines: EMPTY, stops: EMPTY, buses: shown, bounds: null, row: null };
+    const framed = [...favorites.map((f) => f.at), ...shown.map((b) => b.at)];
+    const bounds = boundsOf(framed);
+    bus = { lines: EMPTY, stops: EMPTY, buses: shown, bounds, row: OVERVIEW };
   });
 
   const stations = $derived.by(() => {

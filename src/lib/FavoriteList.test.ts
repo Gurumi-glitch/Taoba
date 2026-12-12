@@ -239,6 +239,10 @@ test("each route's label and its nearest buses on the Map share a colour", async
     ["1", "is-r2", 121.22],
     ["1", "is-r2", 121.2],
   ]);
+  expect(seen.bus?.bounds).toEqual([
+    [121.2, 24.95],
+    [121.3155, 24.9893],
+  ]);
 });
 
 test("Stations sort by distance when the location is known", async () => {
@@ -303,7 +307,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
   await fireEvent.click(opener);
 
   expect(container.querySelector(".tb-evidence")).toBeNull();
-  expect(seen.bus).toBeNull();
+  expect(seen.bus?.row).toBe("favorites");
 });
 
 test("an open row hands the Map a new bus only when it turns grey, its age still counts up", async () => {
@@ -435,7 +439,7 @@ describe("an open row and the next answer", () => {
     await vi.advanceTimersByTimeAsync(120_000);
 
     expect(screen.queryByText("EAL-0573")).toBeNull();
-    expect(seen).toBeNull();
+    expect(seen?.row).toBe("favorites");
     expect(evidenceAsked.length).toBe(1);
   });
 
