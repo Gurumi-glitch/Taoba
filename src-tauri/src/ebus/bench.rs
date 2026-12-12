@@ -132,10 +132,10 @@ async fn split(
     body: &impl Serialize,
     own_code: fn(&[u8]) -> String,
 ) -> Split {
-    let token = client.csrf_token().unwrap_or_default();
+    let token = client.csrf_token();
     let start = Instant::now();
     let response = client
-        .send_post(Purpose::Tap, endpoint, body, &token)
+        .send_post(Purpose::Tap, endpoint, body, token.as_deref())
         .await
         .unwrap();
     let bytes = response.bytes().await.unwrap();

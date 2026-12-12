@@ -437,15 +437,19 @@ impl Client {
         body: &impl Serialize,
     ) -> Result<T, Error> {
         self.open_session(purpose).await?;
-        let token = self.csrf_token().unwrap_or_default();
-        let mut response = self.send_post(purpose, endpoint, body, &token).await?;
+        let token = self.csrf_token();
+        let mut response = self
+            .send_post(purpose, endpoint, body, token.as_deref())
+            .await?;
         if matches!(
             response.status(),
             StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
         ) {
-            self.renew_session(purpose, &token).await?;
-            let token = self.csrf_token().unwrap_or_default();
-            response = self.send_post(purpose, endpoint, body, &token).await?;
+            self.renew_session(purpose, token.as_deref()).await?;
+            let token = self.csrf_token();
+            response = self
+                .send_post(purpose, endpoint, body, token.as_deref())
+                .await?;
         }
         read_body(endpoint, response).await
     }
@@ -469,13 +473,13 @@ impl Client {
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
-        token: &str,
+        token: Option<&str>,
     ) -> Result<reqwest::Response, Error> {
         self.schedule.slot(purpose).await?;
         tracing::debug!("{purpose:?} POST {endpoint}");
         self.http
             .post(format!("{}{endpoint}/", self.home))
-            .header("X-CSRFToken", token)
+            .header("X-CSRFToken", token.unwrap_or_default())
             .header(reqwest::header::REFERER, self.home.as_str())
             .header(reqwest::header::ACCEPT, "application/json")
             .json(body)
@@ -488,10 +492,10 @@ impl Client {
         if self.csrf_token().is_some() {
             return Ok(());
         }
-        self.renew_session(purpose, "").await
+        self.renew_session(purpose, None).await
     }
 
-    async fn renew_session(&self, purpose: Purpose, expired: &str) -> Result<(), Error> {
+    async fn renew_session(&self, purpose: Purpose, expired: Option<&str>) -> Result<(), Error> {
         let Some(load) = self.session_load(purpose, expired) else {
             return Ok(());
         };
@@ -506,7 +510,7 @@ impl Client {
         *load.done.get_or_init(run).await
     }
 
-    fn session_load(&self, purpose: Purpose, expired: &str) -> Option<Arc<SessionLoad>> {
+    fn session_load(&self, purpose: Purpose, expired: Option<&str>) -> Option<Arc<SessionLoad>> {
         let mut loading = self.session.lock().unwrap_or_else(PoisonError::into_inner);
         if !self.has_token(expired) {
             return None;
@@ -529,7 +533,7 @@ impl Client {
     async fn lead_session_load(
         &self,
         purpose: Purpose,
-        expired: &str,
+        expired: Option<&str>,
         sending: &AtomicBool,
     ) -> Result<(), Error> {
         let still_expired = || self.has_token(expired);
@@ -538,7 +542,7 @@ impl Client {
         self.load_session(purpose, expired).await
     }
 
-    async fn load_session(&self, purpose: Purpose, expired: &str) -> Result<(), Error> {
+    async fn load_session(&self, purpose: Purpose, expired: Option<&str>) -> Result<(), Error> {
         if !self.has_token(expired) {
             return Ok(());
         }
@@ -557,8 +561,8 @@ impl Client {
         }
     }
 
-    fn has_token(&self, token: &str) -> bool {
-        self.csrf_token().unwrap_or_default() == token
+    fn has_token(&self, token: Option<&str>) -> bool {
+        self.csrf_token().as_deref() == token
     }
 
     fn csrf_token(&self) -> Option<String> {
