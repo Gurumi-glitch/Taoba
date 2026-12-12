@@ -210,8 +210,8 @@ mod tests {
     #[tokio::test]
     async fn an_unreachable_nlsc_answers_an_error() {
         let dir = TempDir::new().unwrap();
-        let closed = MockServer::start().await;
-        let url = format!("{}/wmts/", closed.uri());
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/wmts/", closed.local_addr().unwrap());
         drop(closed);
         let tiles = Tiles::new(url, dir.path()).unwrap();
 
