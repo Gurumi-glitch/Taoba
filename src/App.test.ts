@@ -1060,6 +1060,21 @@ test("picking a Station opens the Station view", async () => {
   });
 });
 
+test("the search box on a picked Station brings the results back", async () => {
+  render(App);
+  await searchFor("東山");
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
+  const heading = "復興中正路口(桃園火車站)";
+  await screen.findByRole("heading", { name: heading });
+
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.focus(box);
+
+  expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  expect(await searchFor("中正")).toContain("中正東山路口");
+});
+
 test("on a desktop a Station picked from search keeps the tabs, no back", async () => {
   window.innerWidth = 1280;
   render(App);

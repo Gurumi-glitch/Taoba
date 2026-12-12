@@ -304,7 +304,13 @@
   }
 
   function openSearch(): void {
-    if (searchOpen) return;
+    if (showSearch) return;
+    if (searchOpen) {
+      leave("route");
+      leave("station");
+      sheetStop = "full";
+      return;
+    }
     cover("search", leave("settings") ?? snapshot());
     searchOpen = true;
     sheetStop = "full";
