@@ -254,9 +254,10 @@ function stopFrames({
   const shown = buses.map((_, i) =>
     buses.slice(0, buses.length - i).map((v) => v.position),
   );
-  const framed = shown.flatMap((near) => [
-    [centre, ...near, ...near.map((p) => mirrored({ p, centre }))],
-    [centre, ...near],
+  const framed = shown.map((near) => [
+    centre,
+    ...near,
+    ...near.map((p) => mirrored({ p, centre })),
   ]);
   return [...framed, [centre]].flatMap((points) => {
     const frame = boundsOf(points);

@@ -544,16 +544,8 @@ test("a route opened from a Stop centres that Stop and frames the two nearest bu
   ]);
   expect(map.closer).toEqual([
     [
-      [122, 24.9],
-      [124, 25],
-    ],
-    [
       [123, 24.9],
       [125, 25.1],
-    ],
-    [
-      [123, 24.9],
-      [124, 25],
     ],
     [
       [124, 25],

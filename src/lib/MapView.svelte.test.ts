@@ -772,6 +772,41 @@ test("a route's frame drops the farthest buses until their plates show", async (
   expect(map.camera.center).toEqual(near);
 });
 
+test("a route's frame keeps the Stop alone at the plate zoom when no buses fit", async () => {
+  const stop: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.3, 24.9],
+  ];
+  const props = $state(mapProps("dark", { kind: "none" }));
+  render(MapView, props);
+  const map = maps.at(-1);
+  if (!map) throw new Error("no map");
+  Object.assign(map, {
+    cameraForBounds: (box: unknown) => ({ zoom: box === stop ? 22 : 13 }),
+  });
+  map.load();
+
+  props.open = { kind: "route" };
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.25, 24.85],
+      [121.35, 24.95],
+    ],
+    closer: [stop],
+    whole: [
+      [121.2, 24.9],
+      [121.4, 25],
+    ],
+    row: null,
+  };
+  await tick();
+
+  expect(map.camera).toEqual({ center: stop, zoom: 15 });
+});
+
 test("buses off the map merge into no bubble on it", async () => {
   const { view, map } = showRoute({
     buses: [busAt("EAL-0565", 121.29), busAt("698-U7", 121.2902)],

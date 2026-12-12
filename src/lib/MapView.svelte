@@ -260,8 +260,7 @@
     const left = framed;
     framed = frameKey;
     if (!hasRoomForMark()) return;
-    const options = frameOptions(at);
-    const chosen = readableFrame({ at, box, options });
+    const { chosen, options } = readableFrame({ at, box });
     if (!at.cameraForBounds(chosen, options)) return;
     beforeFrame ??= cameraOf(at);
     if (left) leftFrames.push({ key: left, camera: cameraOf(at) });
@@ -287,20 +286,21 @@
     return plateZoomFor(fits ? fits.zoom : undefined);
   }
 
-  function readableFrame({
-    at,
-    box,
-    options,
-  }: {
-    at: Map;
-    box: Bounds;
+  function readableFrame({ at, box }: { at: Map; box: Bounds }): {
+    chosen: Bounds;
     options: FitBoundsOptions;
-  }): Bounds {
+  } {
+    const options = frameOptions(at);
     const plates = plateZoom(at);
     const frames = [box, ...(route?.closer ?? [])];
     const readable = (f: Bounds) =>
       (at.cameraForBounds(f, options)?.zoom ?? 0) >= plates;
-    return frames.find(readable) ?? frames.at(-1) ?? box;
+    const chosen = frames.find(readable) ?? frames.at(-1) ?? box;
+    const stopAlone = chosen === route?.closer.at(-1);
+    return {
+      chosen,
+      options: stopAlone ? { ...options, maxZoom: plates } : options,
+    };
   }
 
   function coveredNow(): number {
