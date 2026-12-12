@@ -569,6 +569,7 @@
   .map {
     position: absolute;
     inset: 0;
+    isolation: isolate;
     background: var(--map-ground);
   }
   .zoom {

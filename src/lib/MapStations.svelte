@@ -30,7 +30,7 @@
   type Placed = PlacedChip & { station: ListedStation; at: number; name: Box };
   type Size = { width: number; height: number };
 
-  const LISTED_MAX = 2;
+  const LISTED_MAX = 1;
 
   const names: HTMLElement[] = $state([]);
   let probe: HTMLElement;

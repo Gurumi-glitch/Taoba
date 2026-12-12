@@ -355,7 +355,7 @@ function stopBubbles(container: HTMLElement): string[][] {
   );
 }
 
-test("Stops whose names would overlap merge into one dot and a bubble, nearest first", async () => {
+test("Stops whose names would overlap merge into one dot and a bubble naming the nearest", async () => {
   const { view } = showStations([
     stationAt("中壢公車站", 121.3),
     stationAt("中壢火車站", 121.3002),
@@ -364,7 +364,7 @@ test("Stops whose names would overlap merge into one dot and a bubble, nearest f
   await tick();
 
   expect(singleStops(view.container)).toEqual(["中原大學"]);
-  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "中壢公車站"]]);
+  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "另 1 站"]]);
   expect(view.container.querySelectorAll(".tb-stopdot.is-merged").length).toBe(
     1,
   );
@@ -374,11 +374,11 @@ const CROWD = ["A", "B", "C", "D", "E", "F"].map((name, i) =>
   stationAt(name, 121.3 - i * 0.0001),
 );
 
-test("a bubble lists the two nearest Stops and counts the rest", async () => {
+test("a bubble names the nearest Stop and counts the rest", async () => {
   const { view } = showStations(CROWD);
   await tick();
 
-  expect(stopBubbles(view.container)).toEqual([["A", "B", "另 4 站"]]);
+  expect(stopBubbles(view.container)).toEqual([["A", "另 5 站"]]);
 });
 
 test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async () => {
@@ -386,7 +386,7 @@ test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async 
   if (map) map.camera.zoom = 13;
   await tick();
 
-  screen.getByRole("button", { name: "另 4 站" }).click();
+  screen.getByRole("button", { name: "另 5 站" }).click();
   const zoom = Number(map?.getZoom());
   if (map) {
     map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 * 2 ** (zoom - 13);
