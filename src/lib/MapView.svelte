@@ -369,62 +369,15 @@
     };
   }
 
-  type Pinned = { at: Point; besideLetters?: boolean };
-
-  function pin(node: HTMLElement, { at, besideLetters = false }: Pinned) {
+  function pin(node: HTMLElement, at: Point) {
     if (!map) return;
-    const marker = new Marker({
-      element: node,
-      anchor: besideLetters ? "right" : "center",
-      offset: [besideLetters ? -POLE_MARKER_PX : 0, 0],
-    })
+    const marker = new Marker({ element: node })
       .setLngLat([at.lon, at.lat])
       .addTo(map);
     return {
-      update: (next: Pinned) => marker.setLngLat([next.at.lon, next.at.lat]),
+      update: (next: Point) => marker.setLngLat([next.lon, next.lat]),
       destroy: () => marker.remove(),
     };
-  }
-
-  let letterMarkers: Marker[] = [];
-  let letterKey = "";
-
-  function removeLetters(): void {
-    letterMarkers.forEach((m) => m.remove());
-    letterMarkers = [];
-  }
-
-  $effect(() => {
-    const onMap = map;
-    if (!onMap) return;
-    const selectedLast = [
-      ...lettered.filter((p) => p.id !== selected),
-      ...lettered.filter((p) => p.id === selected),
-    ];
-    const key = JSON.stringify(
-      selectedLast.map((p) => [p.id, p.letter, p.position, p.id === selected]),
-    );
-    if (key === letterKey) return;
-    letterKey = key;
-    removeLetters();
-    letterMarkers = selectedLast.map((p) =>
-      new Marker({ element: poleButton(p) })
-        .setLngLat([p.position.lon, p.position.lat])
-        .addTo(onMap),
-    );
-  });
-
-  $effect(() => removeLetters);
-
-  function poleButton(pole: Pole): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "tb-polemark";
-    button.textContent = pole.letter;
-    button.ariaLabel = `只看站牌柱 ${pole.letter} 的車`;
-    button.ariaPressed = String(pole.id === selected);
-    button.addEventListener("click", () => onpick(pole.id));
-    return button;
   }
 </script>
 
@@ -436,30 +389,39 @@
   {/if}
   {#if map}
     {#if open.kind === "station" && open.station}
-      <div
-        class="tb-station station"
-        role="img"
-        aria-label={open.station.name}
-        use:pin={{
-          at: open.station.position,
-          besideLetters: lettered.length > 0,
-        }}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
+      <div class="station-marks" use:pin={open.station.position}>
+        <div
+          class="tb-station station"
+          role="img"
+          aria-label={open.station.name}
         >
-          <path
-            d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
-          ></path>
-          <circle cx="12" cy="10" r="3"></circle>
-        </svg>
-        {open.station.name}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+            ></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span class="name">{open.station.name}</span>
+        </div>
+        {#each lettered as pole (pole.id)}
+          <button
+            class="tb-polemark"
+            type="button"
+            aria-label="只看站牌柱 {pole.letter} 的車"
+            aria-pressed={pole.id === selected}
+            onclick={() => onpick(pole.id)}
+          >
+            {pole.letter}
+          </button>
+        {/each}
       </div>
     {/if}
     <MapStations
@@ -474,7 +436,7 @@
         class="tb-userdot"
         role="img"
         aria-label="你的位置"
-        use:pin={{ at: rider.at }}
+        use:pin={rider.at}
       ></div>
     {/if}
   {/if}
@@ -574,6 +536,7 @@
     position: absolute;
     inset: 0;
     isolation: isolate;
+    container-type: inline-size;
     background: var(--map-ground);
   }
   .zoom {
@@ -593,8 +556,24 @@
     right: 0;
     bottom: 0;
   }
-  .station {
+  .station-marks {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: calc(100cqw - 2 * var(--space-4));
     font-family: var(--font-sans);
+  }
+  .station {
+    min-width: 0;
+    margin-right: var(--space-4);
+  }
+  .station svg,
+  .tb-polemark {
+    flex: none;
+  }
+  .station .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .search-area {
     position: absolute;

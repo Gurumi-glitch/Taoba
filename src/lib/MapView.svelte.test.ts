@@ -533,18 +533,28 @@ test("a single-Pole Station frames up to z16", () => {
   expect(maps.at(-1)?.framedMaxZoom).toBe(16);
 });
 
-test("the selected Pole's letter is drawn above the others", async () => {
-  const view = showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+test("an open Station draws its Pole letters in one row after its name pill", async () => {
+  const view = showMap(
+    "dark",
+    { kind: "none" },
+    { poles: POLES_25_M_APART, open: STATION_OPEN },
+  );
 
-  await view.rerender({ selected: "1340" });
+  await view.rerender({ selected: "1341" });
 
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
-  expect(letters.at(-1)?.ariaPressed).toBe("true");
+  const row = screen.getByRole("img", { name: "東山里" }).parentElement;
+  const marks = [...(row?.children ?? [])];
+  expect(marks.map((m) => [m.textContent?.trim(), m.ariaPressed])).toEqual([
+    ["東山里", null],
+    ["A", "false"],
+    ["B", "true"],
+  ]);
 });
 
 test("a poll with the same Poles keeps the letters and a focused letter", async () => {
-  const props = $state(mapProps("dark", { kind: "none" }, { poles: [] }));
+  const props = $state(
+    mapProps("dark", { kind: "none" }, { poles: [], open: STATION_OPEN }),
+  );
   render(MapView, props);
   props.poles = POLES_25_M_APART.map((p) => ({ ...p }));
   await tick();
@@ -557,47 +567,6 @@ test("a poll with the same Poles keeps the letters and a focused letter", async 
   const after = screen.getAllByRole("button", { name: /只看站牌柱/ });
   expect(after.map((b, i) => b === before[i])).toEqual([true, true]);
   expect(document.activeElement).toBe(before[0]);
-});
-
-test("a poll that moves one Pole keeps the selected letter on top", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  props.selected = "1340";
-  await tick();
-
-  props.poles = POLES_25_M_APART.map((p) =>
-    p.id === "1341"
-      ? { ...p, position: { ...p.position, lat: p.position.lat + 0.0001 } }
-      : { ...p },
-  );
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["B", "false"],
-    ["A", "true"],
-  ]);
-});
-
-test("picking a Pole draws its letter above the others", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  await tick();
-
-  props.selected = "1340";
-  await tick();
-  props.selected = "1341";
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["A", "false"],
-    ["B", "true"],
-  ]);
 });
 
 test("closing a Station puts the map back where the list was", async () => {
