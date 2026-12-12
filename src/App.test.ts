@@ -623,7 +623,7 @@ test("picking a Stop from a full sheet lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
-test("a Station with Pole letters keeps the sheet at half", async () => {
+test("a Station with Pole letters opens at the Station height", async () => {
   stationAnswer = STATION_WITH_POLES;
   render(App);
 
@@ -633,7 +633,7 @@ test("a Station with Pole letters keeps the sheet at half", async () => {
   await screen.findByText(/2 支站牌柱/);
 
   expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
-    "var(--sheet-half)",
+    "var(--sheet-station)",
   );
 });
 

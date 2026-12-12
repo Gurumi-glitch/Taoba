@@ -255,12 +255,6 @@
     sheetStop = "station";
   }
 
-  $effect(() => {
-    if (sheetStop === "station" && station?.poles.some((p) => p.letter)) {
-      sheetStop = "half";
-    }
-  });
-
   function clearStation(): void {
     openStation = null;
     station = null;
