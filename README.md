@@ -24,6 +24,11 @@ site sends them.
   plate, the age of its position and the Stops it has left, with a dot track
   at 8 Stops or fewer. 下一班 names the bus behind it by plate and Stop count,
   never minutes.
+- Once the followed bus reaches or passes the Stop, the card says
+  「EAL-2518 剛離開 桃園市政府」 and its 沿途站牌 follows that plate, while the
+  card moves on to the next bus. The plate is kept in memory only: the line
+  goes when that bus leaves the answer or reaches the terminus, when the Wait
+  ends, or when the app restarts.
 - 查看沿途站牌 › on the 候車 card lists the Direction down to the
   terminus, from two Stops behind the bus that backs your Stop's ETA (or
   behind your Stop when no bus does), with an ETA only where the site ties
