@@ -89,11 +89,17 @@ fact the data shows.
   The bottom sheet sits at `sheet-half` by default. A stop opens it to
   `sheet-station`, with its pole letters in the map strip above it. A route
   opens at `sheet-half`. The rider drags the sheet down to `sheet-peek`
-  or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop
-  or route never leaves the map. The sheet changes, and the map shows the
-  route line and buses.
+  or up to full. A bottom nav with 附近, 候車 and 最愛 stays on every
+  screen, and the active item sits in a pill tinted with `brand`. While a
+  Wait runs, the 候車 item carries a 6px `brand` dot on the other tabs.
+  Choosing a stop or route never leaves the map. The sheet changes, and the
+  map shows the route line and buses.
 - Desktop, 1280+: the sheet becomes a `panel-width` side panel on the left,
-  and the map fills the rest. The rows and their order stay the same.
+  and the map fills the rest. The rows and their order stay the same. The
+  three tabs sit at the top of the panel. Every stacked screen shows a ‹ back
+  button at the top left, titled 返回（Esc）, that does what Esc does.
+- The selected Direction's line carries `on-brand` chevrons that point the
+  way the bus runs. The other Direction's line has none.
 - Row order: live ETAs ascending, then scheduled, a cancelled trip at its
   scheduled place, 末班已過 and 今日停駛 at the bottom. Each route and
   direction shows only its next trip.
