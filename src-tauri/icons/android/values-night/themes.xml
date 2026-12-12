@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the themes.xml that `tauri android init` generates, so the
+     night theme falls back to the style in values/themes.xml. -->
+<resources>
+  <!-- Design system token "surface", dark theme (tokens.css) -->
+  <color name="surface">#1D1917</color>
+</resources>
