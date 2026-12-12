@@ -14,7 +14,8 @@ while read -r file; do
 	total=$((total + lines))
 	total_comments=$((total_comments + comments))
 	if ((comments > 0)) && [[ $allowed != *" $file "* ]]; then
-		echo "$file: $comments comment lines outside the external-API modules" >&2
+		echo "$file: $comments comment lines outside the external-API modules;" \
+			"let a name, a type or a named constant carry the meaning" >&2
 		bad=1
 	fi
 done < <(git ls-files 'src/*.ts' 'src/*.svelte' 'src-tauri/src/*.rs' \
@@ -38,9 +39,18 @@ forbid '[Tt][Dd][Xx]|transportdata' "TDX is not a data source" \
 	src src-tauri/src
 forbid 'Result<[^;{]*, ?String>' "use a thiserror enum, not a String error" \
 	src-tauri/src
+forbid 'anyhow|Box<dyn (std::error::)?Error' \
+	"define the module's error type with thiserror" src-tauri/src
+forbid '^\s*(pub )?use [^;]*\{[^}]*,[^}]*\};' \
+	"one item per line in a multi-item use, the last followed by an empty //" \
+	src-tauri/src
+forbid '^\s*(pub(\([a-z]+\))? )?type \w*Id\b' \
+	"wrap an id in a newtype (struct RouteId(String)), not a type alias" \
+	src-tauri/src
 forbid '^\s*pub use ' "import from the defining module; no re-exports" \
 	src-tauri/src
-forbid '/home/' "use a TempDir, not a home path" src src-tauri/src
+forbid '/home/|env::temp_dir|"/tmp' "use a TempDir guard, not a fixed path" \
+	src src-tauri/src
 forbid '#[0-9a-fA-F]{3,8}\b' "use a var(--...) token from tokens.css" \
 	'src/*.svelte' 'src/*.css' 'src/*.ts'
 forbid 'bigint' "no u64 or i64 in types sent to the UI" src/lib/bindings
