@@ -154,8 +154,8 @@ test("lists each Station in the order added, rows in time order with Pole letter
   await screen.findByText("東山里");
   expect(listed(container)).toEqual([
     "東山里",
-    "1 A 往 中壢分局 6 分 未核對",
-    "1 B 往 桃園 12 分 未核對",
+    "1 A 往 中壢分局 6 分",
+    "1 B 往 桃園 12 分",
     "桃園公車站",
     "156 這站找不到 156，可能已改線 移除",
   ]);
@@ -202,7 +202,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
       seen.bus = next;
     },
   });
-  const opener = await screen.findByRole("button", { name: /往 中壢分局/ });
+  const opener = await screen.findByRole("button", { name: "6 分，看證據" });
 
   await fireEvent.click(opener);
 
@@ -254,7 +254,7 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
     },
   });
   await vi.advanceTimersByTimeAsync(0);
-  await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+  await fireEvent.click(screen.getByRole("button", { name: "6 分，看證據" }));
   await vi.advanceTimersByTimeAsync(0);
   const opened = handed.length;
 
@@ -339,7 +339,7 @@ describe("an open row and the next answer", () => {
       },
     });
     await vi.advanceTimersByTimeAsync(0);
-    await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "6 分，看證據" }));
     await vi.advanceTimersByTimeAsync(0);
     answer = next;
     await vi.advanceTimersByTimeAsync(20_000);

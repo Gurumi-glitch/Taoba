@@ -122,11 +122,15 @@
     ageS,
     check,
     aging = null,
+    open = false,
+    ontoggle,
   }: {
     eta: Eta;
     ageS: number;
     check: Check;
     aging?: string | null;
+    open?: boolean;
+    ontoggle?: () => void;
   } = $props();
 
   function checked(view: EtaView): EtaView {
@@ -135,11 +139,10 @@
     }
     switch (check.kind) {
       case "unchecked":
-        return { ...view, sub: "未核對" };
-      case "noVehicle":
-        return { ...view, state: "is-doubt", badge: false, sub: "網站預估" };
       case "backed":
         return view;
+      case "noVehicle":
+        return { ...view, state: "is-doubt", badge: false, sub: "網站預估" };
       default: {
         const _exhaustive: never = check;
         return _exhaustive;
@@ -148,19 +151,49 @@
   }
 
   const view = $derived(agedView(checked(etaView(eta)), ageS, aging));
+  const label = $derived(
+    view && [view.big, view.sub].filter(Boolean).join(" ") + "，看證據",
+  );
 </script>
 
-{#if view}
-  <span class="tb-eta {view.state}">
-    {#if view.badge}
-      <span class="tb-badge">{view.big}</span>
-    {:else}
-      <span class="tb-eta-big">{view.big}</span>
-    {/if}
-    {#if view.sub}
-      <span class="tb-eta-sub">{view.sub}</span>
-    {/if}
-  </span>
+{#snippet cell(view: EtaView)}
+  {#if view.badge}
+    <span class="tb-badge">{view.big}</span>
+  {:else}
+    <span class="tb-eta-big">{view.big}</span>
+  {/if}
+  {#if view.sub || ontoggle}
+    <span class="tb-eta-sub">
+      {view.sub ?? ""}
+      {#if ontoggle}
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6"></path>
+        </svg>
+      {/if}
+    </span>
+  {/if}
+{/snippet}
+
+{#if view && ontoggle}
+  <button
+    class="tb-eta {view.state}"
+    type="button"
+    aria-expanded={open}
+    aria-label={label}
+    onclick={ontoggle}
+  >
+    {@render cell(view)}
+  </button>
+{:else if view}
+  <span class="tb-eta {view.state}">{@render cell(view)}</span>
 {:else}
   <span class="tb-skel is-eta skel-eta" aria-hidden="true"></span>
 {/if}

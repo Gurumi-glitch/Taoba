@@ -510,6 +510,11 @@
 {/if}
 
 <style>
+  .map :global(.tb-polemark::before) {
+    position: absolute;
+    inset: calc((var(--target-min) - 100%) / -2);
+    content: "";
+  }
   .map {
     position: absolute;
     inset: 0;
