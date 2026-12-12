@@ -109,8 +109,9 @@ Work never opens a window on the owner's desktop.
 
 ## Mistakes not to repeat
 
-Reviews caught these in an earlier Rust project. The implementer reads this
-list before writing code, and the reviewer checks the diff against it.
+Reviews and agents' own failed runs caught these, in this project and in an
+earlier Rust one. The implementer reads this list before writing code, and
+the reviewer checks the diff against it.
 
 - One user-visible message built in two places. Build it in one function,
   `Display` impl or error variant. Text that names a limit (`30 秒`) is built
@@ -154,6 +155,46 @@ list before writing code, and the reviewer checks the diff against it.
   and default from the code before writing it down.
 - A public function whose last production caller was removed. Remove it and the
   test lines that only exercise it.
+- One screen's block (snapshot, close, back entry) copied for the next screen.
+  Add the screen as one entry in the table that already drives the others.
+- A fix made in one caller of a shared function and not in the others. When a
+  bug's cause sits in how a shared function is called, grep every caller.
+- A Svelte `$state` value written from an `$effect` that also reads it, which
+  loops until `effect_update_depth_exceeded`. Keep such a registry in a plain
+  variable and expose only what must react.
+- Pointer capture taken on `pointerdown`, so Chromium sends the click to the
+  capturing element and no tap lands. Capture once a move becomes a drag, and
+  check taps in headless Chromium, since jsdom does not show this.
+- A per-gesture flag reset only on the path that may not run (a touch drag
+  ends with no click). Reset it on every `pointerdown`.
+- A test that passes bindable props through a spread or a plain getter and
+  setter object; the component never sees its writes. Use a `$state` props
+  object in a `.svelte.test.ts` file, or the getter and setter in the literal
+  given to `render`.
+- A clean auto-merge that kept both branches' declaration of one name, or a
+  shared constant one branch changed for its own element. After any merge run
+  the gate, grep for names both branches added, and check every user of a
+  constant either side changed. Give each drawn element its own constant.
+- A design-system rule overridden with a selector that only ties it, which
+  loses because Svelte scopes with `:where()`. Match or exceed the design
+  system's own classes and check the box in Chromium.
+- A mounted component that starts calling a new command, while other tests'
+  `mockIPC` handlers answer it with nothing. Add the command to every
+  `mockIPC` handler (`grep -rn mockIPC src`) and to `scripts/map-bench.mjs`.
+- A filtered `cargo test` run, after which ts-rs rewrote `src/lib/bindings`
+  with only the types whose tests ran. Run the whole suite, or restore
+  `src/lib/bindings` from HEAD, before the gate.
+- An assertion on the entry order of a record keyed by ids such as route
+  numbers; integer-like keys sort first. Assert lookups, not order.
+- HTML overlays placed inside the MapLibre container, which sets its own
+  Helvetica font. Such an overlay sets `font-family: var(--font-sans)`.
+- A format-change test that broke data the code never reads, so it guarded
+  nothing. Mutate fixture data the code under test parses, and see the test
+  fail once.
+- `--` written inside an Android XML resource comment; aapt rejects it and the
+  APK build fails. Name a token without its dashes there.
+- A Vitest test that imports a `.css` file with `?raw`; Vitest hands it an
+  empty string. Read such files with `node:fs`.
 
 ## Performance
 
