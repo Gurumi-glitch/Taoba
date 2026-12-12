@@ -25,7 +25,7 @@ pub struct PoleId(pub String);
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteGroup(pub String);
 
@@ -156,6 +156,22 @@ pub struct Clock {
 }
 
 impl Clock {
+    pub fn parse(text: &str) -> Option<Self> {
+        let (hour, minute) = text.split_once(':')?;
+        if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
+            return None;
+        }
+        let hour: u32 = hour
+            .parse()
+            .ok()
+            .filter(|h| i64::from(*h) < HOURS_PER_DAY)?;
+        let minute: u32 = minute
+            .parse()
+            .ok()
+            .filter(|m| i64::from(*m) < MINUTES_PER_HOUR)?;
+        Some(Clock { hour, minute })
+    }
+
     pub fn of(at: SiteTime) -> Self {
         let minute_of_day = at.minutes().rem_euclid(MINUTES_PER_DAY);
         Clock {
@@ -199,6 +215,39 @@ impl SiteTime {
         let seconds =
             i64::from(clock.hour) * SECONDS_PER_HOUR + i64::from(clock.minute) * SECONDS_PER_MINUTE;
         SiteTime(self.day() * SECONDS_PER_DAY + seconds)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct SiteDate(String);
+
+#[derive(Debug, thiserror::Error)]
+#[error("not a YYYY-MM-DD date: {0}")]
+pub struct NotADate(String);
+
+const SITE_DATE_LEN: usize = "2026-12-12".len();
+const MONTHS: std::ops::RangeInclusive<i64> = 1..=12;
+const DAYS_OF_MONTH: std::ops::RangeInclusive<i64> = 1..=31;
+
+impl TryFrom<String> for SiteDate {
+    type Error = NotADate;
+
+    fn try_from(text: String) -> Result<Self, NotADate> {
+        let valid = text.len() == SITE_DATE_LEN
+            && numbers(&text, '-')
+                .is_some_and(|[_, m, d]| MONTHS.contains(&m) && DAYS_OF_MONTH.contains(&d));
+        if valid {
+            Ok(SiteDate(text))
+        } else {
+            Err(NotADate(text))
+        }
+    }
+}
+
+impl SiteDate {
+    pub fn is(&self, text: &str) -> bool {
+        self.0 == text
     }
 }
 
@@ -303,33 +352,28 @@ impl Station {
         self.rows.sort_by_key(|row| row.eta.order());
     }
 
-    pub fn favorite(&self, group: &RouteGroup) -> Option<Favorite> {
-        let rows: Vec<&Row> = self
+    pub fn favorite(&self, group: &RouteGroup, route_id: &RouteId) -> Option<Favorite> {
+        let row = self
             .rows
             .iter()
-            .filter(|r| &r.route_group == group)
-            .collect();
-        let route_no = rows.first()?.route_no.clone();
-        let directions = rows
-            .into_iter()
-            .map(|r| FavoriteDirection {
-                route_id: r.route_id.clone(),
-                stop_id: r.stop_id.clone(),
-                letter: self
-                    .poles
-                    .iter()
-                    .find(|p| p.id == r.pole)
-                    .and_then(|p| p.letter),
-                destination: r.destination.clone(),
-            })
-            .collect();
+            .find(|r| &r.route_group == group && &r.route_id == route_id)?;
+        let direction = FavoriteDirection {
+            route_id: row.route_id.clone(),
+            stop_id: row.stop_id.clone(),
+            letter: self
+                .poles
+                .iter()
+                .find(|p| p.id == row.pole)
+                .and_then(|p| p.letter),
+            destination: row.destination.clone(),
+        };
         Some(Favorite {
             station: self.stop_id.clone(),
             station_name: self.name.clone(),
             at: self.position,
             route_group: group.clone(),
-            route_no,
-            directions,
+            route_no: row.route_no.clone(),
+            directions: vec![direction],
         })
     }
 }
@@ -648,18 +692,7 @@ enum EtaGroup {
 }
 
 fn parse_clock(text: &str) -> Option<Eta> {
-    let (hour, minute) = text.split_once(':')?;
-    if !(1..=2).contains(&hour.len()) || minute.len() != 2 {
-        return None;
-    }
-    let hour: u32 = hour
-        .parse()
-        .ok()
-        .filter(|h| i64::from(*h) < HOURS_PER_DAY)?;
-    let minute: u32 = minute
-        .parse()
-        .ok()
-        .filter(|m| i64::from(*m) < MINUTES_PER_HOUR)?;
+    let Clock { hour, minute } = Clock::parse(text)?;
     Some(Eta::Scheduled { hour, minute })
 }
 
@@ -673,4 +706,25 @@ pub struct DayChanges {
 pub struct Reason {
     pub departure: SiteTime,
     pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Timetable {
+    pub directions: Vec<DirectionTimetable>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct DirectionTimetable {
+    pub route_id: RouteId,
+    pub days: Vec<TimetableDay>,
+}
+
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export, export_to = "ipc.ts")]
+pub struct TimetableDay {
+    pub weekday: u8,
+    pub departures: Vec<Clock>,
 }

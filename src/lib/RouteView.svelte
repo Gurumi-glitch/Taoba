@@ -1,18 +1,31 @@
 <script lang="ts" module>
-  import type { Row } from "./bindings/ipc";
+  import type { Direction, Route, RouteId, Row, StopId } from "./bindings/ipc";
 
   export type RouteTarget = Pick<Row, "routeGroup" | "routeId" | "routeNo"> & {
     backTo: string;
+    fromStop?: StopId;
   };
+
+  export function directionOf(
+    route: Route,
+    id: RouteId,
+  ): Direction | undefined {
+    return (
+      route.directions.find((d) => d.routeId === id) ?? route.directions[0]
+    );
+  }
+
+  export function toward(destination: string): string {
+    return `往 ${destination}`;
+  }
 </script>
 
 <script lang="ts">
-  import { route, routeLine } from "./api";
+  import { commandErrorOf, route, routeLine, timetable } from "./api";
   import type {
-    Route,
     RouteLine,
     RouteStop,
-    RouteId,
+    Timetable,
     Vehicle,
   } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
@@ -25,7 +38,10 @@
     type MapBus,
     type RouteMap,
   } from "./routeMap";
-  import Star, { type StarTarget } from "./Star.svelte";
+  import SkeletonRows from "./SkeletonRows.svelte";
+  import { taipeiDate } from "./timetable";
+  import type { OpenedTimetable } from "./TimetableView.svelte";
+  import TimesRow, { type Times } from "./TimesRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
 
@@ -33,27 +49,24 @@
 
   let {
     target,
-    onback,
+    shown = $bindable(null),
     map = $bindable(null),
-    isStarred = () => false,
-    onstar,
     onstop = () => {},
+    ontimetable = () => {},
   }: {
-    target: RouteTarget;
-    onback: () => void;
+    target: Omit<RouteTarget, "backTo">;
+    shown?: Route | null;
     map?: RouteMap | null;
-    isStarred?: (stop: StarTarget) => boolean;
-    onstar?: (stop: StarTarget) => void;
     onstop?: (stop: RouteStop) => void;
+    ontimetable?: (opened: OpenedTimetable) => void;
   } = $props();
 
   const live = new LiveAnswer<Route>();
   let lines = $state<RouteLine[]>([]);
   const showListWithoutLine = () => {};
-  let chosen = $state<RouteId | null>(null);
+  const group = $derived(target.routeGroup);
 
   $effect(() => {
-    const group = target.routeGroup;
     let current = true;
     const stop = live.start((priority) => route(group, priority), REFRESH_MS);
     routeLine(group).then((result) => {
@@ -65,13 +78,61 @@
     };
   });
 
-  const selectedId = $derived(chosen ?? target.routeId);
+  $effect(() => {
+    shown = live.answer;
+  });
+
+  let week = $state<
+    { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
+  >({ kind: "loading" });
+
+  $effect(() => {
+    let current = true;
+    week = { kind: "loading" };
+    timetable({ group, date: taipeiDate(Date.now()) }).then(
+      (found) => {
+        if (current) week = { kind: "found", timetable: found };
+      },
+      (err: unknown) => {
+        if (current)
+          week = { kind: "failed", message: commandErrorOf(err).message };
+      },
+    );
+    return () => {
+      current = false;
+    };
+  });
+
   const direction = $derived(
-    live.answer?.directions.find((d) => d.routeId === selectedId) ??
-      live.answer?.directions[0],
+    live.answer && directionOf(live.answer, target.routeId),
   );
 
-  const shape = $derived(direction ? routeShape({ direction, lines }) : null);
+  const times: Times = $derived.by(() => {
+    if (week.kind !== "found") return week;
+    const id = direction?.routeId;
+    const found = week.timetable.directions.find((d) => d.routeId === id);
+    return { kind: "found", days: found?.days ?? [] };
+  });
+  const origin = $derived(direction?.stops[0]?.name ?? "");
+
+  function openTimetable(): void {
+    if (times.kind !== "found" || !direction) return;
+    const { destination } = direction;
+    ontimetable({ days: times.days, origin, destination });
+  }
+
+  type Frame = Pick<RouteMap, "bounds" | "closer"> & { routeId: RouteId };
+  let firstFrame: Frame | null = null;
+  const shape = $derived.by(() => {
+    if (!direction) return null;
+    const { routeId } = direction;
+    const next = routeShape({ direction, lines, here: target.fromStop });
+    if (firstFrame?.routeId !== routeId && next.bounds) {
+      firstFrame = { routeId, bounds: next.bounds, closer: next.closer };
+    }
+    if (firstFrame?.routeId !== routeId) return next;
+    return { ...next, bounds: firstFrame.bounds, closer: firstFrame.closer };
+  });
   let drawnBuses: MapBus[] = [];
   const buses = $derived.by(() => {
     const next =
@@ -98,7 +159,6 @@
         key: string;
         stop: RouteStop;
         aging: string | null;
-        star: StarTarget;
       }
     | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
 
@@ -119,104 +179,55 @@
           const ageS = vehicle.positionAgeS + live.elapsedS;
           return { kind: "bus", key: `bus:${vehicle.plate}`, vehicle, ageS };
         });
-      const star = {
-        routeGroup: target.routeGroup,
-        routeId: direction.routeId,
-        stopId: stop.stopId,
-      };
-      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging, star };
+      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging };
       return [item, ...buses];
     });
   });
-
-  const caption = $derived(
-    live.answer && direction
-      ? `${live.answer.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
-      : "",
-  );
 </script>
 
-<div>
-  <header class="head">
-    <button
-      class="tb-mapbtn back"
-      type="button"
-      aria-label="回到{target.backTo}"
-      onclick={onback}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m15 18-6-6 6-6"></path>
-      </svg>
-    </button>
-    <span class="tb-pill is-selected">{target.routeNo}</span>
-    {#if direction}
-      <div class="name">
-        <h1 class="title">往 {direction.destination}</h1>
-        <div class="caption muted">{caption}</div>
-      </div>
-    {/if}
-  </header>
-  {#if live.answer && direction}
-    <div class="tb-tabs tabs" role="tablist">
-      {#each live.answer.directions as d (d.routeId)}
-        <button
-          class="tb-tab"
-          class:is-active={d.routeId === direction.routeId}
-          type="button"
-          role="tab"
-          aria-selected={d.routeId === direction.routeId}
-          onclick={() => (chosen = d.routeId)}
-        >
-          往 {d.destination}
-        </button>
-      {/each}
-    </div>
+<div class="route">
+  {#if direction}
+    <TimesRow {times} {origin} onopen={openTimetable} />
   {/if}
   {#if live.answer || live.error}
-    <div class="top-line">
-      <UpdateStatus
-        updatedAt={live.answeredAtMs}
-        now={now()}
-        error={live.error}
-        onretry={() => live.retry()}
-      />
-    </div>
+    <UpdateStatus
+      updatedAt={live.answeredAtMs}
+      now={now()}
+      error={live.error}
+      loading={live.loading}
+      onretry={() => live.retry()}
+    />
   {/if}
   {#if live.answer && direction}
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
-        <div class="tb-row stop" class:with-star={onstar}>
+        {@const here = item.stop.stopId === target.fromStop}
+        <div class="tb-row stop" class:is-here={here}>
           <button class="pick" type="button" onclick={() => onstop(item.stop)}>
-            <span class="tb-stopcol"><span class="tb-stopdot"></span></span>
+            <span class="dot">
+              <span
+                class="tb-stopdot"
+                class:is-route={!here}
+                class:is-here={here}
+              ></span>
+            </span>
             <span class="tb-row-main">
-              <span class="body">{item.stop.name}</span>
+              <span class="body name">{item.stop.name}</span>
+              {#if here}
+                <span class="tb-dest">你點進來的站</span>
+              {/if}
               <CheckNotes eta={item.stop.eta} check={item.stop.check} />
             </span>
             <EtaCell
               eta={item.stop.eta}
-              freshness={live.freshness}
+              ageS={live.elapsedS}
               check={item.stop.check}
               aging={item.aging}
             />
           </button>
-          {#if onstar}
-            <Star
-              routeNo={target.routeNo}
-              starred={isStarred(item.star)}
-              onclick={() => onstar(item.star)}
-            />
-          {/if}
         </div>
       {:else}
-        <div class="tb-busline">
+        <div class="tb-busline busline">
           <span
             class="tb-bus"
             class:is-old={freshnessOf(item.ageS * MS_PER_SECOND) !== "fresh"}
@@ -227,58 +238,46 @@
       {/if}
     {/each}
   {:else if !live.error}
-    <p class="body-sm muted message">…</p>
+    <SkeletonRows />
   {/if}
 </div>
 
 <style>
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: 0 var(--space-4) var(--space-2) var(--space-2);
-  }
-  .back {
-    box-shadow: none;
-  }
-  .name {
-    flex: 1;
-    min-width: 0;
-  }
-  h1 {
-    margin: 0;
-  }
-  .muted {
-    color: var(--ink-muted);
-  }
-  .top-line {
-    border-top: 1px solid var(--line);
-  }
-  .tabs {
-    padding-left: var(--space-2);
-  }
   .stop {
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
   }
-  .with-star {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .route {
+    --dot-col: 24px;
+  }
+  .stop.is-here {
+    background: var(--surface-sunken);
+  }
+  .stop.is-here .name {
+    font-weight: 700;
+  }
+  .name {
+    color: var(--ink);
+  }
+  .dot {
+    display: flex;
+    justify-content: center;
+  }
+  .busline {
+    padding-left: calc(var(--space-4) + var(--dot-col) + var(--space-3));
   }
   .pick {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-columns: var(--dot-col) minmax(0, 1fr) auto;
     column-gap: inherit;
     align-items: center;
-    padding: 0;
+    margin: calc(-1 * var(--space-3)) 0;
+    padding: var(--space-3) 0;
     border: 0;
     background: none;
     font: inherit;
     color: inherit;
     text-align: left;
     cursor: pointer;
-  }
-  .message {
-    margin: 0;
-    padding: var(--space-4);
   }
 </style>

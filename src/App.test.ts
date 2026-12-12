@@ -6,8 +6,10 @@ import {
   waitFor,
   within,
 } from "@testing-library/svelte";
+import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
 import type {
   CommandError,
@@ -128,6 +130,12 @@ const ROUTE_T105: Route = {
   ageS: 0,
 };
 
+const TIMETABLE_T105 = {
+  directions: [
+    { routeId: "LHY10501", days: timetable.directions[0]?.days ?? [] },
+  ],
+};
+
 const ROUTES: ListedRoute[] = [
   {
     routeId: "LHY34201",
@@ -146,6 +154,18 @@ const ROUTES: ListedRoute[] = [
     routeGroup: "LHY30101,LHY30102",
     routeNo: "1",
     name: "中壢 - 桃園",
+  },
+  {
+    routeId: "LHY505711",
+    routeGroup: "LHY505711",
+    routeNo: "5057A",
+    name: "桃園 - 長庚醫院(繞體育大學)",
+  },
+  {
+    routeId: "THB902301_1",
+    routeGroup: "THB902301_1,THB902302_2",
+    routeNo: "9023",
+    name: "桃園 - 臺北市士林區",
   },
 ];
 
@@ -206,9 +226,12 @@ const EVIDENCE_T105: Evidence = {
 };
 
 let saved: Favorite[] = [];
+let favoriteGate: Promise<void> = Promise.resolve();
+let favoriteFailure: CommandError | null = null;
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
+let systemBack: Channel<{ canGoBack: boolean }> | null = null;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -241,6 +264,17 @@ function favoritesAnswer(cmd: string): unknown {
   return undefined;
 }
 
+function hasHandler(
+  args: unknown,
+): args is { handler: Channel<{ canGoBack: boolean }> } {
+  return (
+    typeof args === "object" &&
+    args !== null &&
+    "handler" in args &&
+    args.handler instanceof Channel
+  );
+}
+
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
@@ -260,6 +294,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return ROUTE_T105;
       case "route_line":
         return [];
+      case "timetable":
+        return TIMETABLE_T105;
       case "evidence":
         return EVIDENCE_T105;
       case "routes":
@@ -267,10 +303,21 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "stations":
         return stationsAnswer;
       case "favorites":
-      case "add_favorite":
-      case "remove_favorite":
       case "favorite_times":
         return favoritesAnswer(cmd);
+      case "add_favorite":
+      case "remove_favorite":
+        return favoriteGate.then(() => {
+          if (favoriteFailure) throw favoriteFailure;
+          return favoritesAnswer(cmd);
+        });
+      case "plugin:app|register_listener":
+        if (!hasHandler(args)) throw new Error("no back-button handler");
+        systemBack = args.handler;
+        return undefined;
+      case "plugin:app|remove_listener":
+        systemBack = null;
+        return undefined;
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
     switch (cmd) {
@@ -329,11 +376,14 @@ beforeEach(() => {
   localStorage.clear();
   window.innerWidth = 390;
   saved = [];
+  favoriteGate = Promise.resolve();
+  favoriteFailure = null;
   stationFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
   fixAt = RIDER;
   stationsAnswer = STATIONS;
+  systemBack = null;
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -375,6 +425,173 @@ test("follows the OS colour scheme while running", async () => {
   );
 });
 
+test("the gear opens 設定 with 關於, and back returns to 附近", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+
+  const sheet = await screen.findByRole("region", { name: "設定" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "設定" })).toBeTruthy();
+  expect(await within(sheet).findByText("1.2.3")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+async function chooseAppearance(name: string): Promise<void> {
+  const group = await screen.findByRole("radiogroup", { name: "外觀" });
+  await fireEvent.click(within(group).getByRole("radio", { name }));
+}
+
+async function openSettings(): Promise<void> {
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+}
+
+test("外觀 starts on 系統; 淺色 and 深色 hold against the OS", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  expect(system.getAttribute("aria-checked")).toBe("true");
+
+  await chooseAppearance("淺色");
+  expect(document.documentElement.dataset.theme).toBe("light");
+  os.flip(false);
+  await chooseAppearance("深色");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(system.getAttribute("aria-checked")).toBe("false");
+});
+
+test("系統 follows the OS again, live", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+
+  await chooseAppearance("系統");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+});
+
+test("arrow keys move the 外觀 choice and its focus, wrapping around", async () => {
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  const tabbable = () =>
+    screen.getAllByRole("radio").filter((r) => r.tabIndex === 0);
+  expect(tabbable()).toEqual([system]);
+
+  await fireEvent.keyDown(system, { key: "ArrowRight" });
+  const light = screen.getByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+  expect(document.activeElement).toBe(light);
+  expect(document.documentElement.dataset.theme).toBe("light");
+
+  await fireEvent.keyDown(light, { key: "ArrowLeft" });
+  await fireEvent.keyDown(system, { key: "ArrowUp" });
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(tabbable()).toEqual([dark]);
+});
+
+test("the 系統 hint names a computer on the desktop", async () => {
+  render(App);
+  await openSettings();
+
+  expect(
+    await screen.findByText("系統：跟著電腦的深色模式切換。"),
+  ).toBeTruthy();
+});
+
+test("the 外觀 choice is kept across a restart", async () => {
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+  cleanup();
+
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+  await openSettings();
+  const light = await screen.findByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+});
+
+test("typing replaces the gear with 取消, and 取消 brings it back", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "火星" } });
+
+  expect(screen.queryByRole("button", { name: "設定" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("button", { name: "設定" })).toBeTruthy();
+});
+
+test("search from 設定 replaces it: back walks to Home", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+
+  screen.getByRole("searchbox", { name: "搜尋路線或站名" }).focus();
+  await screen.findByRole("region", { name: "搜尋" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("設定 over a Station: back returns to the Station", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
+
+test("on a desktop 設定 opens in the panel with its own back", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+
+  await openSettings();
+
+  expect(within(panel).getByRole("heading", { name: "設定" })).toBeTruthy();
+  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  expect(within(panel).queryByRole("heading", { name: "設定" })).toBeNull();
+});
+
 test("credits the basemap on the map", () => {
   render(App);
 
@@ -403,7 +620,9 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   expect(sheet.style.height).toBe("var(--sheet-station)");
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
     "var(--sheet-half)",
   );
@@ -415,12 +634,28 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
+test("a route's Stop rows carry no star", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  const sheet = screen.getByRole("region", { name: "路線 T105" });
+  await within(sheet).findByRole("button", { name: /^桃園火車站/ });
+
+  expect(within(sheet).queryByRole("button", { name: /最愛/ })).toBeNull();
+});
+
 test("picking a Stop from a full sheet lowers it to half", async () => {
   render(App);
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   const sheet = screen.getByRole("region", { name: "路線 T105" });
   await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
   expect(sheet.style.height).toBe("var(--sheet-full)");
@@ -432,7 +667,7 @@ test("picking a Stop from a full sheet lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
-test("a Station with Pole letters keeps the sheet at half", async () => {
+test("a Station with Pole letters opens at the Station height", async () => {
   stationAnswer = STATION_WITH_POLES;
   render(App);
 
@@ -442,7 +677,7 @@ test("a Station with Pole letters keeps the sheet at half", async () => {
   await screen.findByText(/2 支站牌柱/);
 
   expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
-    "var(--sheet-half)",
+    "var(--sheet-station)",
   );
 });
 
@@ -550,6 +785,26 @@ test("with location, lists the Stations around the rider", async () => {
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
 });
 
+test("the first frame already shows skeleton rows", () => {
+  render(App);
+
+  expect(screen.getByLabelText("載入中")).toBeTruthy();
+});
+
+test("a slow GPS fix still shows the shell with skeleton rows", async () => {
+  backend({ permission: "granted" });
+  fixGate = new Promise(() => {});
+  render(App);
+
+  const loading = await screen.findByLabelText("載入中");
+  expect(loading.querySelectorAll(".tb-skel-row")).toHaveLength(5);
+  expect(
+    screen.getByRole("tab", { name: "附近", selected: true }),
+  ).toBeTruthy();
+  expect(screen.getByText("更新中")).toBeTruthy();
+  expect(nearbyAsks()).toEqual([]);
+});
+
 test("shows the system prompt on first open, then never by itself", async () => {
   backend({ permission: "prompt", answer: "denied" });
   render(App);
@@ -634,7 +889,9 @@ test("tapping a route number opens its route in the sheet, and back returns", as
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
 
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
 
   expect(screen.getByRole("region", { name: "路線 T105" })).toBeTruthy();
   expect(
@@ -653,6 +910,72 @@ test("tapping a route number opens its route in the sheet, and back returns", as
   expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
 });
 
+function markedStop(): string[] {
+  return [...document.querySelectorAll(".tb-row.is-here")].map(
+    (r) => r.textContent?.replace(/\s+/g, " ").trim() ?? "",
+  );
+}
+
+test("a Station row opens its route with that Stop marked and the title in the drag zone", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+
+  const title = await screen.findByRole("heading", { name: "往 桃園區公所" });
+  expect(title.closest(".tb-dragzone")).toBeTruthy();
+  await waitFor(() =>
+    expect(markedStop()).toEqual([
+      "桃園火車站 你點進來的站 沒有車在路上 4 分 網站預估",
+    ]),
+  );
+});
+
+test("a route opens at the top of its list, whatever the Station's scroll", async () => {
+  render(App);
+  const list = document.querySelector(".content");
+  if (!list) throw new Error("no sheet content");
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByText("T105", { selector: ".tb-pill" });
+  list.scrollTop = 80;
+
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
+
+  await waitFor(() => expect(list.scrollTop).toBe(0));
+});
+
+test("a 最愛 row opens its route with the saved Stop marked", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+
+  await waitFor(() =>
+    expect(markedStop()).toEqual([
+      "桃園火車站 你點進來的站 沒有車在路上 4 分 網站預估",
+    ]),
+  );
+});
+
+test("a route opened from search marks no Stop", async () => {
+  render(App);
+  await searchFor("t1");
+
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  await screen.findByText("桃園火車站");
+  expect(markedStop()).toEqual([]);
+});
+
 test("back from a route while offline, the Station keeps its data age", async () => {
   vi.useFakeTimers();
   render(App);
@@ -662,7 +985,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(0);
   stationFailure = { kind: "offline", message: "沒有網路連線" };
-  await fireEvent.click(screen.getByRole("button", { name: "T105" }));
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
   await vi.advanceTimersByTimeAsync(180_000);
 
   await fireEvent.click(
@@ -670,7 +993,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(1_000);
 
-  expect(screen.getByText("顯示 3 分鐘前的資料")).toBeTruthy();
+  expect(screen.getByText("更新失敗，顯示 3 分鐘前的資料")).toBeTruthy();
   expect(screen.queryByText("資料過舊")).toBeNull();
 });
 
@@ -679,7 +1002,7 @@ async function searchFor(query: string): Promise<string[]> {
   await fireEvent.input(box, { target: { value: query } });
   const results = await screen.findByRole("list", { name: "搜尋結果" });
   return within(results)
-    .getAllByRole("link")
+    .getAllByRole("button")
     .map((row) => row.textContent?.replace(/\s+/g, " ").trim() ?? "");
 }
 
@@ -700,7 +1023,7 @@ test("picking a route opens the route view, and back returns to the results", as
   render(App);
   await searchFor("T1");
 
-  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
 
   expect(
     await screen.findByRole("heading", { name: "往 桃園區公所" }),
@@ -726,7 +1049,7 @@ test("picking a Station opens the Station view", async () => {
   render(App);
   await searchFor("東山");
 
-  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
 
   expect(
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
@@ -737,12 +1060,27 @@ test("picking a Station opens the Station view", async () => {
   });
 });
 
+test("the search box on a picked Station brings the results back", async () => {
+  render(App);
+  await searchFor("東山");
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
+  const heading = "復興中正路口(桃園火車站)";
+  await screen.findByRole("heading", { name: heading });
+
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.focus(box);
+
+  expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+  expect(await searchFor("中正")).toContain("中正東山路口");
+});
+
 test("on a desktop a Station picked from search keeps the tabs, no back", async () => {
   window.innerWidth = 1280;
   render(App);
   await searchFor("東山");
 
-  await fireEvent.click(screen.getByRole("link", { name: "東山里" }));
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
 
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
   expect(screen.getByRole("tab", { name: "附近" })).toBeTruthy();
@@ -753,43 +1091,151 @@ test("on a desktop a Station picked from search keeps the tabs, no back", async 
   ).toBeTruthy();
 });
 
-test("a search with no match says so, and clearing it returns to 附近", async () => {
+test("a search with no match says so, and 取消 returns to 附近", async () => {
   render(App);
   const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
 
   await fireEvent.input(box, { target: { value: "火星" } });
   expect(await screen.findByText("找不到「火星」")).toBeTruthy();
-  await fireEvent.input(box, { target: { value: "" } });
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
   ).toBeTruthy();
+  expect(box).toHaveProperty("value", "");
 });
 
-test("typing in search with the sheet raised keeps the sheet raised", async () => {
+test("a route name matches as well as its number", async () => {
   render(App);
-  const sheet = screen.getByRole("region", { name: "附近與最愛" });
-  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
 
-  await searchFor("1");
-
-  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(await searchFor("長庚")).toEqual([
+    "5057A 桃園 - 長庚醫院(繞體育大學)",
+  ]);
+  expect(screen.getByText("長庚", { selector: "b" })).toBeTruthy();
+  expect(await searchFor("50")).toEqual(["5057A 桃園 - 長庚醫院(繞體育大學)"]);
 });
 
-test("starting a search from an open Station closes it", async () => {
+test("台 and 臺 match each other", async () => {
+  render(App);
+
+  expect(await searchFor("台北")).toEqual(["9023 桃園 - 臺北市士林區"]);
+  expect(screen.getByText("臺北", { selector: "b" })).toBeTruthy();
+  expect(await searchFor("臺北")).toEqual(["9023 桃園 - 臺北市士林區"]);
+});
+
+test("focusing the search box raises the sheet to full for 搜尋", async () => {
+  render(App);
+
+  screen.getByRole("searchbox", { name: "搜尋路線或站名" }).focus();
+
+  const sheet = await screen.findByRole("region", { name: "搜尋" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(screen.queryByRole("tab", { name: "附近" })).toBeNull();
+});
+
+test("the search key closes the keyboard, keeps the sheet full, opens nothing", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  box.focus();
+  await searchFor("長庚");
+
+  await fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+  expect(document.activeElement).toBe(box);
+  await fireEvent.keyDown(box, { key: "Enter" });
+
+  expect(document.activeElement).not.toBe(box);
+  const sheet = screen.getByRole("region", { name: "搜尋" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(screen.getByRole("list", { name: "搜尋結果" })).toBeTruthy();
+  expect(sent.some((s) => s.cmd === "route")).toBe(false);
+});
+
+async function recentSearches(): Promise<string[]> {
+  const recent = await screen.findByRole("list", { name: "最近搜尋" });
+  return within(recent)
+    .getAllByRole("button", { name: /^(?!刪除)/ })
+    .map((row) => row.textContent?.trim() ?? "");
+}
+
+async function openFromSearch(query: string, row: RegExp): Promise<void> {
+  await searchFor(query);
+  await fireEvent.click(screen.getByRole("button", { name: row }));
+  await pressEsc();
+}
+
+test("opened searches are kept, newest first, and tapping one searches again", async () => {
+  render(App);
+  await openFromSearch("T1", /^T105/);
+  await openFromSearch("長庚", /^5057A/);
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  cleanup();
+  render(App);
+
+  screen.getByRole("searchbox", { name: "搜尋路線或站名" }).focus();
+
+  expect(await recentSearches()).toEqual(["長庚", "T1"]);
+  await fireEvent.click(screen.getByRole("button", { name: "T1" }));
+  expect(await searchFor("T1")).toEqual(["T105 桃園火車站 - 桃園區公所"]);
+});
+
+test("a recent search can be removed, or all of them cleared", async () => {
+  render(App);
+  await openFromSearch("T1", /^T105/);
+  await openFromSearch("長庚", /^5057A/);
+  await searchFor("1");
+  await fireEvent.click(screen.getByRole("button", { name: /^101/ }));
+  await pressEsc();
+  await fireEvent.input(
+    screen.getByRole("searchbox", { name: "搜尋路線或站名" }),
+    { target: { value: "" } },
+  );
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "刪除 長庚" }),
+  );
+  expect(await recentSearches()).toEqual(["1", "T1"]);
+  await fireEvent.click(screen.getByRole("button", { name: "全部清除" }));
+
+  expect(screen.queryByRole("list", { name: "最近搜尋" })).toBeNull();
+});
+
+test("search opens over an open Station, and back returns to it", async () => {
   render(App);
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
-  const sheet = screen.getByRole("region", { name: "附近與最愛" });
 
   await searchFor("東山");
-
   expect(
     screen.queryByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeNull();
-  expect(sheet.style.height).toBe("var(--sheet-half)");
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+});
+
+test("a result picked over an open Station replaces it: back walks to Home", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  await searchFor("T1");
+
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  await pressEsc();
+  expect(await screen.findByRole("list", { name: "搜尋結果" })).toBeTruthy();
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
 });
 
 test("a one-character search shows 50 Stations and says how many more", async () => {
@@ -831,10 +1277,10 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
-test("tapping a 最愛 row opens it in place on 最愛, and again closes it", async () => {
+test("tapping a 最愛 ETA opens its evidence in place on 最愛, and again closes it", async () => {
   saved = [T105_AT_13209];
   render(App);
-  const opener = await screen.findByRole("button", { name: /往 桃園區公所/ });
+  const opener = await screen.findByRole("button", { name: /看證據/ });
 
   await fireEvent.click(opener);
 
@@ -843,7 +1289,8 @@ test("tapping a 最愛 row opens it in place on 最愛, and again closes it", as
   const tab = screen.getByRole("tab", { name: "最愛" });
   expect(tab.getAttribute("aria-selected")).toBe("true");
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-  expect(document.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  expect(sheet.querySelectorAll("[aria-expanded]")).toHaveLength(1);
   expect(asked("station")).toBe(false);
   expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
     group: "LHY10501",
@@ -901,6 +1348,7 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
     stopId: "13209",
     group: "LHY10501",
+    routeId: "LHY10501",
   });
   await fireEvent.click(star);
 
@@ -910,7 +1358,45 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
     station: "13209",
     group: "LHY10501",
+    routeIds: ["LHY10501"],
   });
+});
+
+test("a star fills at once, and empties again when saving fails", async () => {
+  let failSave = () => {};
+  favoriteGate = new Promise((resolve) => (failSave = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(screen.getByRole("button", { name: "從最愛移除 T105" })).toBeTruthy();
+  failSave();
+  expect(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("a star empties at once, and fills again when removing fails", async () => {
+  saved = [T105_AT_13209];
+  let failRemove = () => {};
+  render(App);
+  const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
+  favoriteGate = new Promise((resolve) => (failRemove = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+
+  await fireEvent.click(star);
+
+  expect(screen.getByRole("button", { name: "把 T105 加入最愛" })).toBeTruthy();
+  failRemove();
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
@@ -976,7 +1462,7 @@ test("搜尋這個區域 never shows on search results or a route view", async (
 
   await searchFor("T1");
   expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
-  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 
   expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
@@ -1016,4 +1502,183 @@ test("a foreground fix that lands after the rider opened 附近 asks again", asy
     { at: RIDER, priority: "tap" },
     { at: FAR_CENTRE, priority: "tap" },
   ]);
+});
+
+async function pressEsc(): Promise<void> {
+  await fireEvent.keyDown(window, { key: "Escape" });
+}
+
+test("Esc walks back Route, then Station, to Home", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("back restores the sheet and scroll of the screen under it", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  const list = sheet.querySelector(".content");
+  if (!list) throw new Error("no sheet content");
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+  list.scrollTop = 200;
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  list.scrollTop = 80;
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  list.scrollTop = 0;
+
+  await pressEsc();
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  await waitFor(() => expect(list.scrollTop).toBe(80));
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await pressEsc();
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+test("back closes an open Evidence panel before its Station", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const opener = screen
+    .getByRole("region", { name: "附近與最愛" })
+    .querySelector("[aria-expanded]");
+  if (!opener) throw new Error("no opener");
+  await fireEvent.click(opener);
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+
+  await pressEsc();
+
+  await waitFor(() => expect(screen.queryByText("EAL-0573")).toBeNull());
+  expect(opener.getAttribute("aria-expanded")).toBe("false");
+  expect(
+    screen.getByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  await pressEsc();
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("the mouse back button closes the Station like Esc", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await fireEvent.mouseUp(window, { button: 3 });
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+async function openT105(): Promise<void> {
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+}
+
+test("the times row opens the timetable full height; back returns to the route", async () => {
+  render(App);
+  await openT105();
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+
+  const sheet = screen.getByRole("region", { name: "時刻表" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "時刻表" })).toBeTruthy();
+  expect(
+    within(sheet).getByText("往 桃園區公所 · 起站桃園火車站"),
+  ).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "回到路線 T105" }));
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("Esc closes the timetable before the route", async () => {
+  render(App);
+  await openT105();
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("heading", { name: "時刻表" });
+
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
+
+function onAndroid(): void {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko)",
+  );
+}
+
+async function androidBack(): Promise<void> {
+  const handler = await waitFor(() => {
+    if (!systemBack) throw new Error("no back-button listener");
+    return systemBack;
+  });
+  handler.onmessage({ canGoBack: false });
+}
+
+test("on Android back walks the stack, and at Home the system takes it", async () => {
+  onAndroid();
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(systemBack).toBeNull();
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  await androidBack();
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  await androidBack();
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await waitFor(() => expect(systemBack).toBeNull());
 });

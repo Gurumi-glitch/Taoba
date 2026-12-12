@@ -8,8 +8,10 @@ import type { GeoJSONSource, Map } from "maplibre-gl";
 import type {
   Direction,
   Point,
+  RouteGroup,
   RouteId,
   RouteLine,
+  Row,
   RouteStop,
   StopId,
   Vehicle,
@@ -19,22 +21,30 @@ import { MS_PER_SECOND } from "./units";
 
 type ChipAnchor = "left" | "right";
 
+const ROUTE_COLOURS = ["is-r1", "is-r2", "is-r3", "is-r4", "is-r5"] as const;
+export type RouteColour = (typeof ROUTE_COLOURS)[number];
+
 export type MapBus = {
   chip: string;
   old: boolean;
   at: Point;
   anchor: ChipAnchor;
+  colour: RouteColour | null;
 };
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
-export type StopName = Pick<RouteStop, "stopId" | "name">;
+export type StopName = Pick<RouteStop, "stopId" | "name"> & { here: boolean };
+
+export type Bounds = [southWest: [number, number], northEast: [number, number]];
 
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
-  bounds: [southWest: [number, number], northEast: [number, number]] | null;
+  bounds: Bounds | null;
+  closer: Bounds[];
+  whole: Bounds | null;
   row: string | null;
 };
 
@@ -75,7 +85,70 @@ function mapBus({
     old: freshness !== "fresh",
     at: position,
     anchor: chipAnchor(position, bounds),
+    colour: null,
   };
+}
+
+export function routeColours(
+  groups: RouteGroup[],
+): Partial<Record<RouteGroup, RouteColour>> {
+  const distinct = [...new Set(groups)];
+  return Object.fromEntries(
+    distinct.map((group, i) => [
+      group,
+      ROUTE_COLOURS[i % ROUTE_COLOURS.length],
+    ]),
+  );
+}
+
+const APPROACHING_SHOWN = 2;
+
+function freshnessAfter(vehicle: Vehicle, elapsedS: number): Freshness {
+  return freshnessOf((vehicle.positionAgeS + elapsedS) * MS_PER_SECOND);
+}
+
+function approaching({
+  direction,
+  stopId,
+  elapsedS,
+}: {
+  direction: Direction;
+  stopId: StopId;
+  elapsedS: number;
+}): Vehicle[] {
+  const here = direction.stops.findIndex((s) => s.stopId === stopId);
+  const before = direction.vehicles.filter(
+    (v) =>
+      v.afterStop !== null &&
+      v.afterStop < here &&
+      freshnessAfter(v, elapsedS) !== "stale",
+  );
+  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
+  return before.slice(0, APPROACHING_SHOWN);
+}
+
+export function approachingBuses({
+  direction,
+  stopId,
+  routeNo,
+  colour,
+  elapsedS,
+}: {
+  direction: Direction;
+  stopId: StopId;
+  routeNo: string;
+  colour: RouteColour;
+  elapsedS: number;
+}): MapBus[] {
+  return approaching({ direction, stopId, elapsedS }).flatMap((v) => {
+    const bus = mapBus({
+      chip: routeNo,
+      position: v.position,
+      freshness: freshnessAfter(v, elapsedS),
+      bounds: null,
+    });
+    return bus ? [{ ...bus, colour: bus.old ? null : colour }] : [];
+  });
 }
 
 export function rowMap({
@@ -116,8 +189,17 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
-    row: `${routeId} ${stopId}`,
+    closer: [],
+    whole: null,
+    row: rowKey({ routeId, stopId }),
   };
+}
+
+export function rowKey({
+  routeId,
+  stopId,
+}: Pick<Row, "routeId" | "stopId">): string {
+  return `${routeId} ${stopId}`;
 }
 
 type RouteShape = Omit<RouteMap, "buses">;
@@ -125,11 +207,15 @@ type RouteShape = Omit<RouteMap, "buses">;
 export function routeShape({
   direction,
   lines,
+  here,
 }: {
   direction: Direction;
   lines: RouteLine[];
+  here?: StopId;
 }): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const whole = boundsOf(selected.flatMap((l) => l.points));
+  const [nearStop, ...closer] = here ? stopFrames({ direction, here }) : [];
   return {
     lines: {
       type: "FeatureCollection",
@@ -144,12 +230,43 @@ export function routeShape({
       features: direction.stops.map((s): Feature<GeoJSONPoint, StopName> => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: point(s.position) },
-        properties: { stopId: s.stopId, name: s.name },
+        properties: { stopId: s.stopId, name: s.name, here: s.stopId === here },
       })),
     },
-    bounds: boundsOf(selected.flatMap((l) => l.points)),
+    bounds: nearStop ?? whole,
+    closer,
+    whole,
     row: null,
   };
+}
+
+function stopFrames({
+  direction,
+  here,
+}: {
+  direction: Direction;
+  here: StopId;
+}): Bounds[] {
+  const stop = direction.stops.find((s) => s.stopId === here);
+  if (!stop) return [];
+  const centre = stop.position;
+  const buses = approaching({ direction, stopId: here, elapsedS: 0 });
+  const shown = buses.map((_, i) =>
+    buses.slice(0, buses.length - i).map((v) => v.position),
+  );
+  const framed = shown.map((near) => [
+    centre,
+    ...near,
+    ...near.map((p) => mirrored({ p, centre })),
+  ]);
+  return [...framed, [centre]].flatMap((points) => {
+    const frame = boundsOf(points);
+    return frame ? [frame] : [];
+  });
+}
+
+function mirrored({ p, centre }: { p: Point; centre: Point }): Point {
+  return { lon: 2 * centre.lon - p.lon, lat: 2 * centre.lat - p.lat };
 }
 
 export function routeBuses({
@@ -166,18 +283,30 @@ export function routeBuses({
       mapBus({
         chip: v.plate,
         position: v.position,
-        freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+        freshness: freshnessAfter(v, elapsedS),
         bounds,
       }) ?? [],
   );
 }
 
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+const PLATES_ABOVE_WHOLE_ZOOM = 2;
+
+export function plateZoomFor(wholeZoom: number | undefined): number {
+  return wholeZoom === undefined ? 0 : wholeZoom + PLATES_ABOVE_WHOLE_ZOOM;
+}
+
+export const EMPTY: FeatureCollection<never, never> = {
+  type: "FeatureCollection",
+  features: [],
+};
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
 export const STOP_DOT_ACROSS_PX = 14;
-const STOP_DOT_RING_PX = 3;
+export const ROUTE_DOT_ACROSS_PX = 12;
+const ROUTE_DOT_RING_PX = 3;
+export const HERE_DOT_ACROSS_PX = 22;
+const HERE_DOT_RING_PX = 5;
 
 export function token(map: Map, name: string): string {
   return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
@@ -187,7 +316,7 @@ const COLOURS = [
   ["route-line-other", "line-color", "--line-strong"],
   ["route-line-selected", "line-color", "--brand"],
   ["route-stops", "circle-color", "--surface"],
-  ["route-stops", "circle-stroke-color", "--ink"],
+  ["route-stops", "circle-stroke-color", "--brand"],
 ] as const;
 
 function addLayers(map: Map): void {
@@ -214,9 +343,20 @@ function addLayers(map: Map): void {
     id: "route-stops",
     type: "circle",
     source: "route-stops",
+    layout: { "circle-sort-key": ["case", ["get", "here"], 1, 0] },
     paint: {
-      "circle-radius": STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
-      "circle-stroke-width": STOP_DOT_RING_PX,
+      "circle-radius": [
+        "case",
+        ["get", "here"],
+        HERE_DOT_ACROSS_PX / 2 - HERE_DOT_RING_PX,
+        ROUTE_DOT_ACROSS_PX / 2 - ROUTE_DOT_RING_PX,
+      ],
+      "circle-stroke-width": [
+        "case",
+        ["get", "here"],
+        HERE_DOT_RING_PX,
+        ROUTE_DOT_RING_PX,
+      ],
     },
   });
 }
@@ -241,7 +381,7 @@ export function showRoute(
   setData(map, "route-stops", stops ?? EMPTY);
 }
 
-function overlaps(a: Box, b: Box): boolean {
+export function overlaps(a: Box, b: Box): boolean {
   return (
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
   );
@@ -299,7 +439,21 @@ export function bubbleRows({
 
 type Spacing = { gap: number; padding: number };
 export type PlacedChip = { box: Box; x: number; y: number };
-export type Bubble<T> = { buses: T[]; icon: Box; box: Box; rows: number };
+export type Bubble<T> = {
+  chips: T[];
+  icon: Box;
+  box: Box;
+  rows: number;
+  cut: boolean;
+};
+type Mark = { across: number; gap: number };
+type Fit<T> = {
+  area: Box;
+  spacing: Spacing;
+  listed: (chips: T[]) => Box[];
+  oneRow: boolean;
+  mark: Mark | null;
+};
 
 function widthOf(box: Box): number {
   return box.right - box.left;
@@ -350,57 +504,82 @@ function keptInside(box: Box, area: Box): Box {
 }
 
 function placeBubble<T extends PlacedChip>(
-  buses: T[],
-  area: Box,
-  spacing: Spacing,
+  chips: T[],
+  { area, spacing, listed, oneRow, mark }: Fit<T>,
 ): Bubble<T> {
-  const { gap, padding } = spacing;
-  const chip = Math.max(...buses.map((b) => heightOf(b.box)));
-  const y = mean(buses.map((b) => b.y));
-  const icon = squareAround(mean(buses.map((b) => b.x)), y, chip);
-  const rows = Math.min(
-    buses.length,
-    bubbleRows({ room: heightOf(area), chip, gap, padding }),
-  );
-  const { across, down } = bubbleSize(
-    buses.map((b) => b.box),
-    rows,
-    spacing,
-  );
-  const fitsRight = icon.right + gap + across <= area.right;
-  const left = fitsRight ? icon.right + gap : icon.left - gap - across;
+  const { padding } = spacing;
+  const shown = listed(chips);
+  const chip = Math.max(...shown.map(heightOf));
+  const y = mean(chips.map((c) => c.y));
+  const x = mean(chips.map((c) => c.x));
+  const icon = squareAround(x, y, mark?.across ?? chip);
+  const gap = mark?.gap ?? spacing.gap;
+  const room = bubbleRows({
+    room: heightOf(area),
+    chip,
+    gap: spacing.gap,
+    padding,
+  });
+  const rows = oneRow ? 1 : Math.min(shown.length, room);
+  const { across, down } = bubbleSize(shown, rows, spacing);
+  const side = sideOf({ icon, gap, across, area });
+  const width = oneRow ? Math.min(across, side.room) : across;
+  const left = side.right ? icon.right + gap : icon.left - gap - width;
   const top = y - down / 2;
-  const box = { left, top, right: left + across, bottom: top + down };
-  return { buses, icon, box: keptInside(box, area), rows };
+  const box = { left, top, right: left + width, bottom: top + down };
+  const cut = width < across;
+  return { chips, icon, box: keptInside(box, area), rows, cut };
+}
+
+function sideOf({
+  icon,
+  gap,
+  across,
+  area,
+}: {
+  icon: Box;
+  gap: number;
+  across: number;
+  area: Box;
+}): { right: boolean; room: number } {
+  const toRight = area.right - icon.right - gap;
+  const toLeft = icon.left - gap - area.left;
+  const right = across <= toRight || (across > toLeft && toRight >= toLeft);
+  return { right, room: right ? toRight : toLeft };
 }
 
 function footprint<T extends PlacedChip>(
-  buses: T[],
-  area: Box,
-  spacing: Spacing,
-): { buses: T[]; box: Box; bubble: Bubble<T> | null } {
-  const boxes = buses.map((b) => b.box);
-  const bubble = buses.length > 1 ? placeBubble(buses, area, spacing) : null;
-  const all = bubble ? [bubble.icon, bubble.box] : boxes;
+  chips: T[],
+  fit: Fit<T>,
+): { chips: T[]; box: Box; bubble: Bubble<T> | null } {
+  const bubble = chips.length > 1 ? placeBubble(chips, fit) : null;
+  const all = bubble ? [bubble.icon] : chips.map((c) => c.box);
   const box = {
     left: Math.min(...all.map((b) => b.left)),
     top: Math.min(...all.map((b) => b.top)),
     right: Math.max(...all.map((b) => b.right)),
     bottom: Math.max(...all.map((b) => b.bottom)),
   };
-  return { buses, box, bubble };
+  return { chips, box, bubble };
 }
 
-export function mergeBuses<T extends PlacedChip>({
-  buses,
+export function mergeChips<T extends PlacedChip>({
+  chips,
   area,
   spacing,
+  listed = (all) => all.map((c) => c.box),
+  oneRow = false,
+  mark = null,
 }: {
-  buses: T[];
+  chips: T[];
   area: Box;
   spacing: Spacing;
+  listed?: (chips: T[]) => Box[];
+  oneRow?: boolean;
+  mark?: Mark | null;
 }): Bubble<T>[] {
-  let marks = buses.map((b) => footprint([b], area, spacing));
+  const fit = { area, spacing, listed, oneRow, mark };
+  let marks = chips.map((c) => footprint([c], fit));
   for (;;) {
     const joined = overlapGroups(marks);
     if (joined.length === marks.length) {
@@ -408,10 +587,40 @@ export function mergeBuses<T extends PlacedChip>({
     }
     marks = joined.map((j) =>
       footprint(
-        j.flatMap((m) => m.buses),
-        area,
-        spacing,
+        j.flatMap((m) => m.chips),
+        fit,
       ),
     );
   }
+}
+
+function spreadBy(chips: PlacedChip[], scale: number): Box[] {
+  const x = mean(chips.map((c) => c.x));
+  const y = mean(chips.map((c) => c.y));
+  return chips.map(({ box, ...c }) => {
+    const dx = (c.x - x) * (scale - 1);
+    const dy = (c.y - y) * (scale - 1);
+    return {
+      left: box.left + dx,
+      top: box.top + dy,
+      right: box.right + dx,
+      bottom: box.bottom + dy,
+    };
+  });
+}
+
+export function separatingZoom({
+  chips,
+  zoom,
+  maxZoom,
+}: {
+  chips: PlacedChip[];
+  zoom: number;
+  maxZoom: number;
+}): number {
+  for (let next = Math.floor(zoom) + 1; next < maxZoom; next++) {
+    const boxes = spreadBy(chips, 2 ** (next - zoom));
+    if (clearOfEarlier({ boxes, blocked: [] }).every(Boolean)) return next;
+  }
+  return maxZoom;
 }

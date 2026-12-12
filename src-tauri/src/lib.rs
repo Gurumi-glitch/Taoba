@@ -5,6 +5,7 @@ mod device_cache;
 mod domain;
 mod ebus;
 mod favorites;
+mod timetables;
 mod trip_changes;
 
 use tauri::Manager;
@@ -17,6 +18,7 @@ pub fn run() -> tauri::Result<()> {
             app.manage(ebus::Client::new(home, clock)?);
             app.manage(checks::Checks::default());
             app.manage(trip_changes::TripChanges::default());
+            app.manage(timetables::Timetables::default());
             let cache_dir = app.path().app_cache_dir()?;
             let nlsc = basemap::NLSC_WMTS.to_owned();
             app.manage(basemap::Tiles::new(nlsc, &cache_dir)?);
@@ -40,6 +42,7 @@ pub fn run() -> tauri::Result<()> {
             commands::route,
             commands::check_route,
             commands::evidence,
+            commands::timetable,
             commands::route_line,
             commands::stations,
             commands::routes,

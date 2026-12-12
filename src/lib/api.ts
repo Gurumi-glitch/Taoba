@@ -17,6 +17,7 @@ import type {
   RouteLine,
   Station,
   StopId,
+  Timetable,
 } from "./bindings/ipc";
 import { MS_PER_SECOND } from "./units";
 
@@ -68,17 +69,17 @@ export function favorites(): Promise<Favorite[]> {
 export function addFavorite(target: {
   stopId: StopId;
   group: RouteGroup;
+  routeId: RouteId;
 }): Promise<Favorite[]> {
   return invoke<Favorite[]>("add_favorite", target);
 }
 
-export function removeFavorite(
-  favorite: Pick<Favorite, "station" | "routeGroup">,
-): Promise<Favorite[]> {
-  return invoke<Favorite[]>("remove_favorite", {
-    station: favorite.station,
-    group: favorite.routeGroup,
-  });
+export function removeFavorite(target: {
+  station: StopId;
+  group: RouteGroup;
+  routeIds: RouteId[];
+}): Promise<Favorite[]> {
+  return invoke<Favorite[]>("remove_favorite", target);
 }
 
 export function favoriteTimes(priority: Priority): Promise<FavoriteTimes> {
@@ -120,4 +121,11 @@ export function isCommandError(err: unknown): err is CommandError {
     Object.hasOwn(kinds, err.kind) &&
     typeof err.message === "string"
   );
+}
+
+export function timetable(asked: {
+  group: RouteGroup;
+  date: string;
+}): Promise<Timetable> {
+  return invoke<Timetable>("timetable", asked);
 }

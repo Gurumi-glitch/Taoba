@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, test, vi } from "vitest";
 import type { Check, Eta, Row } from "./bindings/ipc";
-import { freshnessOf, type Freshness } from "./EtaCell.svelte";
+import { freshnessOf } from "./EtaCell.svelte";
 import StopRow from "./StopRow.svelte";
 
 type Case = {
@@ -17,21 +17,21 @@ const cases: Case[] = [
     eta: { kind: "minutes", value: 5 },
     big: "5 分",
     bigClass: "tb-eta-big",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
     eta: { kind: "arriving" },
     big: "即將進站",
     bigClass: "tb-badge",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
     eta: { kind: "atStop" },
     big: "進站中",
     bigClass: "tb-badge",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
@@ -83,6 +83,11 @@ const cases: Case[] = [
   },
 ];
 
+function subOf(etaBox: Element | null): string | null {
+  const text = etaBox?.querySelector(".tb-eta-sub")?.textContent?.trim();
+  return text ? text : null;
+}
+
 function rowWith(eta: Eta): Row {
   return {
     routeId: "LHY30101",
@@ -108,7 +113,7 @@ test.each([
   };
   const { container } = render(StopRow, {
     row: rowWith(eta),
-    freshness: "fresh",
+    ageS: 0,
     onroute: () => {},
   });
 
@@ -122,7 +127,7 @@ test.each(cases)(
   ({ eta, big, bigClass, sub, state }) => {
     const { container } = render(StopRow, {
       row: rowWith(eta),
-      freshness: "fresh",
+      ageS: 0,
       onroute: () => {},
     });
 
@@ -133,71 +138,50 @@ test.each(cases)(
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.classList.contains(state)).toBe(true);
     expect(etaBox?.querySelector(`.${bigClass}`)?.textContent).toBe(big);
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(subOf(etaBox)).toBe(sub);
   },
 );
 
 type AgedCase = {
   eta: Eta;
-  freshness: Freshness;
+  ageS: number;
   big: string;
   sub: string | null;
-  state: "is-aging" | "is-sched" | "is-idle";
+  state: "is-stale" | "is-sched" | "is-idle";
 };
 
 const agedCases: AgedCase[] = [
   {
     eta: { kind: "minutes", value: 6 },
-    freshness: "aging",
+    ageS: 61,
     big: "6 分",
-    sub: "未核對",
-    state: "is-aging",
+    sub: "61 秒前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "arriving" },
-    freshness: "aging",
+    ageS: 61,
     big: "即將進站",
-    sub: "未核對",
-    state: "is-aging",
+    sub: "61 秒前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "atStop" },
-    freshness: "aging",
+    ageS: 300,
     big: "進站中",
-    sub: "未核對",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "minutes", value: 6 },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "arriving" },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "atStop" },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
+    sub: "5 分鐘前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "scheduled", hour: 16, minute: 3 },
-    freshness: "stale",
+    ageS: 301,
     big: "16:03",
     sub: "班表．尚未發車",
     state: "is-sched",
   },
   {
     eta: { kind: "lastBusGone" },
-    freshness: "stale",
+    ageS: 301,
     big: "末班已過",
     sub: null,
     state: "is-idle",
@@ -205,19 +189,38 @@ const agedCases: AgedCase[] = [
 ];
 
 test.each(agedCases)(
-  "$eta.kind on $freshness data shows $big",
-  ({ eta, freshness, big, sub, state }) => {
+  "$eta.kind on data $ageS s old shows $big",
+  ({ eta, ageS, big, sub, state }) => {
     const { container } = render(StopRow, {
       row: rowWith(eta),
-      freshness,
+      ageS,
       onroute: () => {},
     });
 
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.classList.contains(state)).toBe(true);
-    expect(etaBox?.querySelector(".tb-badge")).toBeNull();
-    expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(etaBox?.querySelector(".tb-eta-big, .tb-badge")?.textContent).toBe(
+      big,
+    );
+    expect(subOf(etaBox)).toBe(sub);
+  },
+);
+
+test.each([
+  { eta: { kind: "minutes", value: 6 } },
+  { eta: { kind: "arriving" } },
+  { eta: { kind: "atStop" } },
+] satisfies { eta: Eta }[])(
+  "$eta.kind on data over 5 min old shows only a skeleton",
+  ({ eta }) => {
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      ageS: 301,
+      onroute: () => {},
+    });
+
+    expect(container.querySelector(".tb-eta")).toBeNull();
+    expect(container.querySelector(".tb-skel.is-eta")).not.toBeNull();
   },
 );
 
@@ -230,12 +233,25 @@ test.each([
   expect(freshnessOf(ageMs)).toBe(freshness);
 });
 
-test("tapping the route number opens that route", async () => {
+test("tapping the row opens its route from this stop", async () => {
   const onroute = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute });
+  render(StopRow, { row, ageS: 0, onroute });
 
-  await fireEvent.click(screen.getByRole("button", { name: "1" }));
+  await fireEvent.click(screen.getByText("往 桃園巨蛋"));
+
+  expect(onroute).toHaveBeenCalledWith(row);
+  expect(onroute.mock.calls[0]?.[0].stopId).toBe("4909");
+});
+
+test("Enter on the row opens its route", async () => {
+  const onroute = vi.fn();
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, ageS: 0, onroute });
+
+  await fireEvent.keyDown(screen.getByRole("button", { name: /^1 往/ }), {
+    key: "Enter",
+  });
 
   expect(onroute).toHaveBeenCalledWith(row);
 });
@@ -328,43 +344,62 @@ test.each(checkedCases)(
     const { container } = render(StopRow, {
       row: rowWith(eta),
       check,
-      freshness: "fresh",
+      ageS: 0,
       onroute: () => {},
     });
 
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(subOf(etaBox)).toBe(sub);
     expect(etaBox?.classList.contains("is-doubt")).toBe(doubt);
     const shown = [...container.querySelectorAll(".tb-note.is-doubt")];
     expect(shown.map((n) => n.textContent?.trim())).toEqual(notes);
   },
 );
 
-test("tapping the row toggles its Evidence panel", async () => {
+test("tapping the ETA toggles its Evidence panel, not the route", async () => {
   const ontoggle = vi.fn();
+  const onroute = vi.fn();
   render(StopRow, {
     row: rowWith({ kind: "minutes", value: 5 }),
-    freshness: "fresh",
-    onroute: () => {},
+    ageS: 0,
+    onroute,
     ontoggle,
     open: true,
   });
 
-  const opener = screen.getByRole("button", { name: /往 桃園巨蛋/ });
+  const opener = screen.getByRole("button", { name: "5 分，看證據" });
   expect(opener.getAttribute("aria-expanded")).toBe("true");
   await fireEvent.click(opener);
 
   expect(ontoggle).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "1" }).classList).toContain(
-    "is-selected",
+  expect(onroute).not.toHaveBeenCalled();
+});
+
+test("tapping a doubt tag opens the Evidence panel, not the route", async () => {
+  const ontoggle = vi.fn();
+  const onroute = vi.fn();
+  render(StopRow, {
+    row: rowWith({ kind: "minutes", value: 14 }),
+    check: { ...backed, slip: { times: 3, minutes: 7 } },
+    ageS: 0,
+    onroute,
+    ontoggle,
+  });
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: "已延後 3 次，共 +7 分" }),
   );
+
+  expect(ontoggle).toHaveBeenCalledOnce();
+  expect(onroute).not.toHaveBeenCalled();
 });
 
 test("a row not saved offers 加入最愛 and tapping the star saves it", async () => {
   const onstar = vi.fn();
+  const onroute = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute: () => {}, onstar });
+  render(StopRow, { row, ageS: 0, onroute, onstar });
 
   const star = screen.getByRole("button", {
     name: `把 ${row.routeNo} 加入最愛`,
@@ -373,13 +408,14 @@ test("a row not saved offers 加入最愛 and tapping the star saves it", async 
   await fireEvent.click(star);
 
   expect(onstar).toHaveBeenCalledOnce();
+  expect(onroute).not.toHaveBeenCalled();
 });
 
 test("a saved row's star is pressed and says 從最愛移除", () => {
   const row = rowWith({ kind: "minutes", value: 5 });
   render(StopRow, {
     row,
-    freshness: "fresh",
+    ageS: 0,
     onroute: () => {},
     starred: true,
     onstar: () => {},
@@ -393,7 +429,7 @@ test("a saved row's star is pressed and says 從最愛移除", () => {
 
 test("a row without onstar has no star", () => {
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute: () => {} });
+  render(StopRow, { row, ageS: 0, onroute: () => {} });
 
   expect(screen.queryByRole("button", { name: /最愛/ })).toBeNull();
 });

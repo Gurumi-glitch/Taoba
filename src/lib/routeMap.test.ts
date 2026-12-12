@@ -1,13 +1,16 @@
 import { expect, test } from "vitest";
 import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
 import {
+  approachingBuses,
   bubbleRows,
   clearOfEarlier,
-  mergeBuses,
+  mergeChips,
   overlapGroups,
   routeBuses,
+  routeColours,
   routeShape,
   rowMap,
+  separatingZoom,
   shiftInside,
 } from "./routeMap";
 
@@ -85,9 +88,16 @@ test("the selected Direction's line is marked, the other is not", () => {
       false,
     ],
   ]);
-  expect(map.bounds).toEqual([
-    [121.22, 24.95],
-    [121.32, 24.99],
+  expect([map.bounds, map.whole, map.closer]).toEqual([
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+    [],
   ]);
 });
 
@@ -103,8 +113,24 @@ test("each Stop point carries its id and name", () => {
   const map = routeShape({ direction: go, lines });
 
   expect(map.stops.features.map((f) => f.properties)).toEqual([
-    { stopId: "5176", name: "中壢分局" },
+    { stopId: "5176", name: "中壢分局", here: false },
   ]);
+});
+
+test("the Stop the rider came from is marked on the Map", () => {
+  const map = routeShape({ direction: go, lines, here: "5176" });
+
+  expect(map.stops.features.map((f) => f.properties.here)).toEqual([true]);
+});
+
+test("a route's bus is labelled on the Map with its plate", () => {
+  const buses = routeBuses({
+    vehicles: [vehicle("EAL-0565", 10)],
+    elapsedS: 0,
+    bounds: null,
+  });
+
+  expect(buses.map((b) => b.chip)).toEqual(["EAL-0565"]);
 });
 
 test("a name that overlaps an earlier kept name or a blocked box is dropped", () => {
@@ -324,13 +350,13 @@ function busChip(name: string, x: number, y: number) {
   return { ...chip(name, x, y - 13), x, y };
 }
 
-function names(bubble: { buses: { name: string }[] }): string[] {
-  return bubble.buses.map((b) => b.name);
+function names(bubble: { chips: { name: string }[] }): string[] {
+  return bubble.chips.map((b) => b.name);
 }
 
 test("two overlapping chips become one icon at their middle and a bubble to its right", () => {
-  const [bubble, ...others] = mergeBuses({
-    buses: [busChip("A", 100, 100), busChip("B", 120, 110)],
+  const [bubble, ...others] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 120, 110)],
     area: MAP_AREA,
     spacing: SPACING,
   });
@@ -342,12 +368,40 @@ test("two overlapping chips become one icon at their middle and a bubble to its 
   expect(bubble?.rows).toBe(2);
 });
 
-test("a chip under a bubble joins that bubble", () => {
-  const bubbles = mergeBuses({
-    buses: [
+test("a one-row bubble lines its chips up beside a mark of its own size and gap", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 120, 110)],
+    area: MAP_AREA,
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toEqual({ left: 103, top: 98, right: 117, bottom: 112 });
+  expect(bubble?.box).toEqual({ left: 129, top: 84, right: 309, bottom: 126 });
+  expect(bubble?.rows).toBe(1);
+});
+
+test("a chip under a bubble but clear of its chips stays a chip", () => {
+  const bubbles = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 200, 130),
+    ],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubbles.map(names)).toEqual([["A", "B"]]);
+});
+
+test("chips that overlap one by one merge into one bubble", () => {
+  const bubbles = mergeChips({
+    chips: [
+      busChip("A", 100, 100),
+      busChip("B", 170, 100),
+      busChip("C", 240, 100),
     ],
     area: MAP_AREA,
     spacing: SPACING,
@@ -357,8 +411,8 @@ test("a chip under a bubble joins that bubble", () => {
 });
 
 test("a chip clear of every bubble stays a chip", () => {
-  const bubbles = mergeBuses({
-    buses: [
+  const bubbles = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 400, 100),
@@ -371,8 +425,8 @@ test("a chip clear of every bubble stays a chip", () => {
 });
 
 test("a bubble with no room to the right of its icon sits to its left", () => {
-  const [bubble] = mergeBuses({
-    buses: [busChip("A", 900, 100), busChip("B", 920, 100)],
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 900, 100), busChip("B", 920, 100)],
     area: MAP_AREA,
     spacing: SPACING,
   });
@@ -381,9 +435,23 @@ test("a bubble with no room to the right of its icon sits to its left", () => {
   expect(bubble?.box.right).toBe(893);
 });
 
+test("a one-row bubble too wide for either side of its icon is cut to the roomier side", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 110, 100)],
+    area: { ...MAP_AREA, right: 260 },
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toMatchObject({ left: 98, right: 112 });
+  expect(bubble?.box).toMatchObject({ left: 124, right: 260 });
+  expect(bubble?.cut).toBe(true);
+});
+
 test("a bubble taller than the free map height wraps into columns", () => {
-  const [bubble] = mergeBuses({
-    buses: [
+  const [bubble] = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 101, 100),
       busChip("C", 102, 100),
@@ -394,4 +462,149 @@ test("a bubble taller than the free map height wraps into columns", () => {
 
   expect(bubble?.rows).toBe(2);
   expect(bubble?.box).toEqual({ left: 118, top: 8, right: 298, bottom: 80 });
+});
+
+test.each([
+  { where: "10 px apart", second: 110, zoom: 17 },
+  { where: "on the same spot", second: 100, zoom: 19 },
+])("chips $where separate at zoom $zoom", ({ second, zoom }) => {
+  const chips = [busChip("A", 100, 100), busChip("B", second, 100)];
+
+  expect(separatingZoom({ chips, zoom: 13.5, maxZoom: 19 })).toBe(zoom);
+});
+
+test("each route takes the next of five colours, cycling past the fifth", () => {
+  const groups = ["1", "5068", "265", "1", "9023", "T105", "102", "5068", "2"];
+  const colours = routeColours(groups);
+
+  expect(groups.map((g) => colours[g])).toEqual([
+    "is-r1",
+    "is-r2",
+    "is-r3",
+    "is-r1",
+    "is-r4",
+    "is-r5",
+    "is-r1",
+    "is-r2",
+    "is-r2",
+  ]);
+});
+
+function on(
+  plate: string,
+  afterStop: number | null,
+  positionAgeS = 0,
+): Vehicle {
+  const position = { lon: 121 + (afterStop ?? -1), lat: 24.9 };
+  return { ...vehicle(plate, positionAgeS), afterStop, position };
+}
+
+function stop(stopId: string): Direction["stops"][number] {
+  return {
+    stopId,
+    name: stopId,
+    position: { lon: 121.22, lat: 24.95 },
+    eta: { kind: "minutes", value: 3 },
+    vehiclePlate: null,
+    check: { kind: "noVehicle" },
+  };
+}
+
+const line: Direction = {
+  ...go,
+  stops: ["s0", "s1", "s2", "s3", "s4"].map(stop),
+  vehicles: [
+    on("past", 3),
+    on("far", 0),
+    on("near", 2),
+    on("lost", null),
+    on("next", 1),
+  ],
+};
+
+test("a route opened from a Stop centres that Stop and frames the two nearest buses before it", () => {
+  const from: Direction = {
+    ...line,
+    stops: line.stops.map((s) =>
+      s.stopId === "s3" ? { ...s, position: { lon: 124, lat: 25 } } : s,
+    ),
+  };
+
+  const map = routeShape({ direction: from, lines, here: "s3" });
+
+  expect([map.bounds, map.whole]).toEqual([
+    [
+      [122, 24.9],
+      [126, 25.1],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+  ]);
+  expect(map.closer).toEqual([
+    [
+      [123, 24.9],
+      [125, 25.1],
+    ],
+    [
+      [124, 25],
+      [124, 25],
+    ],
+  ]);
+});
+
+test("the Map shows the two buses nearest before a Favorite, in its colour", () => {
+  const buses = approachingBuses({
+    direction: line,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r2",
+    elapsedS: 0,
+  });
+
+  expect(buses.map((b) => [b.at.lon, b.chip, b.colour])).toEqual([
+    [123, "1", "is-r2"],
+    [122, "1", "is-r2"],
+  ]);
+});
+
+test("a bus whose position is over 60 s old is drawn grey, not in its colour", () => {
+  const aging: Direction = { ...line, vehicles: [on("near", 2, 61)] };
+
+  const [bus] = approachingBuses({
+    direction: aging,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r2",
+    elapsedS: 0,
+  });
+
+  expect([bus?.old, bus?.colour]).toEqual([true, null]);
+});
+
+test("a bus already past the Favorite or with a stale position is left off", () => {
+  const stale: Direction = {
+    ...line,
+    vehicles: [on("near", 2, 301), on("next", 1, 0), on("past", 3, 0)],
+  };
+
+  const buses = approachingBuses({
+    direction: stale,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r1",
+    elapsedS: 0,
+  });
+
+  expect(buses.map((b) => b.at.lon)).toEqual([122]);
+  expect(
+    approachingBuses({
+      direction: line,
+      stopId: "s0",
+      routeNo: "1",
+      colour: "is-r1",
+      elapsedS: 0,
+    }),
+  ).toEqual([]);
 });

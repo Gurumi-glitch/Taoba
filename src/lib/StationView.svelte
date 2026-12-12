@@ -2,20 +2,22 @@
   import { untrack } from "svelte";
   import { station } from "./api";
   import type { Check, PoleId, Row, Station, StopId } from "./bindings/ipc";
+  import { freshnessOf, TIMES_HIDDEN } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
-  import type { RouteMap } from "./routeMap";
+  import { rowKey, type RouteMap } from "./routeMap";
+  import SkeletonRows from "./SkeletonRows.svelte";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
 
   const REFRESH_MS = 20_000;
   const UNCHECKED: Check = { kind: "unchecked" };
+  const HONESTY =
+    "時間來自桃園市政府公車動態系統。標出 ⚠ 的是我們從車輛位置看出有疑慮的班次，其餘照原樣顯示。";
 
   let {
     stopId,
-    onback,
-    backTo = "附近",
     onroute,
     shown = $bindable(null),
     updatedAt = $bindable(0),
@@ -25,8 +27,6 @@
     onstar,
   }: {
     stopId: StopId;
-    onback?: () => void;
-    backTo?: string;
     onroute: (row: RowData, stationName: string) => void;
     shown?: Station | null;
     updatedAt?: number;
@@ -36,13 +36,17 @@
     onstar?: (row: Row) => void;
   } = $props();
 
+  type Known = { check: Check; atMs: number };
+
   const kept = () => ({ answer: shown, answeredAtMs: updatedAt });
   let live = $state(new LiveAnswer<Station>(kept()));
+  let known = $state<Record<string, Known>>({});
   const openRow = new OpenRow();
 
   $effect(() => {
     const id = stopId;
     openRow.close();
+    known = {};
     const next = new LiveAnswer<Station>(untrack(kept));
     live = next;
     return next.start((priority) => station(id, priority), REFRESH_MS);
@@ -61,54 +65,44 @@
     bus = openRow.map;
   });
 
-  const letters = $derived(
-    new Map(live.answer?.poles.map((p) => [p.id, p.letter]) ?? []),
-  );
-  const picked = $derived(
-    live.answer?.poles.find((p) => p.id === selected && p.letter) ?? null,
-  );
-  const pickedLetter = $derived(picked?.letter ?? null);
-  let pickedHeading = $state<HTMLElement>();
-
   $effect(() => {
-    if (pickedLetter) pickedHeading?.scrollIntoView({ block: "nearest" });
+    const opened = openRow.opened;
+    const evidence = openRow.evidence;
+    if (opened && evidence)
+      known[rowKey(opened)] = { check: evidence.check, atMs: Date.now() };
   });
 
-  const top: Row[] = $derived(
-    live.answer?.rows.filter((r) => picked && r.pole === picked.id) ?? [],
-  );
-  const rest: Row[] = $derived(
-    live.answer?.rows.filter((r) => !picked || r.pole !== picked.id) ?? [],
+  function checkOf(row: Row): Check {
+    const fetched = openRow.isOpen(row) ? openRow.evidence?.check : undefined;
+    if (fetched) return fetched;
+    const remembered = known[rowKey(row)];
+    const fresh =
+      remembered && freshnessOf(now() - remembered.atMs) === "fresh";
+    return fresh ? remembered.check : UNCHECKED;
+  }
+
+  const lettered = $derived(live.answer?.poles.filter((p) => p.letter) ?? []);
+  const picked = $derived(lettered.find((p) => p.id === selected) ?? null);
+  const rows: Row[] = $derived(
+    live.answer?.rows.filter((r) => !picked || r.pole === picked.id) ?? [],
   );
   const label = $derived(live.answer ? `${live.answer.name} 到站` : "到站");
-  const caption = $derived.by(() => {
-    if (!live.answer) return "";
-    if (picked)
-      return `站牌 ${picked.letter} 的車排在前面 · 再點一次地圖字母取消`;
-    if (live.answer.poles.length > 1) {
-      const stops = live.answer.poles.reduce((n, p) => n + p.stopIds.length, 0);
-      return `${live.answer.poles.length} 支站牌柱 · ${stops} 個站牌 · 點地圖上的字母，那支的車移到最上面`;
-    }
-    return `${new Set(live.answer.rows.map((r) => r.routeNo)).size} 條路線`;
-  });
 </script>
 
 {#snippet stopRow(row: Row)}
   {@const open = openRow.isOpen(row)}
   <StopRow
     {row}
-    freshness={live.freshness}
+    ageS={live.elapsedS}
     onroute={(r) => {
       if (live.answer) onroute(r, live.answer.name);
     }}
-    check={open ? (openRow.evidence?.check ?? UNCHECKED) : UNCHECKED}
+    check={checkOf(row)}
     aging={open ? openRow.aging : null}
     {open}
     ontoggle={() => {
       if (live.answer) openRow.toggle(row, live.answer.position);
     }}
-    letter={letters.get(row.pole) ?? null}
-    selected={row.pole === picked?.id}
     starred={isStarred(row)}
     onstar={onstar && (() => onstar(row))}
   />
@@ -123,112 +117,77 @@
 {/snippet}
 
 <section class="station" aria-label={label}>
-  <header class="head" class:with-back={onback}>
-    {#if onback}
+  {#if lettered.length > 1}
+    <div class="tb-filter" role="group" aria-label="篩選站牌柱">
       <button
-        class="tb-mapbtn back"
+        class="tb-chip chip"
         type="button"
-        aria-label="回到{backTo}"
-        onclick={onback}
+        aria-pressed={!picked}
+        onclick={() => (selected = null)}
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="m15 18-6-6 6-6"></path>
-        </svg>
+        全部
       </button>
-    {/if}
-    {#if live.answer}
-      <div>
-        <h1 class="title">{live.answer.name}</h1>
-        <div class="caption muted">{caption}</div>
-      </div>
-    {/if}
-  </header>
-  {#if live.answer || live.error}
-    <div class="top-line">
-      <UpdateStatus
-        updatedAt={live.answeredAtMs}
-        now={now()}
-        error={live.error}
-        onretry={() => live.retry()}
-      />
+      {#each lettered as pole (pole.id)}
+        <button
+          class="tb-chip chip"
+          type="button"
+          aria-pressed={pole.id === picked?.id}
+          onclick={() => (selected = pole.id)}
+        >
+          站牌 <b>{pole.letter}</b>
+        </button>
+      {/each}
     </div>
   {/if}
-  {#if live.answer}
-    {#if picked}
-      <div class="tb-section picked" bind:this={pickedHeading}>
-        <span class="ink">站牌 {picked.letter} 的車</span>
-        <button
-          class="show-all"
-          type="button"
-          onclick={() => (selected = null)}
-        >
-          顯示全部
-        </button>
-      </div>
-    {/if}
-    {#each top as row (row.routeId)}
-      {@render stopRow(row)}
-    {/each}
-    {#if picked}
-      <div class="tb-section">其他站牌柱</div>
-    {/if}
-    {#each rest as row (row.routeId)}
+  <UpdateStatus
+    updatedAt={live.answeredAtMs}
+    now={now()}
+    error={live.error}
+    loading={live.loading}
+    onretry={() => live.retry()}
+  />
+  {#if live.answer && live.freshness === "stale"}
+    <div class="tb-section">{TIMES_HIDDEN}</div>
+    <SkeletonRows />
+  {:else if live.answer}
+    {#each rows as row (row.routeId)}
       {@render stopRow(row)}
     {/each}
   {:else if !live.error}
-    <p class="body-sm muted message">…</p>
+    <SkeletonRows />
+  {/if}
+  {#if live.answer}
+    <p class="tb-honesty honesty">
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path
+          d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"
+        ></path>
+        <path d="M12 9v4"></path>
+        <path d="M12 17h.01"></path>
+      </svg>
+      <span>{HONESTY}</span>
+    </p>
   {/if}
 </section>
 
 <style>
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-2) var(--space-4);
+  .chip {
+    position: relative;
   }
-  .head.with-back {
-    padding: 0 var(--space-2) var(--space-2);
+  .chip::before {
+    position: absolute;
+    inset: calc((var(--target-min) - 100%) / -2) 0;
+    content: "";
   }
-  .back {
-    flex: none;
-    box-shadow: none;
-  }
-  h1 {
+  .honesty {
     margin: 0;
-  }
-  .muted {
-    color: var(--ink-muted);
-  }
-  .top-line {
-    border-top: 1px solid var(--line);
-  }
-  .picked {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  .ink {
-    color: var(--ink);
-  }
-  .show-all {
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    color: var(--brand);
-    cursor: pointer;
-  }
-  .message {
-    margin: 0;
-    padding: var(--space-4);
   }
 </style>

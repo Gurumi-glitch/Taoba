@@ -10,6 +10,7 @@ import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
 const PHONE_HEIGHT_PX = 844;
+const PHONE_WIDTH_PX = 390;
 
 const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   const maps: InstanceType<typeof FakeMap>[] = [];
@@ -19,10 +20,13 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
     tiles: Record<string, unknown> = {};
+    zooms: Pick<LayerSpecification, "id" | "minzoom" | "maxzoom">[] = [];
     container: HTMLElement | undefined;
     listeners: Record<string, ((event: object) => void)[]> = {};
     pxPerDegree = 1;
+    origin = { lon: 0, lat: 0 };
     framedMaxZoom: number | undefined;
+    framedPadding: unknown;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
     maxZoom: number | null | undefined;
@@ -32,6 +36,8 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       this.maxZoom = maxZoom;
       for (const layer of typeof style === "object" ? style.layers : []) {
         if ("paint" in layer) this.paint[layer.id] = { ...layer.paint };
+        const { id, minzoom, maxzoom } = layer;
+        this.zooms.push({ id, minzoom, maxzoom });
       }
       for (const [id, source] of Object.entries(
         typeof style === "object" ? style.sources : {},
@@ -41,6 +47,9 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       if (container instanceof HTMLElement) {
         Object.defineProperty(container, "clientHeight", {
           value: PHONE_HEIGHT_PX,
+        });
+        Object.defineProperty(container, "clientWidth", {
+          value: PHONE_WIDTH_PX,
         });
         this.container = container;
       }
@@ -55,6 +64,14 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       this.listeners[event] = [...(this.listeners[event] ?? []), listener];
     }
 
+    drawnAt(zoom: number) {
+      return this.zooms
+        .filter(({ minzoom = 0, maxzoom = Infinity }) => {
+          return minzoom <= zoom && zoom < maxzoom;
+        })
+        .map(({ id }) => id);
+    }
+
     fire(event: string, data: object = {}) {
       for (const listener of this.listeners[event] ?? []) listener(data);
     }
@@ -64,7 +81,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     }
 
     project([lon, lat]: [number, number]) {
-      return { x: lon * this.pxPerDegree, y: -lat * this.pxPerDegree };
+      return {
+        x: (lon - this.origin.lon) * this.pxPerDegree,
+        y: (this.origin.lat - lat) * this.pxPerDegree,
+      };
     }
 
     getPadding() {
@@ -75,8 +95,12 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       return {};
     }
 
-    fitBounds(bounds: unknown, options: { maxZoom?: number }) {
+    fitBounds(
+      bounds: unknown,
+      options: { maxZoom?: number; padding?: unknown },
+    ) {
       this.framedMaxZoom = options.maxZoom;
+      this.framedPadding = options.padding;
       this.camera = { center: bounds, zoom: options.maxZoom };
     }
 
@@ -102,6 +126,18 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     getContainer() {
       return this.container;
+    }
+
+    getCanvasContainer() {
+      return this.container;
+    }
+
+    getMaxZoom() {
+      return this.maxZoom;
+    }
+
+    easeTo({ center, zoom }: { center: unknown; zoom: unknown }) {
+      this.camera = { center, zoom };
     }
 
     addSource(id: string) {
@@ -219,14 +255,27 @@ const NEAR: ListedStation[] = [
 function stationMarkers(): string[] {
   return screen
     .queryAllByRole("button")
-    .map((b) => b.getAttribute("aria-label") ?? "")
+    .map((b) => b.textContent?.trim() ?? "")
     .filter((name) => NEAR.some((s) => s.name === name));
 }
 
 test("the home map shows every Station listed", () => {
   showMap("dark", { kind: "none" }, { stations: NEAR });
 
-  expect(stationMarkers()).toEqual(["東山里", "民生成功路口"]);
+  expect(stationMarkers()).toEqual(["民生成功路口", "東山里"]);
+});
+
+test("Stations listed from 最愛 are marked as Favorites", () => {
+  const { rerender } = showMap("dark", { kind: "none" }, { stations: NEAR });
+  const dot = () =>
+    screen.getByRole("button", { name: "東山里" }).querySelector(".tb-stopdot");
+  expect(dot()?.classList.contains("is-fav")).toBe(false);
+
+  rerender(
+    mapProps("dark", { kind: "none" }, { stations: NEAR, starred: true }),
+  );
+
+  expect(dot()?.classList.contains("is-fav")).toBe(true);
 });
 
 test("an open Station hides the other Stations and marks its own place", () => {
@@ -246,6 +295,27 @@ test("an open Station hides the other Stations and marks its own place", () => {
   expect(screen.getByRole("img", { name: "東山里" })).toBeTruthy();
 });
 
+test("an open Station with lettered Poles draws its name pill beside them", () => {
+  showMap(
+    "light",
+    { kind: "none" },
+    {
+      poles: POLES_25_M_APART,
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.9893, lon: 121.3136 } },
+      },
+    },
+  );
+
+  const pill = screen.getByRole("img", { name: "東山里" });
+  expect(pill.classList).toContain("tb-station");
+  expect(pill.textContent?.trim()).toBe("東山里");
+  expect(
+    screen.getByRole("button", { name: "只看站牌柱 A 的車" }),
+  ).toBeTruthy();
+});
+
 test("an open route hides the Stations", () => {
   showMap(
     "dark",
@@ -254,6 +324,100 @@ test("an open route hides the Stations", () => {
   );
 
   expect(stationMarkers()).toEqual([]);
+});
+
+function stationAt(name: string, lon: number): ListedStation {
+  return { name, stopId: name, at: { lat: 24.99, lon } };
+}
+
+function showStations(stations: ListedStation[]) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+    CHIP_PX.width,
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+    CHIP_PX.height,
+  );
+  const onopen = vi.fn();
+  const view = showMap("dark", { kind: "none" }, { stations, onopen });
+  const map = maps.at(-1);
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+    map.origin = { lon: 121.299, lat: 24.995 };
+  }
+  map?.fire("move");
+  return { view, map, onopen };
+}
+
+function singleStops(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".stop:not(.merged)")].map(
+    (c) => c.textContent?.trim() ?? "",
+  );
+}
+
+function stopBubbles(container: HTMLElement): string[][] {
+  return [...container.querySelectorAll(".tb-stopbubble.bubble")].map((b) =>
+    [...b.querySelectorAll("button")].map((c) => c.textContent?.trim() ?? ""),
+  );
+}
+
+test("Stops whose names would overlap merge into one dot and a bubble naming the nearest", async () => {
+  const { view } = showStations([
+    stationAt("中壢公車站", 121.3),
+    stationAt("中壢火車站", 121.3002),
+    stationAt("中原大學", 121.4),
+  ]);
+  await tick();
+
+  expect(singleStops(view.container)).toEqual(["中原大學"]);
+  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "另 1 站"]]);
+  expect(view.container.querySelectorAll(".tb-stopdot.is-merged").length).toBe(
+    1,
+  );
+});
+
+const CROWD = ["A", "B", "C", "D", "E", "F"].map((name, i) =>
+  stationAt(name, 121.3 - i * 0.0001),
+);
+
+test("a bubble names the nearest Stop and counts the rest", async () => {
+  const { view } = showStations(CROWD);
+  await tick();
+
+  expect(stopBubbles(view.container)).toEqual([["A", "另 5 站"]]);
+});
+
+test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async () => {
+  const { view, map } = showStations(CROWD);
+  if (map) map.camera.zoom = 13;
+  await tick();
+
+  screen.getByRole("button", { name: "另 5 站" }).click();
+  const zoom = Number(map?.getZoom());
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 * 2 ** (zoom - 13);
+    map.origin = { lon: 121.2995, lat: 24.995 };
+  }
+  map?.fire("move");
+  await tick();
+
+  expect(zoom).toBe(17);
+  const [lon, lat] = [map?.getCenter()].flat();
+  expect(lon).toBeCloseTo(121.29975);
+  expect(lat).toBe(24.99);
+  expect(stopBubbles(view.container)).toEqual([]);
+  expect(singleStops(view.container)).toEqual(["A", "B", "C", "D", "E", "F"]);
+});
+
+test("Stops off the map merge into no bubble on it", async () => {
+  const { view, map } = showStations([
+    stationAt("桃園總站", 121.29),
+    stationAt("桃客總站", 121.29),
+  ]);
+  if (map) map.origin = { lon: 121.3, lat: 24.995 };
+  map?.fire("move");
+  await tick();
+
+  expect(stopBubbles(view.container)).toEqual([]);
 });
 
 function bothLayers(paint: Record<string, unknown>) {
@@ -293,10 +457,23 @@ test("both basemap layers ask the app's basemap protocol for tiles", () => {
   });
 });
 
-test("the map cannot zoom in past z19", () => {
+test("the map cannot zoom in past z18, where it draws EMAP16's z19 tiles", () => {
   showMap("light");
 
-  expect(maps.at(-1)?.maxZoom).toBe(19);
+  expect(maps.at(-1)?.maxZoom).toBe(18);
+});
+
+test("the detail basemap takes over from the open one at map zoom 14.5", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.drawnAt(14.49)).toEqual(["nlsc"]);
+  expect(maps.at(-1)?.drawnAt(14.5)).toEqual(["nlsc-detail"]);
+});
+
+test("the open basemap loads no tiles under the detail one at zoom 16", () => {
+  showMap("light");
+
+  expect(maps.at(-1)?.drawnAt(16)).toEqual(["nlsc-detail"]);
 });
 
 test("the map's own layers take the theme's colours when it changes", async () => {
@@ -335,6 +512,29 @@ const POLES_25_M_APART = [
   { id: "1341", letter: "B", position: { lat: 24.9895, lon: 121.3138 } },
 ].map((p) => ({ ...p, stopIds: [] }));
 
+test("a frame over listed Stations leaves room right of the dots for their names", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(80);
+  const overview: RouteMap = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.3, 24.96],
+      [121.3, 24.97],
+    ],
+    closer: [],
+    whole: null,
+    row: "favorites",
+  };
+  showMap("light", { kind: "none" }, { stations: NEAR, route: overview });
+  await tick();
+
+  expect(maps.at(-1)?.framedPadding).toMatchObject({
+    left: 28,
+    right: 28 + 87,
+  });
+});
+
 test("an open multi-Pole Station frames its Poles up to z18", () => {
   showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
 
@@ -356,18 +556,28 @@ test("a single-Pole Station frames up to z16", () => {
   expect(maps.at(-1)?.framedMaxZoom).toBe(16);
 });
 
-test("the selected Pole's letter is drawn above the others", async () => {
-  const view = showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+test("an open Station draws its Pole letters in one row after its name pill", async () => {
+  const view = showMap(
+    "dark",
+    { kind: "none" },
+    { poles: POLES_25_M_APART, open: STATION_OPEN },
+  );
 
-  await view.rerender({ selected: "1340" });
+  await view.rerender({ selected: "1341" });
 
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
-  expect(letters.at(-1)?.ariaPressed).toBe("true");
+  const row = screen.getByRole("img", { name: "東山里" }).parentElement;
+  const marks = [...(row?.children ?? [])];
+  expect(marks.map((m) => [m.textContent?.trim(), m.ariaPressed])).toEqual([
+    ["東山里", null],
+    ["A", "false"],
+    ["B", "true"],
+  ]);
 });
 
 test("a poll with the same Poles keeps the letters and a focused letter", async () => {
-  const props = $state(mapProps("dark", { kind: "none" }, { poles: [] }));
+  const props = $state(
+    mapProps("dark", { kind: "none" }, { poles: [], open: STATION_OPEN }),
+  );
   render(MapView, props);
   props.poles = POLES_25_M_APART.map((p) => ({ ...p }));
   await tick();
@@ -380,47 +590,6 @@ test("a poll with the same Poles keeps the letters and a focused letter", async 
   const after = screen.getAllByRole("button", { name: /只看站牌柱/ });
   expect(after.map((b, i) => b === before[i])).toEqual([true, true]);
   expect(document.activeElement).toBe(before[0]);
-});
-
-test("a poll that moves one Pole keeps the selected letter on top", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  props.selected = "1340";
-  await tick();
-
-  props.poles = POLES_25_M_APART.map((p) =>
-    p.id === "1341"
-      ? { ...p, position: { ...p.position, lat: p.position.lat + 0.0001 } }
-      : { ...p },
-  );
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["B", "false"],
-    ["A", "true"],
-  ]);
-});
-
-test("picking a Pole draws its letter above the others", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  await tick();
-
-  props.selected = "1340";
-  await tick();
-  props.selected = "1341";
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["A", "false"],
-    ["B", "true"],
-  ]);
 });
 
 test("closing a Station puts the map back where the list was", async () => {
@@ -439,29 +608,31 @@ test("closing a Station puts the map back where the list was", async () => {
   expect(maps.at(-1)?.camera).toEqual(panned);
 });
 
-test("a sheet that leaves no room for a mark keeps the map where it was", async () => {
+test("a Station opened while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const props = $state(
-    mapProps("light", { kind: "none" }, { coveredBottomPx: 704 }),
+    mapProps("light", { kind: "none" }, { coveredBottomPx: 764 }),
   );
   render(MapView, props);
   await tick();
+  const before = maps.at(-1)?.camera;
   props.open = {
     kind: "station",
     station: { name: "復興中正路口", position: { lat: 24.96, lon: 121.3 } },
   };
   await tick();
 
-  props.coveredBottomPx = 764;
+  props.coveredBottomPx = 422;
   await tick();
 
-  expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
+  expect(maps.at(-1)?.camera).toEqual(before);
 });
 
 const CHIP_PX = { width: 80, height: 26 };
 const PX_PER_DEGREE_AT_ZOOM = { z13: 100_000, z17: 1_000_000 };
 
 function busAt(chip: string, lon: number): MapBus {
-  return { chip, old: false, at: { lat: 24.99, lon }, anchor: "left" };
+  const at = { lat: 24.99, lon };
+  return { chip, old: false, at, anchor: "left", colour: null };
 }
 
 function showRoute(
@@ -479,6 +650,8 @@ function showRoute(
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: null,
+    closer: [],
+    whole: null,
     row: null,
     ...parts,
   };
@@ -491,7 +664,10 @@ function showRoute(
   );
   const view = render(MapView, props);
   const map = maps.at(-1);
-  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+    map.origin = { lon: 121.299, lat: 24.995 };
+  }
   map?.load();
   return { view, map, props };
 }
@@ -520,6 +696,126 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("a route's buses show plates from two zooms above the whole-route zoom, icons below", async () => {
+  const whole: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const { view, map } = showRoute({
+    whole,
+    buses: [busAt("EAL-0565", 121.3), busAt("698-U7", 121.31)],
+  });
+  if (!map) throw new Error("no map");
+  const fits = vi.fn(() => ({ zoom: 13 }));
+  map.cameraForBounds = fits;
+  const drawnAt = async (zoom: number) => {
+    map.camera = { ...map.camera, zoom };
+    map.fire("move");
+    await tick();
+    const icons = view.container.querySelectorAll(".tb-bus.icon");
+    return {
+      plates: chipsShown(view.container),
+      bubbles: bubbles(view.container).length,
+      icons: icons.length,
+    };
+  };
+
+  expect(await drawnAt(14.9)).toEqual({ plates: [], bubbles: 0, icons: 2 });
+  expect(await drawnAt(15)).toMatchObject({
+    plates: ["EAL-0565", "698-U7"],
+    icons: 0,
+  });
+  expect(fits).toHaveBeenCalledWith(whole, expect.anything());
+});
+
+test("a route's frame drops the farthest buses until their plates show", async () => {
+  const wide: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const near: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.31, 24.91],
+  ];
+  const zoomFitting = new Map([
+    [JSON.stringify(wide), 13],
+    [JSON.stringify(near), 15.5],
+  ]);
+  const props = $state(mapProps("dark", { kind: "none" }));
+  render(MapView, props);
+  const map = maps.at(-1);
+  if (!map) throw new Error("no map");
+  Object.assign(map, {
+    cameraForBounds: (box: unknown) => ({
+      zoom: zoomFitting.get(JSON.stringify(box)) ?? 14,
+    }),
+  });
+  map.load();
+
+  props.open = { kind: "route" };
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.25, 24.9],
+      [121.35, 24.95],
+    ],
+    closer: [near],
+    whole: wide,
+    row: null,
+  };
+  await tick();
+
+  expect(map.camera.center).toEqual(near);
+});
+
+test("a route's frame keeps the Stop alone at the plate zoom when no buses fit", async () => {
+  const stop: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.3, 24.9],
+  ];
+  const props = $state(mapProps("dark", { kind: "none" }));
+  render(MapView, props);
+  const map = maps.at(-1);
+  if (!map) throw new Error("no map");
+  Object.assign(map, {
+    cameraForBounds: (box: unknown) => ({ zoom: box === stop ? 22 : 13 }),
+  });
+  map.load();
+
+  props.open = { kind: "route" };
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.25, 24.85],
+      [121.35, 24.95],
+    ],
+    closer: [stop],
+    whole: [
+      [121.2, 24.9],
+      [121.4, 25],
+    ],
+    row: null,
+  };
+  await tick();
+
+  expect(map.camera).toEqual({ center: stop, zoom: 15 });
+});
+
+test("buses off the map merge into no bubble on it", async () => {
+  const { view, map } = showRoute({
+    buses: [busAt("EAL-0565", 121.29), busAt("698-U7", 121.2902)],
+  });
+  if (map) map.origin = { lon: 121.3, lat: 24.995 };
+  map?.fire("move");
+  await tick();
+
+  expect(bubbles(view.container)).toEqual([]);
 });
 
 test("zooming in splits merged buses back into their own chips", async () => {
@@ -617,6 +913,8 @@ test("a map move between closing a route and the next frame does not throw", asy
           stops: { type: "FeatureCollection", features: [] },
           buses: [busAt("EAL-0565", 121.3)],
           bounds: null,
+          closer: [],
+          whole: null,
           row: null,
         },
         open: { kind: "route" },
@@ -649,7 +947,7 @@ function stopsAt(lons: number[]): RouteMap["stops"] {
     features: lons.map((lon, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [lon, 24.99] },
-      properties: { stopId: `s${i}`, name: `站${i}` },
+      properties: { stopId: `s${i}`, name: `站${i}`, here: false },
     })),
   };
 }
@@ -694,12 +992,14 @@ test("switching Direction swaps the names", async () => {
         {
           type: "Feature",
           geometry: { type: "Point", coordinates: [121.4, 24.99] },
-          properties: { stopId: "x", name: "桃園巨蛋" },
+          properties: { stopId: "x", name: "桃園巨蛋", here: false },
         },
       ],
     },
     buses: [],
     bounds: null,
+    closer: [],
+    whole: null,
     row: null,
   };
   await tick();
@@ -733,26 +1033,71 @@ test("picking the same Stop again after a pan centres it again", async () => {
   expect(map?.camera).toEqual({ center: [121.3, 24.99], zoom: 18 });
 });
 
-test("a sheet that leaves no room keeps the map until it lowers", async () => {
+test("a Stop picked while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const { map, props } = showRoute(
     { stops: stopsAt([121.3]) },
-    {
-      coveredBottomPx: PHONE_HEIGHT_PX - 20,
-    },
+    { coveredBottomPx: PHONE_HEIGHT_PX - 20 },
   );
   props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
   await tick();
 
-  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
-
   props.coveredBottomPx = 452;
   await tick();
 
-  expect(map?.camera.center).toEqual([121.3, 24.99]);
-  expect(map?.padding).toMatchObject({ top: 64, bottom: 452 });
+  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
 });
 
-test("after a Direction switch, a sheet move frames the new Direction", async () => {
+test("a frame made as a screen opens keeps clear of the sheet at that moment", async () => {
+  const { map } = showRoute(
+    {
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+
+  expect(map?.framedPadding).toMatchObject({ bottom: 422 + 28 });
+});
+
+test("dragging the sheet leaves the camera, its padding and the marks untouched", async () => {
+  const { view, map, props } = showRoute(
+    {
+      stops: stopsAt([121.3, 121.31]),
+      buses: [busAt("EAL-0565", 121.25)],
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+  if (!map) throw new Error("no map");
+  const moves = [
+    vi.spyOn(map, "setPadding"),
+    vi.spyOn(map, "fitBounds"),
+    vi.spyOn(map, "jumpTo"),
+    vi.spyOn(map, "easeTo"),
+  ];
+  const marks = () =>
+    [".map", ".buses", ".names"].map(
+      (part) => view.container.querySelector(part)?.innerHTML,
+    );
+  const before = { camera: map.camera, marks: marks() };
+
+  for (const px of [764, 168, 422]) {
+    props.coveredBottomPx = px;
+    await tick();
+  }
+
+  expect({ camera: map.camera, marks: marks() }).toEqual(before);
+  expect(moves.map((m) => m.mock.calls.length)).toEqual([0, 0, 0, 0]);
+});
+
+test("a Direction switch after a picked Stop frames the new Direction", async () => {
   const go: RouteMap["bounds"] = [
     [121.3, 24.9],
     [121.4, 25],
@@ -766,8 +1111,6 @@ test("after a Direction switch, a sheet move frames the new Direction", async ()
   await tick();
 
   props.route = props.route && { ...props.route, bounds: back };
-  await tick();
-  props.coveredBottomPx = 100;
   await tick();
 
   expect(map?.camera.center).toEqual(back);
@@ -857,17 +1200,13 @@ test("a route opened from a Station keeps the Station framed until it answers", 
 });
 
 test("回到我的位置 leaves the frame for the rider's position", async () => {
-  const props = $state(
-    mapProps(
-      "dark",
-      { kind: "found", at: FIX, accuracy: 10 },
-      { open: STATION_OPEN },
-    ),
+  const { props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" }, rider: { kind: "found", at: FIX, accuracy: 10 } },
   );
   props.onlocate = async () => {
     props.focus = FIX;
   };
-  render(MapView, props);
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
@@ -1007,13 +1346,21 @@ test("回到我的位置 without a fix still returns to the camera before the fr
   render(MapView, props);
   await tick();
   const before = maps.at(-1)?.camera;
-  props.open = STATION_OPEN;
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: ROW_FRAME,
+    closer: [],
+    whole: null,
+    row: ROW,
+  };
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
   await tick();
   await tick();
-  props.open = { kind: "none" };
+  props.route = null;
   await tick();
 
   expect(maps.at(-1)?.camera).toEqual(before);
@@ -1043,4 +1390,53 @@ test("after the rider zooms with 放大, an open row keeps the Map where the rid
   await tick();
 
   expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("back from a route, the Station's map is where the rider panned it", async () => {
+  const station = { poles: POLES_25_M_APART, open: STATION_OPEN };
+  const { map, props } = showRoute({}, station);
+  const shape = props.route;
+  props.route = null;
+  await tick();
+  riderPans(map);
+
+  Object.assign(props, {
+    poles: [],
+    open: { kind: "route" },
+    route: shape && { ...shape, bounds: ROW_FRAME },
+  });
+  await tick();
+  expect(map?.camera.center).toEqual(ROW_FRAME);
+
+  Object.assign(props, { ...station, route: null });
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 764 }));
+  render(MapView, props);
+  await tick();
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});
+
+test("an open Station shows no 回到我的位置", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 422 }));
+  render(MapView, props);
+  await tick();
+
+  props.open = STATION_OPEN;
+  await tick();
+
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
 });

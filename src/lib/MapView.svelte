@@ -20,6 +20,7 @@
     GPUInitializationError,
     Map,
     Marker,
+    type FitBoundsOptions,
     type GeoJSONSource,
     type LngLatLike,
     type RasterLayerSpecification,
@@ -36,19 +37,23 @@
   } from "./bindings/ipc";
   import type { Rider } from "./location";
   import {
+    MAP_MAX_ZOOM,
+    NLSC_CREDIT,
     NLSC_DETAIL_LAYER_MIN_ZOOM,
-    NLSC_DETAIL_MAX_ZOOM,
     nlscDetailSource,
     nlscSource,
   } from "./basemap";
   import {
     boundsOf,
     colourRoute,
+    plateZoomFor,
     showRoute,
     token,
+    type Bounds,
     type RouteMap,
   } from "./routeMap";
   import MapBuses from "./MapBuses.svelte";
+  import MapStations from "./MapStations.svelte";
   import MapStopNames from "./MapStopNames.svelte";
   import { RADIANS_PER_DEGREE } from "./units";
 
@@ -61,6 +66,7 @@
     onpick,
     focus,
     stations,
+    starred = false,
     rider,
     onopen,
     onmove,
@@ -78,6 +84,7 @@
     onpick: (pole: PoleId) => void;
     focus: Point;
     stations: ListedStation[];
+    starred?: boolean;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
@@ -117,21 +124,20 @@
     phone: 64,
     desktop: 0,
   };
+  const LOCATE_BUTTON_PX = 44;
+  const LOCATE_GAP_PX = 12;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
-  let padded: { top: number; bottom: number } | null = null;
-  let framed: { key: string; coveredBottomPx: number } | null = null;
-  let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
+  type Camera = { center: LngLatLike; zoom: number; offset: [number, number] };
+  let framed: string | null = null;
+  let beforeFrame: Camera | null = null;
+  let leftFrames: { key: string; camera: Camera }[] = [];
   let riderMovedRow: string | null = null;
   let locating = false;
-  let movedTo: {
-    stop: PickedStop;
-    coveredBottomPx: number;
-    frame: string;
-  } | null = null;
+  let movedTo: PickedStop | null = null;
 
   $effect(() => {
     try {
@@ -145,7 +151,7 @@
         pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
         center: [start.lon, start.lat],
         zoom: NEARBY_RADIUS_ZOOM,
-        maxZoom: NLSC_DETAIL_MAX_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
         attributionControl: false,
         style: {
           version: 8,
@@ -158,6 +164,7 @@
               id: "nlsc",
               type: "raster",
               source: "nlsc",
+              maxzoom: NLSC_DETAIL_LAYER_MIN_ZOOM,
               paint,
             },
             {
@@ -220,65 +227,124 @@
     }
     return null;
   });
-  const frameKey = $derived(JSON.stringify(frameBox));
+  let nameReach = $state(0);
+  const reach = $derived(open.kind === "none" ? nameReach : 0);
+  const frameKey = $derived(JSON.stringify([frameBox, reach]));
   const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
-    if (riderMovedRow !== route?.row) riderMovedRow = null;
-    if (!map || !hasRoomForMark()) return;
-    const top = SEARCH_BOX_BOTTOM_PX[layout];
-    if (padded?.top !== top || padded.bottom !== coveredBottomPx) {
-      padded = { top, bottom: coveredBottomPx };
-      map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
-    }
-    if (riderMovedRow) return;
-    if (!frameBox) {
-      if (open.kind === "route") return;
-      if (beforeFrame) map.jumpTo(beforeFrame);
-      beforeFrame = null;
-      framed = null;
-      return;
-    }
-    if (
-      framed?.key === frameKey &&
-      framed.coveredBottomPx === coveredBottomPx
-    ) {
-      return;
-    }
-    const options = {
-      padding: FRAME_PADDING_PX[layout],
-      maxZoom: framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM,
-      animate: false,
-    };
-    if (!map.cameraForBounds(frameBox, options)) return;
-    beforeFrame ??= { center: map.getCenter(), zoom: map.getZoom() };
-    framed = { key: frameKey, coveredBottomPx };
-    map.fitBounds(frameBox, options);
-  });
-
-  $effect(() => {
-    if (!map || !picked || !hasRoomForMark()) return;
-    const same = movedTo?.stop === picked;
-    if (same && movedTo?.frame !== frameKey) return;
-    if (same && movedTo?.coveredBottomPx === coveredBottomPx) return;
-    movedTo = { stop: picked, coveredBottomPx, frame: frameKey };
-    const { lon, lat } = picked.position;
-    map.jumpTo({
-      center: [lon, lat],
-      zoom: Math.max(map.getZoom(), DEFAULT_FRAME_ZOOM),
+    map?.setPadding({
+      top: SEARCH_BOX_BOTTOM_PX[layout],
+      right: 0,
+      bottom: 0,
+      left: 0,
     });
   });
 
   $effect(() => {
-    const camera = {
-      center: [focus.lon, focus.lat] satisfies LngLatLike,
-      zoom: NEARBY_RADIUS_ZOOM,
+    if (riderMovedRow !== route?.row) riderMovedRow = null;
+    if (!map || riderMovedRow) return;
+    if (!frameBox) {
+      if (open.kind === "route") return;
+      if (beforeFrame) moveTo(map, beforeFrame);
+      beforeFrame = null;
+      framed = null;
+      leftFrames = [];
+      return;
+    }
+    if (framed === frameKey || returnToLeftFrame(map)) return;
+    frameOnce(map, frameBox);
+  });
+
+  function frameOnce(at: Map, box: Bounds): void {
+    const left = framed;
+    framed = frameKey;
+    if (!hasRoomForMark()) return;
+    const { chosen, options } = readableFrame({ at, box });
+    if (!at.cameraForBounds(chosen, options)) return;
+    beforeFrame ??= cameraOf(at);
+    if (left) leftFrames.push({ key: left, camera: cameraOf(at) });
+    at.fitBounds(chosen, options);
+  }
+
+  function frameOptions(at: Map): FitBoundsOptions {
+    const frame = FRAME_PADDING_PX[layout];
+    const bottom = frame + coveredNow();
+    const right = frame + reach;
+    const base = framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM;
+    return {
+      padding: { top: frame, right, bottom, left: frame },
+      maxZoom: Math.max(base, plateZoom(at)),
+      animate: false,
     };
+  }
+
+  function plateZoom(at: Map): number {
+    const whole = route?.whole;
+    const padding = FRAME_PADDING_PX[layout];
+    const fits = whole && at.cameraForBounds(whole, { padding });
+    return plateZoomFor(fits ? fits.zoom : undefined);
+  }
+
+  function readableFrame({ at, box }: { at: Map; box: Bounds }): {
+    chosen: Bounds;
+    options: FitBoundsOptions;
+  } {
+    const options = frameOptions(at);
+    const plates = plateZoom(at);
+    const frames = [box, ...(route?.closer ?? [])];
+    const readable = (f: Bounds) =>
+      (at.cameraForBounds(f, options)?.zoom ?? 0) >= plates;
+    const chosen = frames.find(readable) ?? frames.at(-1) ?? box;
+    const stopAlone = chosen === route?.closer.at(-1);
+    return {
+      chosen,
+      options: stopAlone ? { ...options, maxZoom: plates } : options,
+    };
+  }
+
+  function coveredNow(): number {
+    return untrack(() => coveredBottomPx);
+  }
+
+  function cameraOf(at: Map): Camera {
+    return { center: at.getCenter(), zoom: at.getZoom(), offset: [0, 0] };
+  }
+
+  function aboveSheet(center: LngLatLike, zoom: number): Camera {
+    return { center, zoom, offset: [0, -coveredNow() / 2] };
+  }
+
+  function moveTo(at: Map, camera: Camera): void {
+    at.easeTo({ ...camera, duration: 0 });
+  }
+
+  function returnToLeftFrame(at: Map): boolean {
+    const i = leftFrames.map((f) => f.key).lastIndexOf(frameKey);
+    const left = leftFrames[i];
+    if (!left) return false;
+    leftFrames = leftFrames.slice(0, i);
+    framed = frameKey;
+    moveTo(at, left.camera);
+    return true;
+  }
+
+  $effect(() => {
+    if (!map || !picked || movedTo === picked) return;
+    movedTo = picked;
+    if (!hasRoomForMark()) return;
+    const { lon, lat } = picked.position;
+    const zoom = Math.max(map.getZoom(), DEFAULT_FRAME_ZOOM);
+    moveTo(map, aboveSheet([lon, lat], zoom));
+  });
+
+  $effect(() => {
+    const camera = aboveSheet([focus.lon, focus.lat], NEARBY_RADIUS_ZOOM);
     if (beforeFrame && !locating) {
       beforeFrame = camera;
       return;
     }
-    map?.jumpTo(camera);
+    if (map) moveTo(map, camera);
     if (!locating) return;
     beforeFrame = null;
     if (untrack(() => framesRow))
@@ -292,9 +358,15 @@
     locating = false;
   }
 
+  let innerHeight = $state(window.innerHeight);
+  const locateFits = $derived(
+    innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx >=
+      LOCATE_BUTTON_PX + LOCATE_GAP_PX,
+  );
+
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
-    return container.clientHeight - top - coveredBottomPx >= POLE_MARKER_PX;
+    return container.clientHeight - top - coveredNow() >= POLE_MARKER_PX;
   }
 
   $effect(() => {
@@ -342,77 +414,59 @@
       destroy: () => marker.remove(),
     };
   }
-
-  let letterMarkers: Marker[] = [];
-  let letterKey = "";
-
-  function removeLetters(): void {
-    letterMarkers.forEach((m) => m.remove());
-    letterMarkers = [];
-  }
-
-  $effect(() => {
-    const onMap = map;
-    if (!onMap) return;
-    const selectedLast = [
-      ...lettered.filter((p) => p.id !== selected),
-      ...lettered.filter((p) => p.id === selected),
-    ];
-    const key = JSON.stringify(
-      selectedLast.map((p) => [p.id, p.letter, p.position, p.id === selected]),
-    );
-    if (key === letterKey) return;
-    letterKey = key;
-    removeLetters();
-    letterMarkers = selectedLast.map((p) =>
-      new Marker({ element: poleButton(p) })
-        .setLngLat([p.position.lon, p.position.lat])
-        .addTo(onMap),
-    );
-  });
-
-  $effect(() => removeLetters);
-
-  function poleButton(pole: Pole): HTMLButtonElement {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "tb-polemark";
-    button.textContent = pole.letter;
-    button.ariaLabel = `只看站牌柱 ${pole.letter} 的車`;
-    button.ariaPressed = String(pole.id === selected);
-    button.addEventListener("click", () => onpick(pole.id));
-    return button;
-  }
 </script>
+
+<svelte:window bind:innerHeight />
 
 <div class="map" bind:this={container}>
   {#if failed}
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
   {#if map}
-    {#if open.kind === "station" && open.station && lettered.length === 0}
-      <div
-        class="tb-stopdot is-here station"
-        role="img"
-        aria-label={open.station.name}
-        use:pin={open.station.position}
-      >
-        {#if layout === "desktop"}
-          <span class="caption name">{open.station.name}</span>
-        {/if}
+    {#if open.kind === "station" && open.station}
+      <div class="station-marks" use:pin={open.station.position}>
+        <div
+          class="tb-station station"
+          role="img"
+          aria-label={open.station.name}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+            ></path>
+            <circle cx="12" cy="10" r="3"></circle>
+          </svg>
+          <span class="name">{open.station.name}</span>
+        </div>
+        {#each lettered as pole (pole.id)}
+          <button
+            class="tb-polemark"
+            type="button"
+            aria-label="只看站牌柱 {pole.letter} 的車"
+            aria-pressed={pole.id === selected}
+            onclick={() => onpick(pole.id)}
+          >
+            {pole.letter}
+          </button>
+        {/each}
       </div>
     {/if}
-    {#each open.kind === "none" ? stations : [] as station (station.stopId)}
-      <button
-        class="tb-stopdot station"
-        type="button"
-        aria-label={station.name}
-        use:pin={station.at}
-        onclick={() => onopen(station.stopId)}
-      >
-        <span class="caption name">{station.name}</span>
-      </button>
-    {/each}
+    <MapStations
+      {map}
+      stations={open.kind === "none" ? stations : []}
+      {focus}
+      {starred}
+      {onopen}
+      bind:reach={nameReach}
+    />
     {#if rider.kind === "found"}
       <div
         class="tb-userdot"
@@ -425,7 +479,12 @@
 </div>
 {#if map && loaded && route}
   <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
-  <MapBuses {map} buses={route.buses} />
+  <MapBuses
+    {map}
+    buses={route.buses}
+    whole={route.whole}
+    padding={FRAME_PADDING_PX[layout]}
+  />
 {/if}
 {#if onsearch}
   <button
@@ -476,9 +535,9 @@
       </svg>
     </button>
   </div>
-  <span class="tb-attrib attrib at-corner">© 內政部國土測繪中心</span>
+  <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
-  {#if rider.kind === "found"}
+  {#if rider.kind === "found" && locateFits && open.kind !== "station"}
     <button
       class="tb-mapbtn locate"
       type="button"
@@ -504,14 +563,21 @@
     </button>
   {/if}
   <span class="tb-attrib attrib" style:bottom="{coveredBottomPx}px">
-    © 內政部國土測繪中心
+    {NLSC_CREDIT}
   </span>
 {/if}
 
 <style>
+  .map :global(.tb-polemark::before) {
+    position: absolute;
+    inset: calc((var(--target-min) - 100%) / -2);
+    content: "";
+  }
   .map {
     position: absolute;
     inset: 0;
+    isolation: isolate;
+    container-type: inline-size;
     background: var(--map-ground);
   }
   .zoom {
@@ -531,21 +597,24 @@
     right: 0;
     bottom: 0;
   }
-  .station {
-    position: relative;
-    padding: 0;
-    cursor: pointer;
+  .station-marks {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: calc(100cqw - 2 * var(--space-4));
+    font-family: var(--font-sans);
   }
-  .name {
-    position: absolute;
-    top: 50%;
-    left: calc(100% + var(--space-1));
-    transform: translateY(-50%);
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    white-space: nowrap;
+  .station {
+    min-width: 0;
+    margin-right: var(--space-4);
+  }
+  .station svg,
+  .tb-polemark {
+    flex: none;
+  }
+  .station .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .search-area {
     position: absolute;
@@ -556,7 +625,10 @@
   }
   .search-area.below-search {
     --search-box-height: 48px;
-    top: calc(var(--space-4) + var(--search-box-height) + var(--space-2));
+    top: calc(
+      env(safe-area-inset-top) + var(--space-2) + var(--search-box-height) +
+        var(--space-2)
+    );
   }
   .locate {
     position: absolute;

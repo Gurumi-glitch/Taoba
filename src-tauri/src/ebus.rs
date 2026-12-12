@@ -4,8 +4,10 @@ pub mod schedule;
 
 use crate::domain::{
     Check,
+    Clock,
     DayChanges,
     Direction,
+    DirectionTimetable,
     Eta,
     FavoriteDirection,
     ListedRoute,
@@ -23,10 +25,13 @@ use crate::domain::{
     RouteLine,
     RouteStop,
     Row,
+    SiteDate,
     SiteTime,
     Station,
     StationPlace,
     StopId,
+    Timetable,
+    TimetableDay,
     Vehicle, //
 };
 use reqwest::{
@@ -79,6 +84,8 @@ pub enum Error {
     Busy,
     #[error("公車網站改版了，這個 app 需要更新")]
     FormatChanged,
+    #[error("公車網站的時刻表還沒有今天的資料")]
+    DayNotInWeek,
 }
 
 const LIVE: Duration = Duration::from_secs(20);
@@ -275,6 +282,24 @@ impl Client {
                 tracing::warn!("routeLive: a shape of {} is not WKT", group.0);
                 Error::FormatChanged
             })
+    }
+
+    /// One request covers every **Direction** for today and the next 6 days.
+    pub async fn timetable(&self, group: &RouteGroup, date: &SiteDate) -> Result<Timetable, Error> {
+        let body = RoutesRequest {
+            route_ids: group.0.clone(),
+        };
+        let raw: WeekTimetable = self
+            .post(Purpose::Refresh, "ibus_gis/getRouteWeekTimeTable", &body)
+            .await?;
+        raw.into_timetable(date).inspect_err(|err| {
+            if *err == Error::FormatChanged {
+                tracing::warn!(
+                    "getRouteWeekTimeTable: a departure of {} is not HH:MM",
+                    group.0
+                );
+            }
+        })
     }
 
     pub async fn all_stations(&self) -> Result<Vec<ListedStation>, Error> {
@@ -1131,6 +1156,80 @@ impl RawTtItem {
         Some(Reason {
             departure: SiteTime::parse(&format!("{date}T{}:00", self.t))?,
             text: self.r.filter(|r| !r.is_empty())?,
+        })
+    }
+}
+
+const TIMETABLE_DAYS_SHOWN: usize = 2;
+
+#[derive(Deserialize)]
+struct WeekTimetable {
+    routes: Vec<RawWeekRoute>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RawWeekRoute {
+    #[serde(rename = "RouteID")]
+    route_id: String,
+    days: Vec<RawWeekDay>,
+}
+
+/// Departures from the first **Stop**, such as `05:25`, sorted.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct RawWeekDay {
+    /// Such as `2026-12-12`.
+    date: String,
+    /// 1 is Monday, 7 is Sunday.
+    weekday: u8,
+    departures: Vec<String>,
+}
+
+impl WeekTimetable {
+    fn into_timetable(self, date: &SiteDate) -> Result<Timetable, Error> {
+        let directions = self
+            .routes
+            .into_iter()
+            .map(|r| r.into_direction(date))
+            .collect::<Result<_, _>>()?;
+        Ok(Timetable { directions })
+    }
+}
+
+impl RawWeekRoute {
+    fn into_direction(self, date: &SiteDate) -> Result<DirectionTimetable, Error> {
+        let days: Vec<_> = self
+            .days
+            .into_iter()
+            .skip_while(|d| !date.is(&d.date))
+            .take(TIMETABLE_DAYS_SHOWN)
+            .collect();
+        if days.is_empty() {
+            return Err(Error::DayNotInWeek);
+        }
+        let days = days
+            .into_iter()
+            .map(RawWeekDay::into_day)
+            .collect::<Option<_>>()
+            .ok_or(Error::FormatChanged)?;
+        Ok(DirectionTimetable {
+            route_id: RouteId(self.route_id),
+            days,
+        })
+    }
+}
+
+impl RawWeekDay {
+    fn into_day(self) -> Option<TimetableDay> {
+        let departures = self
+            .departures
+            .iter()
+            .map(|d| Clock::parse(d))
+            .collect::<Option<_>>()?;
+        Some(TimetableDay {
+            weekday: self.weekday,
+            departures,
         })
     }
 }

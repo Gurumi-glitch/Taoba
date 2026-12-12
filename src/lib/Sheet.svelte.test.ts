@@ -1,0 +1,175 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { createRawSnippet, tick } from "svelte";
+import { afterEach, expect, test, vi } from "vitest";
+import Sheet, { type Stop } from "./Sheet.svelte";
+
+const STOP_PX: Record<string, number> = {
+  "var(--sheet-peek)": 168,
+  "var(--sheet-half)": 422,
+  "var(--sheet-station)": 704,
+  "var(--sheet-full)": 764,
+};
+
+let resized: () => void = () => {};
+
+class FakeResizeObserver {
+  #seen: Element[] = [];
+  constructor(callback: (entries: { target: Element }[]) => void) {
+    resized = () => callback(this.#seen.map((target) => ({ target })));
+  }
+  observe(el: Element) {
+    this.#seen.push(el);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.head.replaceChildren();
+});
+
+function parentOf(el: HTMLElement): HTMLElement {
+  if (!el.parentElement) throw new Error("element has no parent");
+  return el.parentElement;
+}
+
+function layOut(): void {
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return STOP_PX[this.style.height] ?? 0;
+    },
+  );
+  resized();
+}
+
+function renderSheet(stop: Stop) {
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+  const shown = $state({
+    label: "附近與最愛",
+    stop,
+    height: 0,
+    head: createRawSnippet(() => ({ render: () => "<span>附近</span>" })),
+    children: createRawSnippet(() => ({
+      render: () => "<button type='button'>東山里</button>",
+    })),
+  });
+  const tapped = vi.fn();
+  render(Sheet, shown);
+  layOut();
+  const row = screen.getByRole("button", { name: "東山里" });
+  row.addEventListener("click", tapped);
+  return {
+    shown,
+    tapped,
+    row,
+    list: parentOf(row),
+    zone: screen.getByText("附近"),
+    sheet: screen.getByRole("region", { name: "附近與最愛" }),
+  };
+}
+
+async function drag(from: Element, dy: number): Promise<void> {
+  const at = { pointerId: 1, clientY: 500 };
+  await fireEvent.pointerDown(from, at);
+  await fireEvent.pointerMove(from, { ...at, clientY: 500 + dy });
+  await fireEvent.pointerUp(from, { ...at, clientY: 500 + dy });
+}
+
+async function swipe(from: Element, dy: number): Promise<void> {
+  await drag(from, dy);
+  await fireEvent.click(from);
+}
+
+test("a short swipe up on the top zone raises the sheet one stop", async () => {
+  const { shown, zone } = renderSheet("half");
+
+  await swipe(zone, -30);
+
+  expect(shown.stop).toBe("station");
+});
+
+test("a long drag lands on the stop nearest the finger", async () => {
+  const { shown, zone } = renderSheet("peek");
+
+  await swipe(zone, -590);
+
+  expect(shown.stop).toBe("full");
+});
+
+test("a short swipe down lowers the sheet one stop", async () => {
+  const { shown, zone } = renderSheet("full");
+
+  await swipe(zone, 30);
+
+  expect(shown.stop).toBe("station");
+});
+
+test("a wobble under the swipe tolerance leaves the sheet in place", async () => {
+  const { shown, zone } = renderSheet("half");
+
+  await swipe(zone, -8);
+
+  expect(shown.stop).toBe("half");
+});
+
+test("the list drags the sheet when scrolled to the top", async () => {
+  const { shown, list } = renderSheet("half");
+
+  await swipe(list, 40);
+
+  expect(shown.stop).toBe("peek");
+});
+
+test("the list scrolled down does not drag the sheet", async () => {
+  const { shown, list } = renderSheet("half");
+  Object.defineProperty(list, "scrollTop", { value: 120 });
+  await fireEvent.scroll(list);
+
+  await swipe(list, 40);
+
+  expect(shown.stop).toBe("half");
+});
+
+test("a drag that starts on a row does not also tap the row", async () => {
+  const { shown, row, tapped } = renderSheet("half");
+
+  await swipe(row, 40);
+
+  expect(shown.stop).toBe("peek");
+  expect(tapped).not.toHaveBeenCalled();
+});
+
+test("a tap on a row still reaches the row", async () => {
+  const { row, tapped } = renderSheet("half");
+
+  await swipe(row, 3);
+
+  expect(tapped).toHaveBeenCalledOnce();
+});
+
+test("a tap after a touch drag, which ends with no click, still lands", async () => {
+  const { row, tapped, zone, list } = renderSheet("half");
+  await drag(zone, -30);
+  Object.defineProperty(list, "scrollTop", { value: 120 });
+  await fireEvent.scroll(list);
+
+  await swipe(row, 0);
+
+  expect(tapped).toHaveBeenCalledOnce();
+});
+
+test("the sheet reports the height of the stop it snaps to as the snap starts", async () => {
+  const motion = document.createElement("style");
+  motion.textContent = ".tb-sheet { transition: transform 320ms; }";
+  document.head.append(motion);
+  const { shown, zone } = renderSheet("half");
+  await tick();
+  expect(shown.height).toBe(422);
+
+  await swipe(zone, -30);
+
+  expect(shown.height).toBe(704);
+});

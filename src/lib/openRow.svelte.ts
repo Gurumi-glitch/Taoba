@@ -1,4 +1,5 @@
 import { evidence as evidenceOf, routeLine } from "./api";
+import { hold } from "./back.svelte";
 import type {
   CommandError,
   Evidence,
@@ -49,6 +50,9 @@ export class OpenRow {
   constructor() {
     $effect(() => this.#checkEvidence(this.opened));
     $effect(() => this.#loadLine(this.opened?.routeGroup));
+    $effect(() => {
+      if (this.opened) return hold(() => this.close());
+    });
   }
 
   isOpen(row: Target): boolean {

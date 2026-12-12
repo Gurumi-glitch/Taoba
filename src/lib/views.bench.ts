@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { test } from "vitest";
 import route from "../../src-tauri/golden/route_1.json";
 import station from "../../src-tauri/golden/station_13209.json";
+import timetable from "../../src-tauri/golden/timetable_1.json";
 import RouteView from "./RouteView.svelte";
 import StationView from "./StationView.svelte";
 
@@ -19,6 +20,7 @@ const FIRST_STOP = "中壢分局";
 async function showRoute(): Promise<void> {
   mockIPC((cmd) => {
     if (cmd === "route") return route;
+    if (cmd === "timetable") return timetable;
     return cmd === "route_line" ? [] : undefined;
   });
   const target = {
@@ -27,7 +29,7 @@ async function showRoute(): Promise<void> {
     routeNo: route.number,
     backTo: station.name,
   };
-  render(RouteView, { props: { target, onback: () => {} } });
+  render(RouteView, { props: { target } });
   await screen.findAllByText(FIRST_STOP);
   cleanup();
   clearMocks();

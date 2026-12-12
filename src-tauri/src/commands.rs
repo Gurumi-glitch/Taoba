@@ -15,8 +15,10 @@ use crate::{
         RouteGroup,
         RouteId,
         RouteLine,
+        SiteDate,
         Station,
         StopId,
+        Timetable,
         favorite_stations, //
     },
     ebus::{
@@ -27,6 +29,7 @@ use crate::{
         self,
         Favorites, //
     },
+    timetables::Timetables,
     trip_changes::TripChanges, //
 };
 use serde::Serialize;
@@ -78,9 +81,10 @@ impl From<ebus::Error> for CommandError {
     fn from(err: ebus::Error) -> Self {
         let kind = match err {
             ebus::Error::Offline => FailureKind::Offline,
-            ebus::Error::Unavailable | ebus::Error::Refused | ebus::Error::Busy => {
-                FailureKind::Unavailable
-            }
+            ebus::Error::Unavailable
+            | ebus::Error::Refused
+            | ebus::Error::Busy
+            | ebus::Error::DayNotInWeek => FailureKind::Unavailable,
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
         };
         CommandError {
@@ -117,10 +121,11 @@ pub async fn add_favorite(
     favorites: tauri::State<'_, Favorites>,
     stop_id: StopId,
     group: RouteGroup,
+    route_id: RouteId,
 ) -> Result<Vec<Favorite>, CommandError> {
     let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
-        .favorite(&group)
+        .favorite(&group, &route_id)
         .ok_or(favorites::Error::NotAtStation)?;
     Ok(favorites.add(favorite).await?)
 }
@@ -130,8 +135,9 @@ pub async fn remove_favorite(
     favorites: tauri::State<'_, Favorites>,
     station: StopId,
     group: RouteGroup,
+    route_ids: Vec<RouteId>,
 ) -> Result<Vec<Favorite>, CommandError> {
-    Ok(favorites.remove(station, group).await?)
+    Ok(favorites.remove(station, group, route_ids).await?)
 }
 
 #[tauri::command]
@@ -227,6 +233,16 @@ pub async fn evidence(
         tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
         ebus::Error::FormatChanged.into()
     })
+}
+
+#[tauri::command]
+pub async fn timetable(
+    ebus: tauri::State<'_, ebus::Client>,
+    timetables: tauri::State<'_, Timetables>,
+    group: RouteGroup,
+    date: SiteDate,
+) -> Result<Timetable, CommandError> {
+    Ok(timetables.of_day(&ebus, &group, &date).await?)
 }
 
 #[tauri::command]
@@ -384,6 +400,7 @@ mod tests {
         app.manage(clock);
         app.manage(Checks::default());
         app.manage(TripChanges::default());
+        app.manage(Timetables::default());
         app
     }
 
@@ -2204,12 +2221,14 @@ mod tests {
         app: &tauri::App<tauri::test::MockRuntime>,
         stop_id: &str,
         group: &str,
+        route_id: &str,
     ) -> Result<Value, Value> {
         let result = add_favorite(
             app.state(),
             app.state(),
             StopId(stop_id.to_owned()),
             RouteGroup(group.to_owned()),
+            RouteId(route_id.to_owned()),
         )
         .await;
         to_ui(result)
@@ -2233,44 +2252,86 @@ mod tests {
         })
     }
 
+    fn favorite_5065_to_taoke() -> Value {
+        let mut favorite = favorite_5065();
+        favorite["directions"].as_array_mut().unwrap().truncate(1);
+        favorite
+    }
+
     #[tokio::test]
-    async fn a_favorite_keeps_every_direction_of_its_route_at_the_station() {
+    async fn a_star_saves_only_the_direction_tapped() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
 
-        assert_eq!(run_favorites(&app).await.unwrap(), json!([favorite_5065()]));
+        assert_eq!(
+            run_favorites(&app).await.unwrap(),
+            json!([favorite_5065_to_taoke()])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_star_on_the_other_direction_joins_the_same_favorite() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+
+        let saved = run_add(&app, "9", ROUTE_5065, "LHY50651").await.unwrap();
+
+        assert_eq!(saved, json!([favorite_5065()]));
     }
 
     async fn run_remove(
         app: &tauri::App<tauri::test::MockRuntime>,
         station: &str,
         group: &str,
+        route_ids: &[&str],
     ) -> Result<Value, Value> {
         let result = remove_favorite(
             app.state(),
             StopId(station.to_owned()),
             RouteGroup(group.to_owned()),
+            route_ids
+                .iter()
+                .map(|id| RouteId((*id).to_owned()))
+                .collect(),
         )
         .await;
         to_ui(result)
     }
 
     #[tokio::test]
-    async fn removing_a_favorite_keeps_the_others() {
+    async fn removing_one_direction_keeps_the_other() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
-        let app = favorites_app(&site, &dir);
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
-        run_add(&app, "13209", "LHY53011,LHY53012").await.unwrap();
+        let app = app_with_saved(&site, &dir, &json!([favorite_5065()]));
 
-        let left = run_remove(&app, "13209", "LHY53011,LHY53012")
+        let left = run_remove(&app, "13209", ROUTE_5065, &["LHY50651"])
             .await
             .unwrap();
 
-        assert_eq!(left, json!([favorite_5065()]));
+        assert_eq!(left, json!([favorite_5065_to_taoke()]));
+        assert_eq!(run_favorites(&app).await.unwrap(), left);
+    }
+
+    #[tokio::test]
+    async fn removing_the_last_direction_removes_the_favorite_and_keeps_the_others() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+        run_add(&app, "13209", "LHY53011,LHY53012", "LHY53011")
+            .await
+            .unwrap();
+
+        let left = run_remove(&app, "13209", "LHY53011,LHY53012", &["LHY53011"])
+            .await
+            .unwrap();
+
+        assert_eq!(left, json!([favorite_5065_to_taoke()]));
         assert_eq!(run_favorites(&app).await.unwrap(), left);
     }
 
@@ -2288,7 +2349,7 @@ mod tests {
     async fn favorites_are_kept_in_favorites_json_across_restarts() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
-        run_add(&favorites_app(&site, &dir), "13209", ROUTE_5065)
+        run_add(&favorites_app(&site, &dir), "10", ROUTE_5065, "LHY50652")
             .await
             .unwrap();
 
@@ -2296,7 +2357,7 @@ mod tests {
 
         assert_eq!(
             run_favorites(&restarted).await.unwrap(),
-            json!([favorite_5065()])
+            json!([favorite_5065_to_taoke()])
         );
         let files: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -2306,15 +2367,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn adding_a_favorite_twice_keeps_one() {
+    async fn starring_a_direction_twice_keeps_one() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
 
-        let saved = run_add(&app, "10", ROUTE_5065).await.unwrap();
+        let saved = run_add(&app, "13209", ROUTE_5065, "LHY50652")
+            .await
+            .unwrap();
 
-        assert_eq!(saved, json!([favorite_5065()]));
+        assert_eq!(saved, json!([favorite_5065_to_taoke()]));
     }
 
     #[tokio::test]
@@ -2323,9 +2386,11 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "13209", "LHY99901,LHY99902").await;
+        let refused = run_add(&app, "13209", "LHY99901,LHY99902", "LHY99901").await;
+        let other_group = run_add(&app, "13209", ROUTE_5065, "LHY53011").await;
 
         assert_eq!(refused, Err(failure("notAtStation", "這個站沒有這條路線")));
+        assert_eq!(other_group, refused);
         assert_eq!(run_favorites(&app).await.unwrap(), json!([]));
     }
 
@@ -2337,7 +2402,7 @@ mod tests {
         std::fs::write(&file, "[{").unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "13209", ROUTE_5065).await;
+        let refused = run_add(&app, "10", ROUTE_5065, "LHY50652").await;
 
         assert_eq!(refused, Err(failure("unreadable", "讀不到最愛的檔案")));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "[{");
@@ -2994,6 +3059,138 @@ mod tests {
         }
     }
 
+    const WEEK_TIMETABLE: &str = "/ibusWeb/ibus_gis/getRouteWeekTimeTable/";
+    const SAMPLE_TODAY: &str = "2026-12-12";
+
+    async fn run_timetable(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        group: &str,
+        date: &str,
+    ) -> Result<Value, Value> {
+        let group = RouteGroup(group.to_owned());
+        let date: SiteDate = serde_json::from_value(json!(date)).unwrap();
+        to_ui(timetable(app.state(), app.state(), group, date).await)
+    }
+
+    #[tokio::test]
+    async fn a_timetable_shows_today_and_tomorrow_from_the_first_stop() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+
+        let toward = &ui["directions"][0];
+        assert_eq!(toward["routeId"], "LHY30101");
+        let [today, tomorrow] = toward["days"].as_array().unwrap().as_slice() else {
+            panic!("want two days, got {}", toward["days"]);
+        };
+        assert_eq!(today["weekday"], 6);
+        assert_eq!(today["departures"].as_array().unwrap().len(), 75);
+        assert_eq!(today["departures"][0], json!({"hour": 5, "minute": 25}));
+        assert_eq!(today["departures"][74], json!({"hour": 22, "minute": 30}));
+        assert_eq!(tomorrow["weekday"], 7);
+    }
+
+    #[tokio::test]
+    async fn a_timetable_starts_at_the_asked_date() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, ROUTE_1, "2026-12-13").await.unwrap();
+
+        let days = &ui["directions"][1]["days"];
+        assert_eq!(days[0]["weekday"], 7);
+        assert_eq!(days[1]["weekday"], 1);
+        assert_eq!(days[1]["departures"].as_array().unwrap().len(), 114);
+    }
+
+    #[tokio::test]
+    async fn a_day_without_departures_has_an_empty_list() {
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route238_week.json").await;
+        let app = app_for(&site);
+
+        let ui = run_timetable(&app, "LHY23801,LHY23802", SAMPLE_TODAY)
+            .await
+            .unwrap();
+
+        let days = &ui["directions"][0]["days"];
+        assert_eq!(days[0]["departures"], json!([]));
+        assert_eq!(days[1]["departures"], json!([]));
+    }
+
+    #[tokio::test]
+    async fn a_timetable_is_asked_once_a_day() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(WEEK_TIMETABLE))
+            .and(body_json(json!({"routeIds": ROUTE_1})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(sample("routeWeekTimeTable_route1_week.json")),
+            )
+            .expect(2)
+            .mount(&site)
+            .await;
+        let app = app_for(&site);
+
+        run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        wait_s(&app, 3600);
+        run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        run_timetable(&app, ROUTE_1, "2026-12-13").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_day_missing_from_the_site_week_is_said_and_asked_again() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(WEEK_TIMETABLE))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(sample("routeWeekTimeTable_route1_week.json")),
+            )
+            .expect(2)
+            .mount(&site)
+            .await;
+        let app = app_for(&site);
+
+        let missing = Err(failure("unavailable", "公車網站的時刻表還沒有今天的資料"));
+        assert_eq!(run_timetable(&app, ROUTE_1, "2026-12-30").await, missing);
+        assert_eq!(run_timetable(&app, ROUTE_1, "2026-12-30").await, missing);
+    }
+
+    #[test]
+    fn a_date_that_is_not_year_month_day_is_refused() {
+        assert!(serde_json::from_value::<SiteDate>(json!("2026-12-12")).is_ok());
+        for bad in ["12/12/2026", "2026-12", "2026-13-01", "2026-12-32", "today"] {
+            assert!(
+                serde_json::from_value::<SiteDate>(json!(bad)).is_err(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_departure_that_is_not_a_clock_time_is_a_format_change() {
+        let mut body = sample("routeWeekTimeTable_route1_week.json");
+        body["routes"][0]["Days"][0]["Departures"][0] = json!("5:25 AM");
+        let site = fake_site().await;
+        answer_at(
+            &site,
+            WEEK_TIMETABLE,
+            ResponseTemplate::new(200).set_body_json(body),
+        )
+        .await;
+        let app = app_for(&site);
+
+        assert_eq!(
+            run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await,
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
+        );
+    }
+
     fn golden_path(name: &str) -> String {
         format!("{}/golden/{name}.json", env!("CARGO_MANIFEST_DIR"))
     }
@@ -3039,5 +3236,9 @@ mod tests {
         assert_golden("route_line_1", &line);
         let site = site_answering(NEARBY, "nearby_taoyuanStation_300m.json").await;
         assert_golden("nearby", &run_nearby(&site).await.unwrap());
+        let site = site_answering(WEEK_TIMETABLE, "routeWeekTimeTable_route1_week.json").await;
+        let app = app_for(&site);
+        let week = run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
+        assert_golden("timetable_1", &week);
     }
 }

@@ -1,14 +1,22 @@
 <script lang="ts">
   import type { CommandError, Nearby, StopId } from "./bindings/ipc";
   import { distanceText, type Rider } from "./location";
-  import { agedView, etaView, freshnessOf } from "./EtaCell.svelte";
+  import {
+    agedView,
+    etaView,
+    freshnessOf,
+    TIMES_HIDDEN,
+  } from "./EtaCell.svelte";
+  import SkeletonRows from "./SkeletonRows.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { secondsSince } from "./liveAnswer.svelte";
   import { MS_PER_SECOND } from "./units";
 
   let {
     found,
     error,
     updatedAt,
+    loading,
     rider,
     onopen,
     onlocate,
@@ -17,6 +25,7 @@
     found: Nearby | null;
     error: CommandError | null;
     updatedAt: number;
+    loading: boolean;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onlocate: () => void;
@@ -36,7 +45,8 @@
       : null,
   );
   const empty = $derived(found ? `${found.radiusM} 公尺內沒有站牌` : "");
-  const freshness = $derived(freshnessOf(Math.max(0, now - updatedAt)));
+  const ageS = $derived(secondsSince({ at: updatedAt, now }));
+  const stale = $derived(freshnessOf(ageS * MS_PER_SECOND) === "stale");
 </script>
 
 {#if rider.kind === "off"}
@@ -52,38 +62,48 @@
   </div>
 {/if}
 {#if found}
-  <UpdateStatus {updatedAt} {now} {error} {onretry} />
-  {#if widened}
-    <div class="tb-section">{widened}</div>
-  {/if}
-  {#each found.stations as station (station.stopId)}
-    <a
-      class="tb-row row"
-      href="#{station.stopId}"
-      onclick={(e) => {
-        e.preventDefault();
-        onopen(station.stopId);
-      }}
-    >
-      <div class="tb-row-main">
-        <span class="body name">{station.name}</span>
-        <span class="tb-dest">{distanceText(station.distanceM)}</span>
-      </div>
-      {#if station.next}
-        {@const eta = agedView(etaView(station.next.eta), freshness, null)}
-        <span class="tb-pill">{station.next.routeNo}</span>
-        <div class="tb-eta {eta.state}">
-          <span class={eta.badge ? "tb-badge" : "tb-eta-big"}>{eta.big}</span>
-        </div>
-      {/if}
-    </a>
+  <UpdateStatus {updatedAt} {now} {error} {loading} {onretry} />
+  {#if stale}
+    <div class="tb-section">{TIMES_HIDDEN}</div>
+    <SkeletonRows />
   {:else}
-    <p class="body-sm muted message">{empty}</p>
-  {/each}
-{:else if error}
-  <UpdateStatus {updatedAt} {now} {error} {onretry} />
+    {#if widened}
+      <div class="tb-section">{widened}</div>
+    {/if}
+    {#each found.stations as station (station.stopId)}
+      <a
+        class="tb-row row"
+        href="#{station.stopId}"
+        onclick={(e) => {
+          e.preventDefault();
+          onopen(station.stopId);
+        }}
+      >
+        <div class="tb-row-main">
+          <span class="body name">{station.name}</span>
+          <span class="tb-dest">{distanceText(station.distanceM)}</span>
+        </div>
+        {#if station.next}
+          {@const eta = agedView(etaView(station.next.eta), ageS, null)}
+          <span class="tb-pill">{station.next.routeNo}</span>
+          {#if eta}
+            <div class="tb-eta {eta.state}">
+              <span class={eta.badge ? "tb-badge" : "tb-eta-big"}>
+                {eta.big}
+              </span>
+            </div>
+          {/if}
+        {/if}
+      </a>
+    {:else}
+      <p class="body-sm muted message">{empty}</p>
+    {/each}
+  {/if}
 {:else}
-  <p class="body-sm muted message">…</p>
+  <UpdateStatus {updatedAt} {now} {error} {loading} {onretry} />
+  {#if !error}
+    <SkeletonRows />
+  {/if}
 {/if}
 
 <style>

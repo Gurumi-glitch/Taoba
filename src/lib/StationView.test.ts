@@ -68,42 +68,42 @@ function serve(station: Station): void {
 }
 
 function rowsShown(container: HTMLElement): string[] {
-  return [...container.querySelectorAll(".tb-row")].map((r) =>
-    [r.querySelector(".tb-pill"), r.querySelector(".tb-pole")]
-      .map((e) => e?.textContent ?? "")
-      .join(" ")
-      .trim(),
+  return [...container.querySelectorAll(".tb-row .tb-pill")].map(
+    (pill) => pill.textContent?.trim() ?? "",
   );
 }
 
-test("rows keep time order, each with its Pole letter", async () => {
+function chipsShown(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".tb-chip")].map((chip) => {
+    const pressed = chip.getAttribute("aria-pressed") === "true";
+    return `${chip.textContent?.trim()}${pressed ? "*" : ""}`;
+  });
+}
+
+test("rows keep time order, with no Pole letter on them", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
     onroute: () => {},
     stopId: "13209",
   });
 
-  await screen.findByText("復興中正路口(桃園火車站)");
-  expect(rowsShown(container)).toEqual(["9023 C", "T105 A", "5301 B", "101 A"]);
-  expect(screen.getByLabelText("站牌柱 C").textContent).toBe("C");
-  expect(
-    screen.getByText(
-      "3 支站牌柱 · 6 個站牌 · 點地圖上的字母，那支的車移到最上面",
-    ),
-  ).toBeTruthy();
+  await screen.findByText("T105");
+  expect(rowsShown(container)).toEqual(["9023", "T105", "5301", "101"]);
+  expect(container.querySelector(".tb-row .tb-pole")).toBeNull();
 });
 
 test("each row has a star, pressed for the saved routes", async () => {
   serve(THREE_POLES);
   const onstar = vi.fn();
+  const onroute = vi.fn();
   render(StationView, {
-    onroute: () => {},
+    onroute,
     stopId: "13209",
     isStarred: (r: Row) => r.routeNo === "5301",
     onstar,
   });
 
-  await screen.findByText("復興中正路口(桃園火車站)");
+  await screen.findByText("T105");
   const stars = screen.getAllByRole("button", { name: /最愛/ });
   expect(stars.map((b) => b.getAttribute("aria-label"))).toEqual([
     "把 9023 加入最愛",
@@ -115,9 +115,23 @@ test("each row has a star, pressed for the saved routes", async () => {
     screen.getByRole("button", { name: "把 T105 加入最愛" }),
   );
   expect(onstar).toHaveBeenCalledWith(THREE_POLES.rows[1]);
+  expect(onroute).not.toHaveBeenCalled();
 });
 
-test("a single-Pole Station shows no letters", async () => {
+test("tapping a row opens its route from the stop that row is at", async () => {
+  serve(THREE_POLES);
+  const onroute = vi.fn();
+  render(StationView, { onroute, stopId: "13209" });
+
+  await fireEvent.click(await screen.findByText("5301"));
+
+  expect(onroute).toHaveBeenCalledWith(
+    expect.objectContaining({ routeId: "R5301", stopId: "1341-1" }),
+    "復興中正路口(桃園火車站)",
+  );
+});
+
+test("a single-Pole Station has no Pole chips", async () => {
   serve({
     stopId: "4856",
     name: "東山里",
@@ -131,30 +145,27 @@ test("a single-Pole Station shows no letters", async () => {
     stopId: "4856",
   });
 
-  await screen.findByText("東山里");
-  expect(container.querySelector(".tb-pole")).toBeNull();
-  expect(screen.getByText("1 條路線")).toBeTruthy();
+  await screen.findByText("1");
+  expect(container.querySelector(".tb-filter")).toBeNull();
 });
 
-test("a single-Pole Station counts its routes, both ways of a route once", async () => {
-  serve({
-    stopId: "4856",
-    name: "東山里",
-    position: { lat: 24.97, lon: 121.26 },
-    poles: [pole("3504", null)],
-    rows: [
-      row("1", "3504", { kind: "minutes", value: 6 }),
-      { ...row("1", "3504", { kind: "minutes", value: 12 }), routeId: "R1b" },
-      row("5068", "3504", { kind: "minutes", value: 14 }),
-    ],
-    ageS: 0,
+test("Pole chips offer 全部 and each lettered Pole, 全部 picked", async () => {
+  serve(THREE_POLES);
+  const { container } = render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
   });
-  render(StationView, { onroute: () => {}, stopId: "4856" });
 
-  expect(await screen.findByText("2 條路線")).toBeTruthy();
+  await screen.findByText("T105");
+  expect(chipsShown(container)).toEqual([
+    "全部*",
+    "站牌 A",
+    "站牌 B",
+    "站牌 C",
+  ]);
 });
 
-test("a selected Pole's rows move to the top, still in time order", async () => {
+test("a picked Pole shows only its rows, still in time order", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
     onroute: () => {},
@@ -162,61 +173,42 @@ test("a selected Pole's rows move to the top, still in time order", async () => 
     selected: "1340",
   });
 
-  await screen.findByText("站牌 A 的車");
-  expect(rowsShown(container)).toEqual(["T105 A", "101 A", "9023 C", "5301 B"]);
-  expect(screen.getByText("其他站牌柱")).toBeTruthy();
-  expect(
-    screen.getByText("站牌 A 的車排在前面 · 再點一次地圖字母取消"),
-  ).toBeTruthy();
-  const chips = screen.getAllByLabelText(/站牌柱/);
-  expect(chips.map((c) => c.classList.contains("is-selected"))).toEqual([
-    true,
-    true,
-    false,
-    false,
+  await screen.findByText("T105");
+  expect(rowsShown(container)).toEqual(["T105", "101"]);
+  expect(chipsShown(container)).toEqual([
+    "全部",
+    "站牌 A*",
+    "站牌 B",
+    "站牌 C",
   ]);
 });
 
-test("picking a Pole scrolls its rows' heading into view", async () => {
-  serve(THREE_POLES);
-  const view = render(StationView, { onroute: () => {}, stopId: "13209" });
-  await screen.findByText("復興中正路口(桃園火車站)");
-
-  await view.rerender({ selected: "1341" });
-
-  expect(scrolled.map((e) => e.textContent?.trim())).toEqual([
-    expect.stringContaining("站牌 B 的車"),
-  ]);
-});
-
-test("顯示全部 restores time order", async () => {
+test("tapping a chip picks its Pole, and 全部 shows every row again", async () => {
   serve(THREE_POLES);
   const { container } = render(StationView, {
     onroute: () => {},
     stopId: "13209",
-    selected: "1340",
   });
 
-  await fireEvent.click(
-    await screen.findByRole("button", { name: "顯示全部" }),
+  await fireEvent.click(await screen.findByRole("button", { name: "站牌 B" }));
+  expect(rowsShown(container)).toEqual(["5301"]);
+
+  await fireEvent.click(screen.getByRole("button", { name: "全部" }));
+  expect(rowsShown(container)).toEqual(["9023", "T105", "5301", "101"]);
+});
+
+test("the list ends with one line on what is checked", async () => {
+  serve(THREE_POLES);
+  const { container } = render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
+  });
+
+  await screen.findByText("T105");
+  const last = container.querySelector("section > :last-child");
+  expect(last?.textContent?.trim()).toBe(
+    "時間來自桃園市政府公車動態系統。標出 ⚠ 的是我們從車輛位置看出有疑慮的班次，其餘照原樣顯示。",
   );
-
-  expect(screen.queryByText("其他站牌柱")).toBeNull();
-  expect(rowsShown(container)).toEqual(["9023 C", "T105 A", "5301 B", "101 A"]);
-});
-
-test("tapping a row does not select its Pole", async () => {
-  serve(THREE_POLES);
-  const { container } = render(StationView, {
-    onroute: () => {},
-    stopId: "13209",
-  });
-
-  await screen.findByText("復興中正路口(桃園火車站)");
-  await fireEvent.click(screen.getByText("5301"));
-
-  expect(screen.queryByText("其他站牌柱")).toBeNull();
-  expect(rowsShown(container)[0]).toBe("9023 C");
 });
 
 describe("when updates fail", () => {
@@ -243,11 +235,18 @@ describe("when updates fail", () => {
   };
 
   let fail: CommandError | null = null;
+  let answer: Station = STATION;
+  let hang = false;
 
   beforeEach(() => {
     vi.useFakeTimers();
     fail = null;
-    mockIPC(() => (fail ? Promise.reject(fail) : STATION));
+    answer = STATION;
+    hang = false;
+    mockIPC(() => {
+      if (hang) return new Promise(() => {});
+      return fail ? Promise.reject(fail) : answer;
+    });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -280,7 +279,7 @@ describe("when updates fail", () => {
 
   function barTexts(container: HTMLElement): string[] {
     const bar = failedBar(container);
-    const parts = bar?.querySelectorAll(":scope > span > span, button") ?? [];
+    const parts = bar?.querySelectorAll(":scope > span") ?? [];
     return [...parts].map((p) => p.textContent.trim());
   }
 
@@ -288,7 +287,7 @@ describe("when updates fail", () => {
     const parts =
       etaOf(container, routeNo)?.querySelectorAll(".tb-eta-big, .tb-eta-sub") ??
       [];
-    return [...parts].map((p) => p.textContent);
+    return [...parts].map((p) => p.textContent.trim()).filter(Boolean);
   }
 
   test("counts the data age from when the site gave the answer", async () => {
@@ -310,45 +309,75 @@ describe("when updates fail", () => {
     expect(etaOf(container, "1")?.classList.contains("is-live")).toBe(true);
   });
 
-  test("turns the header orange and fades countdowns after 60 s", async () => {
+  test("turns the header orange and greys countdowns with their age after 60 s", async () => {
     const container = await openThenFail(UNAVAILABLE);
 
     await advance(61);
 
     expect(barTexts(container)).toEqual([
-      "公車網站暫時沒有回應",
-      "顯示 1 分鐘前的資料",
+      "更新失敗，顯示 61 秒前的資料",
       "立即更新",
     ]);
-    expect(etaOf(container, "1")?.classList.contains("is-aging")).toBe(true);
-    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+    expect(etaOf(container, "1")?.classList.contains("is-stale")).toBe(true);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "61 秒前的資料"]);
     expect(etaOf(container, "101")?.classList.contains("is-sched")).toBe(true);
   });
 
-  test("replaces countdowns with 資料過舊 after 5 min", async () => {
+  test("shows only skeleton rows after 5 min", async () => {
     const container = await openThenFail(OFFLINE);
 
     await advance(300);
-    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "5 分鐘前的資料"]);
 
     await advance(1);
     expect(barTexts(container)).toEqual([
-      "沒有網路連線",
-      "顯示 5 分鐘前的資料",
+      "更新失敗，顯示 5 分鐘前的資料",
       "立即更新",
     ]);
-    expect(etaTexts(container, "1")).toEqual(["—", "資料過舊"]);
-    expect(etaTexts(container, "101")).toEqual(["16:03", "班表．尚未發車"]);
+    expect(container.querySelector(".tb-row")).toBeNull();
+    expect(screen.getByText("超過 5 分鐘沒更新的不顯示時間")).toBeTruthy();
+    expect(screen.getByLabelText("載入中")).toBeTruthy();
   });
 
-  test("says a format change is not retried", async () => {
+  test("an old answer stays grey with its age while the next fetch runs", async () => {
+    answer = { ...STATION, ageS: 90 };
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
+    await advance(0);
+    expect(screen.getByText("顯示 90 秒前的資料")).toBeTruthy();
+
+    hang = true;
+    await advance(20);
+
+    const status = container.querySelector(".tb-status");
+    expect(status?.classList.contains("is-stale")).toBe(true);
+    expect(status?.classList.contains("is-loading")).toBe(true);
+    expect(status?.textContent?.trim()).toBe("顯示 110 秒前的資料，更新中");
+    expect(etaTexts(container, "1")).toEqual(["6 分", "110 秒前的資料"]);
+  });
+
+  test("shows 更新中 and skeleton rows until the first answer", async () => {
+    hang = true;
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
+    await advance(0);
+
+    expect(container.querySelector(".tb-status.is-loading")).not.toBeNull();
+    expect(screen.getByText("更新中")).toBeTruthy();
+    expect(screen.getByLabelText("載入中")).toBeTruthy();
+  });
+
+  test("names a format change instead of the data age", async () => {
     const container = await openThenFail(FORMAT_CHANGED);
 
     await advance(20 + 180);
 
     expect(barTexts(container)).toEqual([
       "公車網站改版了，這個 app 需要更新",
-      "顯示 3 分鐘前的資料 · 不會自動重試",
       "立即更新",
     ]);
   });
@@ -358,7 +387,7 @@ describe("when updates fail", () => {
     await advance(90);
     fail = null;
 
-    await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+    await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
     await advance(0);
 
     expect(failedBar(container)).toBeNull();
@@ -484,17 +513,18 @@ describe("the Evidence panel", () => {
     const parts = rowOf(container, routeNo).querySelectorAll(
       ".tb-eta-big, .tb-eta-sub",
     );
-    return [...parts].map((p) => p.textContent ?? "");
+    return [...parts].map((p) => p.textContent?.trim() ?? "").filter(Boolean);
   }
 
-  test("rows not opened stay 未核對", async () => {
+  test("rows not checked carry no mark", async () => {
     const { container } = render(StationView, {
       onroute: () => {},
       stopId: "4856",
     });
     await advance(0);
 
-    expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
+    expect(etaTexts(container, "5068")).toEqual(["14 分"]);
+    expect(container.querySelector(".tb-note")).toBeNull();
     expect(container.querySelector(".tb-evidence")).toBeNull();
     expect(checked).toEqual([]);
   });
@@ -519,7 +549,7 @@ describe("the Evidence panel", () => {
     expect(
       rowOf(container, "5068").querySelector(".tb-note")?.textContent?.trim(),
     ).toBe("已延後 3 次，共 +7 分");
-    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+    expect(etaTexts(container, "1")).toEqual(["6 分"]);
   });
 
   test("an open panel checks its route again every 60 s", async () => {
@@ -531,17 +561,47 @@ describe("the Evidence panel", () => {
     expect(checked.length).toBe(2);
   });
 
-  test("tapping the row again closes the panel and stops checking", async () => {
+  test("tapping the ETA again closes the panel and stops checking", async () => {
     const container = await open("5068");
 
     const opener = rowOf(container, "5068").querySelector("[aria-expanded]");
     if (!(opener instanceof HTMLElement)) throw new Error("no opener");
     await fireEvent.click(opener);
-    await advance(120);
+    await advance(30);
 
     expect(container.querySelector(".tb-evidence")).toBeNull();
     expect(checked.length).toBe(1);
-    expect(etaTexts(container, "5068")).toEqual(["14 分", "未核對"]);
+    expect(etaTexts(container, "5068")).toEqual(["14 分"]);
+  });
+
+  test("a closed row keeps its doubt tag, and the tag opens the panel", async () => {
+    const container = await open("5068");
+    await fireEvent.click(
+      screen.getByRole("button", { name: /看證據/, expanded: true }),
+    );
+    await advance(0);
+    expect(container.querySelector(".tb-evidence")).toBeNull();
+
+    await fireEvent.click(
+      screen.getByRole("button", { name: "已延後 3 次，共 +7 分" }),
+    );
+    await advance(0);
+
+    expect(container.querySelector(".tb-evidence")).not.toBeNull();
+    expect(checked.length).toBe(2);
+  });
+
+  test("a closed row's doubt tag goes once its check is over 60 s old", async () => {
+    const container = await open("5068");
+    await fireEvent.click(
+      screen.getByRole("button", { name: /看證據/, expanded: true }),
+    );
+    await advance(60);
+    expect(rowOf(container, "5068").querySelector(".tb-note")).not.toBeNull();
+
+    await advance(1);
+
+    expect(rowOf(container, "5068").querySelector(".tb-note")).toBeNull();
   });
 
   test("an open row closes when it leaves the answer", async () => {
@@ -604,11 +664,9 @@ test("another stop clears the old Station until its own answer comes", async () 
       : new Promise(() => {}),
   );
   const view = render(StationView, { onroute: () => {}, stopId: "13209" });
-  expect(
-    await screen.findByRole("heading", { name: THREE_POLES.name }),
-  ).toBeTruthy();
+  expect(await screen.findByText("T105")).toBeTruthy();
 
   await view.rerender({ stopId: "4856", shown: null, updatedAt: 0 });
 
-  expect(screen.queryByRole("heading", { name: THREE_POLES.name })).toBeNull();
+  expect(screen.queryByText("T105")).toBeNull();
 });

@@ -6,9 +6,11 @@ import type {
   Direction,
   Route,
   RouteStop,
+  Timetable,
   Vehicle,
 } from "./bindings/ipc";
-import RouteView from "./RouteView.svelte";
+import golden from "../../src-tauri/golden/timetable_1.json";
+import RouteView, { type RouteTarget } from "./RouteView.svelte";
 import type { RouteMap } from "./routeMap";
 
 const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
@@ -74,21 +76,28 @@ const target = {
   backTo: "東山里",
 };
 
-function show(t = target, onback = () => {}) {
-  return render(RouteView, { props: { target: t, onback } });
+function show(t: RouteTarget = target) {
+  return render(RouteView, { props: { target: t } });
 }
 
+const week: Timetable = golden;
 let routeCalls = 0;
 let served: Route = route;
+let timetableAsks: unknown[] = [];
 
 beforeEach(() => {
   routeCalls = 0;
   served = route;
+  timetableAsks = [];
   mockIPC((cmd, args) => {
     if (cmd === "route") {
       routeCalls += 1;
       expect(args).toMatchObject({ group: "LHY30101,LHY30102" });
       return served;
+    }
+    if (cmd === "timetable") {
+      timetableAsks.push(args);
+      return week;
     }
     return cmd === "route_line" ? [] : undefined;
   });
@@ -99,7 +108,7 @@ afterEach(() => {
 });
 
 function listed(container: HTMLElement): string[] {
-  return [...container.querySelectorAll(".tb-row, .tb-busline")].map(
+  return [...container.querySelectorAll(".tb-row.stop, .tb-busline")].map(
     (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",
   );
 }
@@ -107,10 +116,7 @@ function listed(container: HTMLElement): string[] {
 test("lists the Stops of the tapped Direction with buses between them", async () => {
   const { container } = show();
 
-  expect(
-    await screen.findByRole("heading", { name: "往 桃園巨蛋" }),
-  ).toBeTruthy();
-  expect(screen.getByText("中壢 - 桃園 · 5 站 · 路上 2 輛")).toBeTruthy();
+  await screen.findByText("中原");
   expect(listed(container)).toEqual([
     "中原 16:42 班表．尚未發車",
     "EAL-0565 · 位置 10 秒前",
@@ -167,45 +173,63 @@ test("a bus whose position is over 60 s old is grey, and so is its ETA", async (
     "tb-eta is-live",
     "tb-eta is-live",
     "tb-eta is-live",
-    "tb-eta is-aging",
+    "tb-eta is-stale",
   ]);
 });
 
-test("Direction tabs are named by destination and switch the list", async () => {
-  const { container } = show();
-  await screen.findByText("中原");
+test("opens on the Direction the rider tapped", async () => {
+  const { container } = show({ ...target, routeId: "LHY30102" });
 
-  const tabs = screen.getAllByRole("tab");
-  expect(tabs.map((t) => t.textContent?.trim())).toEqual([
-    "往 桃園巨蛋",
-    "往 中壢分局",
-  ]);
-  expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
-    "true",
-    "false",
-  ]);
-  await fireEvent.click(screen.getByRole("tab", { name: "往 中壢分局" }));
-
-  expect(screen.getByRole("heading", { name: "往 中壢分局" })).toBeTruthy();
-  expect(screen.getByText("中壢 - 桃園 · 1 站 · 路上 0 輛")).toBeTruthy();
+  await screen.findByText("桃園巨蛋");
   expect(listed(container)).toEqual(["桃園巨蛋 7 分"]);
 });
 
-test("opens on the tab of the tapped Direction", async () => {
-  show({ ...target, routeId: "LHY30102" });
+test("hands the loaded route up for the title row", async () => {
+  let shown: Route | null = null;
+  render(RouteView, {
+    props: {
+      target,
+      get shown() {
+        return shown;
+      },
+      set shown(next) {
+        shown = next;
+      },
+    },
+  });
 
-  expect(
-    await screen.findByRole("heading", { name: "往 中壢分局" }),
-  ).toBeTruthy();
+  await screen.findByText("中原");
+  expect(shown).toEqual(route);
 });
 
-test("the back button returns to the Station", async () => {
-  const onback = vi.fn();
-  show(target, onback);
+test("the Stop the rider came from is marked in the list", async () => {
+  const { container } = show({ ...target, fromStop: "內壢國中" });
+  await screen.findByText("內壢國中");
 
-  await fireEvent.click(screen.getByRole("button", { name: "回到東山里" }));
+  const here = [...container.querySelectorAll(".tb-row.is-here")];
+  expect(here.map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "內壢國中 你點進來的站 3 分",
+  ]);
+  const dots = [...container.querySelectorAll(".tb-stopdot.is-here")];
+  expect(dots).toHaveLength(1);
+});
 
-  expect(onback).toHaveBeenCalledOnce();
+test("no Stop is marked when the route was not opened from a Stop", async () => {
+  const { container } = show();
+  await screen.findByText("內壢國中");
+
+  expect(container.querySelector(".is-here")).toBeNull();
+  expect(screen.queryByText("你點進來的站")).toBeNull();
+});
+
+test("switching Direction shows it without fetching the route again", async () => {
+  const { container, rerender } = show();
+  await screen.findByText("中原");
+
+  await rerender({ target: { ...target, routeId: "LHY30102" } });
+
+  expect(listed(container)).toEqual(["桃園巨蛋 7 分"]);
+  expect(routeCalls).toBe(1);
 });
 
 test("refreshes the route every 20 s", async () => {
@@ -233,7 +257,6 @@ test("the Map gets a new route only when a bus turns grey, not each second", asy
   render(RouteView, {
     props: {
       target,
-      onback: () => {},
       get map() {
         return handed.at(-1) ?? null;
       },
@@ -252,10 +275,42 @@ test("the Map gets a new route only when a bus turns grey, not each second", asy
   ]);
 });
 
-test("says why updates fail after 60 s, and 立即更新 fetches at once", async () => {
+test("the Map keeps the route's first frame while its buses move", async () => {
+  vi.useFakeTimers();
+  const handed: RouteMap[] = [];
+  render(RouteView, {
+    props: {
+      target: { ...target, fromStop: "日月光公司" },
+      get map() {
+        return handed.at(-1) ?? null;
+      },
+      set map(next) {
+        if (next) handed.push(next);
+      },
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const moved = {
+    ...bus("698-U7", 10, 3),
+    position: { lon: 121.3, lat: 25 },
+  };
+  served = {
+    ...route,
+    directions: [{ ...go, vehicles: [bus("EAL-0565", 10, 0), moved] }, back],
+  };
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  const frames = handed.map((m) => JSON.stringify([m.bounds, m.closer]));
+  expect(new Set(frames).size).toBe(1);
+  expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.2, 121.3]);
+});
+
+test("says updates failed after 60 s, and 立即更新 fetches at once", async () => {
   vi.useFakeTimers();
   let fail = false;
   mockIPC((cmd) => {
+    if (cmd === "timetable") return week;
     if (cmd !== "route") return [];
     routeCalls += 1;
     const offline = { kind: "offline", message: "沒有網路連線" };
@@ -268,61 +323,63 @@ test("says why updates fail after 60 s, and 立即更新 fetches at once", async
   await vi.advanceTimersByTimeAsync(61_000);
 
   const bar = container.querySelector(".tb-status.is-failed");
-  expect(bar?.textContent).toContain("沒有網路連線");
-  expect(bar?.textContent).toContain("顯示 1 分鐘前的資料");
+  expect(bar?.textContent).toContain("更新失敗，顯示 61 秒前的資料");
   const calls = routeCalls;
-  await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+  await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
   expect(routeCalls).toBe(calls + 1);
 });
 
-test("each Stop has a star, pressed where the route is a Favorite", async () => {
-  const onstar = vi.fn();
-  render(RouteView, {
-    props: {
-      target,
-      onback: () => {},
-      isStarred: (t: { routeId: string; stopId: string }) =>
-        t.routeId === "LHY30101" && t.stopId === "內壢國中",
-      onstar,
-    },
-  });
-
-  await screen.findByRole("heading", { name: "往 桃園巨蛋" });
-  const stars = screen.getAllByRole("button", { name: /最愛/ });
-  expect(stars.map((b) => b.getAttribute("aria-pressed"))).toEqual([
-    "false",
-    "false",
-    "true",
-    "false",
-    "false",
-  ]);
-  expect(stars[0]?.getAttribute("aria-label")).toBe("把 1 加入最愛");
-  const second = screen.getAllByRole("button", { name: "把 1 加入最愛" })[1];
-  if (!second) throw new Error("no second star");
-  await fireEvent.click(second);
-  expect(onstar).toHaveBeenCalledWith({
-    routeGroup: "LHY30101,LHY30102",
-    routeId: "LHY30101",
-    stopId: "中壢工業區",
-  });
-});
-
-test("tapping a Stop row picks that Stop, its star only stars", async () => {
+test("a Stop row has no star; tapping it picks that Stop", async () => {
   const onstop = vi.fn();
-  const onstar = vi.fn();
-  render(RouteView, {
-    props: { target, onback: () => {}, onstar, onstop },
-  });
+  render(RouteView, { props: { target, onstop } });
 
   await fireEvent.click(
     await screen.findByRole("button", { name: /內壢國中/ }),
   );
-  expect(onstop).toHaveBeenCalledWith(go.stops[2]);
 
-  onstop.mockClear();
-  const stars = screen.getAllByRole("button", { name: "把 1 加入最愛" });
-  if (!stars[2]) throw new Error("no third star");
-  await fireEvent.click(stars[2]);
-  expect(onstar).toHaveBeenCalledOnce();
-  expect(onstop).not.toHaveBeenCalled();
+  expect(onstop).toHaveBeenCalledWith(go.stops[2]);
+  expect(screen.queryByRole("button", { name: /最愛/ })).toBeNull();
+});
+
+test("shows today's first and last bus of the shown Direction, asked once", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-12T00:15:00Z"));
+  show();
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  const row = screen.getByRole("button", { name: /時刻表/ });
+  expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+  expect(row.textContent).toContain("中原發車時間");
+  expect(routeCalls).toBe(2);
+  expect(timetableAsks).toEqual([
+    { group: "LHY30101,LHY30102", date: "2026-12-12" },
+  ]);
+});
+
+test("tapping the times opens the timetable of the shown Direction", async () => {
+  const ontimetable = vi.fn();
+  render(RouteView, {
+    props: { target: { ...target, routeId: "LHY30102" }, ontimetable },
+  });
+
+  await fireEvent.click(await screen.findByRole("button", { name: /時刻表/ }));
+
+  const days = week.directions.find((d) => d.routeId === "LHY30102")?.days;
+  expect(ontimetable).toHaveBeenCalledWith({
+    days,
+    origin: "桃園巨蛋",
+    destination: "中壢分局",
+  });
+});
+
+test("a timetable that fails to load says why above the stops", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "timetable") {
+      return Promise.reject({ kind: "offline", message: "沒有網路連線" });
+    }
+    return cmd === "route" ? route : [];
+  });
+  show();
+
+  expect(await screen.findByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
 });

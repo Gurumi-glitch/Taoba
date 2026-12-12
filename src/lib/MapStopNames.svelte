@@ -3,7 +3,8 @@
   import type { StopId } from "./bindings/ipc";
   import {
     clearOfEarlier,
-    STOP_DOT_ACROSS_PX,
+    HERE_DOT_ACROSS_PX,
+    ROUTE_DOT_ACROSS_PX,
     type RouteMap,
   } from "./routeMap";
 
@@ -22,7 +23,10 @@
   function place(stop: Stop, i: number, gap: number) {
     const [lon = 0, lat = 0] = stop.geometry.coordinates;
     const { x: dot, y } = map.project([lon, lat]);
-    const radius = STOP_DOT_ACROSS_PX / 2;
+    const across = stop.properties.here
+      ? HERE_DOT_ACROSS_PX
+      : ROUTE_DOT_ACROSS_PX;
+    const radius = across / 2;
     const x = dot + radius;
     const left = x + gap;
     const width = names[i]?.offsetWidth ?? 0;
@@ -70,7 +74,7 @@
   {#each stops.features as stop, i (i)}
     <span
       bind:this={names[i]}
-      class="caption name"
+      class="tb-stopname name"
       class:hidden={!placed[i]?.shown}
       class:picked={stop.properties.stopId === picked}
       style:transform="translate({placed[i]?.x ?? 0}px, {placed[i]?.y ?? 0}px)"
@@ -93,11 +97,6 @@
     left: 0;
     margin-left: var(--space-1);
     translate: 0 -50%;
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    white-space: nowrap;
   }
   .hidden {
     visibility: hidden;

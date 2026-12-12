@@ -1,0 +1,10 @@
+{
+  "app": {
+    "windows": [
+      {
+        "title": "桃吧！",
+        "transparent": true
+      }
+    ]
+  }
+}
