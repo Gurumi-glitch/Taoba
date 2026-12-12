@@ -4,7 +4,7 @@
   import EtaCell, { positionAge } from "./EtaCell.svelte";
   import type { LiveAnswer } from "./liveAnswer.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
-  import type { Wait } from "./wait";
+  import { followedBus, type Wait } from "./wait";
 
   let {
     wait,
@@ -31,8 +31,7 @@
   );
   const followed = $derived.by(() => {
     const stop = direction?.stops[here];
-    if (stop?.check.kind !== "backed") return undefined;
-    return direction?.vehicles.find((v) => v.plate === stop.vehiclePlate);
+    return direction && stop ? followedBus(direction, stop) : null;
   });
   const after = $derived(followed?.afterStop ?? null);
 
