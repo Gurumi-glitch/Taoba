@@ -21,9 +21,9 @@ RUN=<scratch dir>/verify-<ticket>  # a new, empty dir per run
 success, 1 with a `taoba-verify <command>: <reason>` line on failure, and 2
 on bad usage.
 
-This skill does not cover Android, because this machine has no SDK or
-emulator; the owner checks phones. It also does not cover the packaged
-`.deb`, `.rpm` and pacman builds.
+This skill drives the desktop app only. Android is checked on a phone over
+`adb`, with the Android SDK in `~/Android/Sdk` (set `ANDROID_HOME` yourself).
+It also does not cover the packaged `.deb`, `.rpm` and pacman builds.
 
 ## Prerequisites
 
