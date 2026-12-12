@@ -2,9 +2,7 @@
 
 A change is finished when `scripts/gate.sh` passes. It runs the formatters,
 linters, type checks, tests and the project's pattern checks; their error
-messages name the fix. This file holds only what no check can catch. It adds to
-`docs/agents/coding-style.md`; where they differ, this file wins, and that
-file's comment rules do not apply.
+messages name the fix. This file holds only what no check can catch.
 
 ## Writing and designing code
 
@@ -34,6 +32,19 @@ into every implementer brief. They come from Linus Torvalds' eventfs email:
 - **Report what you cut.** When you skip or remove something by these rules,
   say so in one line so the owner can overrule it.
 
+## General
+
+- A function you add or rewrite does one thing in about 48 lines with at most
+  10 locals. Split it into helpers whose names say what they do.
+- Module-level names are descriptive; local names are short when they cannot be
+  misread. No types in names. Say primary/replica and allowlist/denylist.
+- Shared cleanup runs in one place (a guard or `try`/`finally`), not at every
+  exit.
+- A predicate (`isReady`, `is_ready`) returns a bool. An action reports failure
+  as an error, never as a bool that means it succeeded.
+- A recoverable condition gets recovery or a reported error. A condition that
+  should never happen logs a warning once, not on every occurrence.
+
 ## Project rules
 
 - The ebus site's API is undocumented and can change without notice. Parse each
@@ -59,32 +70,25 @@ Work never opens a window on the owner's desktop.
 
 ## Comments and names
 
-- Comment only what an external API does that the code cannot show: the ebus
-  site's endpoints, fields and quirks, and the NLSC basemap. One short line per
-  fact. Everywhere else, a name, a type or a named constant carries the meaning.
+- In `ebus.rs` and `basemap.ts`, comment only what the external API does that
+  the code cannot show, one short line per fact.
 - Rust has no magic-number lint, so a literal that carries meaning becomes a
   constant whose name says what it is.
 - Follow `GLOSSARY.md` for domain terms.
 
 ## Rust
 
-- A `use` with several items puts each on its own line and ends the last item
-  inside braces with an empty `//`, so `rustfmt` keeps the vertical layout.
 - Keep `#[cfg(...)]` at module boundaries or on whole functions. Desktop and
   Android differences live in one module each.
 - State static invariants with `const { assert!(...); }`.
 - An action that can fail returns `Result<T, E>`. A lookup returns `Option<T>`
   or `Result<Option<T>, E>`.
-- Wrap an id in a newtype (`struct RouteId(String)`), not a type alias.
 - An enum sent to the UI uses struct variants (`Minutes { value: u32 }`) and has
   a test that serializes every variant, listed with `strum::EnumIter`. serde
   rejects some tagged shapes only at runtime.
-- Each module defines its error type with `thiserror`.
 - Write an `enum` or a plain function before a `macro_rules!`. A macro never
   hides `return` or `break`.
 - A polling loop logs on state changes, or once per failure streak.
-- A test's scratch folder is a `TempDir` guard, which also cleans up when an
-  assertion fails.
 
 ## TypeScript and Svelte
 

@@ -34,7 +34,7 @@ last 60 seconds, so a tap still gets an answer.
 ## Install
 
 Download the files from the
-[latest Release](https://github.com/Gurumi-glitch/TaoyuanBusApp/releases/latest).
+[latest Release](https://github.com/Gurumi-glitch/Taoba/releases/latest).
 In the commands below, `<version>` is the Release's version without the `v`,
 such as `0.1.0`.
 
