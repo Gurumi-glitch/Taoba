@@ -73,8 +73,7 @@
       class="caption name"
       class:hidden={!placed[i]?.shown}
       class:picked={stop.properties.stopId === picked}
-      style:left="{placed[i]?.x ?? 0}px"
-      style:top="{placed[i]?.y ?? 0}px"
+      style:transform="translate({placed[i]?.x ?? 0}px, {placed[i]?.y ?? 0}px)"
     >
       {stop.properties.name}
     </span>
@@ -90,6 +89,8 @@
   }
   .name {
     position: absolute;
+    top: 0;
+    left: 0;
     margin-left: var(--space-1);
     translate: 0 -50%;
     padding: 0 var(--space-1);
