@@ -244,6 +244,10 @@ the reviewer checks the diff against it.
   pass of the same road on a back-and-forth or circular Route. Walk forward
   from the known Stop and take the first one the position stops getting
   closer to.
+- A skipped step recorded as done, under a key that leaves out something the
+  step depends on: a map frame skipped for lack of room was never retried after
+  the layout changed. Record the step only once it ran, and key it on every
+  input it reads.
 
 ## Performance
 
