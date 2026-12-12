@@ -271,9 +271,6 @@ the reviewer checks the diff against it.
 - A failed request that keeps nothing, so every refresh asks again and spends
   the budget the screen's own refresh needs. Keep the failure with a retry
   time, and keep the last known answer until then.
-- A `catch` that rethrows rejections it does not recognise, leaving a loading
-  state on screen forever. Every rejection ends the loading state; turn
-  unknown ones into the app-failure message with `commandErrorOf`.
 - A ticket line that changes behaviour an earlier owner decision set, written
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
