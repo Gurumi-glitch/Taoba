@@ -19,14 +19,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(shown = days, onback = () => {}) {
-  render(TimetableView, {
-    routeNo: "1",
-    destination: "桃園",
-    origin: "中壢總站",
-    days: shown,
-    onback,
-  });
+function show(shown = days) {
+  render(TimetableView, { days: shown, origin: "中壢總站" });
 }
 
 function hourRow(hour: string): HTMLElement {
@@ -39,8 +33,6 @@ function hourRow(hour: string): HTMLElement {
 test("says the times are first-stop departures and counts them", () => {
   show();
 
-  expect(screen.getByRole("heading", { name: "時刻表" })).toBeTruthy();
-  expect(screen.getByText("往 桃園 · 起站中壢總站")).toBeTruthy();
   expect(
     screen.getByText(
       "這是起站中壢總站的發車時間，不是你這站的到站時間。共 75 班。",
@@ -75,13 +67,4 @@ test("a day without departures says so plainly", () => {
   show([{ ...today, departures: [] }, tomorrow]);
 
   expect(screen.getByText("今天沒有班次。")).toBeTruthy();
-});
-
-test("the back button closes the timetable", async () => {
-  const onback = vi.fn();
-  show(days, onback);
-
-  await fireEvent.click(screen.getByRole("button", { name: "回到路線 1" }));
-
-  expect(onback).toHaveBeenCalledOnce();
 });

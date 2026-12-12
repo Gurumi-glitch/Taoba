@@ -6,8 +6,10 @@ import type {
   Direction,
   Route,
   RouteStop,
+  Timetable,
   Vehicle,
 } from "./bindings/ipc";
+import golden from "../../src-tauri/golden/timetable_1.json";
 import RouteView, { type RouteTarget } from "./RouteView.svelte";
 import type { RouteMap } from "./routeMap";
 
@@ -78,17 +80,24 @@ function show(t: RouteTarget = target) {
   return render(RouteView, { props: { target: t } });
 }
 
+const week: Timetable = golden;
 let routeCalls = 0;
 let served: Route = route;
+let timetableAsks: unknown[] = [];
 
 beforeEach(() => {
   routeCalls = 0;
   served = route;
+  timetableAsks = [];
   mockIPC((cmd, args) => {
     if (cmd === "route") {
       routeCalls += 1;
       expect(args).toMatchObject({ group: "LHY30101,LHY30102" });
       return served;
+    }
+    if (cmd === "timetable") {
+      timetableAsks.push(args);
+      return week;
     }
     return cmd === "route_line" ? [] : undefined;
   });
@@ -99,7 +108,7 @@ afterEach(() => {
 });
 
 function listed(container: HTMLElement): string[] {
-  return [...container.querySelectorAll(".tb-row, .tb-busline")].map(
+  return [...container.querySelectorAll(".tb-row.stop, .tb-busline")].map(
     (el) => el.textContent?.replace(/\s+/g, " ").trim() ?? "",
   );
 }
@@ -270,6 +279,7 @@ test("says why updates fail after 60 s, and 立即更新 fetches at once", async
   vi.useFakeTimers();
   let fail = false;
   mockIPC((cmd) => {
+    if (cmd === "timetable") return week;
     if (cmd !== "route") return [];
     routeCalls += 1;
     const offline = { kind: "offline", message: "沒有網路連線" };
@@ -338,4 +348,47 @@ test("tapping a Stop row picks that Stop, its star only stars", async () => {
   await fireEvent.click(stars[2]);
   expect(onstar).toHaveBeenCalledOnce();
   expect(onstop).not.toHaveBeenCalled();
+});
+
+test("shows today's first and last bus of the shown Direction, asked once", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-12T00:15:00Z"));
+  show();
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  const row = screen.getByRole("button", { name: /時刻表/ });
+  expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+  expect(row.textContent).toContain("中原發車時間");
+  expect(routeCalls).toBe(2);
+  expect(timetableAsks).toEqual([
+    { group: "LHY30101,LHY30102", date: "2026-12-12" },
+  ]);
+});
+
+test("tapping the times opens the timetable of the shown Direction", async () => {
+  const ontimetable = vi.fn();
+  render(RouteView, {
+    props: { target: { ...target, routeId: "LHY30102" }, ontimetable },
+  });
+
+  await fireEvent.click(await screen.findByRole("button", { name: /時刻表/ }));
+
+  const days = week.directions.find((d) => d.routeId === "LHY30102")?.days;
+  expect(ontimetable).toHaveBeenCalledWith({
+    days,
+    origin: "桃園巨蛋",
+    destination: "中壢分局",
+  });
+});
+
+test("a timetable that fails to load says why above the stops", async () => {
+  mockIPC((cmd) => {
+    if (cmd === "timetable") {
+      return Promise.reject({ kind: "offline", message: "沒有網路連線" });
+    }
+    return cmd === "route" ? route : [];
+  });
+  show();
+
+  expect(await screen.findByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
 });

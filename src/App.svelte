@@ -49,6 +49,10 @@
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
+  import TimetableHead from "./lib/TimetableHead.svelte";
+  import TimetableView, {
+    type OpenedTimetable,
+  } from "./lib/TimetableView.svelte";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
@@ -114,6 +118,7 @@
   let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
   let settingsOpen = $state(false);
+  let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
     if (searchOpen) return "搜尋結果";
     return tab === "favorites" ? "最愛" : "附近";
@@ -186,6 +191,7 @@
   let underRoute: Under | null = null;
   let underSearch: Under | null = null;
   let underSettings: Under | null = null;
+  let underTimetable: Under | null = null;
 
   function scroller(): HTMLElement | undefined {
     return layout === "desktop" ? panel : sheetList;
@@ -242,7 +248,26 @@
     void restore({ sheet: "half", scrollTop: 0 });
   }
 
+  function openTimetable(opened: OpenedTimetable): void {
+    underTimetable = snapshot();
+    timetable = opened;
+    void restore({ sheet: "full", scrollTop: 0 });
+  }
+
+  function leaveTimetable(): Under | null {
+    const under = timetable ? underTimetable : null;
+    timetable = null;
+    underTimetable = null;
+    return under;
+  }
+
+  function closeTimetable(): void {
+    const under = leaveTimetable();
+    if (under) void restore(under);
+  }
+
   function leaveRoute(): Under | null {
+    leaveTimetable();
     const under = route ? underRoute : null;
     route = null;
     routeShown = null;
@@ -327,6 +352,12 @@
     if (routeOpen) return hold(closeRoute);
   });
 
+  const timetableOpen = $derived(timetable !== null);
+
+  $effect(() => {
+    if (timetableOpen) return hold(closeTimetable);
+  });
+
   $effect(() => {
     if (searchOpen) return hold(closeSearch);
   });
@@ -340,6 +371,7 @@
   const sheetHead = $derived.by(() => {
     if (settingsOpen) return settingsHead;
     if (showSearch) return undefined;
+    if (timetable) return timetableHead;
     if (route) return routeHead;
     return stationOpen ? stationHead : tabs;
   });
@@ -528,6 +560,7 @@
   const sheetLabel = $derived.by(() => {
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
+    if (timetable) return "時刻表";
     return route ? `路線 ${route.routeNo}` : "附近與最愛";
   });
 
@@ -656,6 +689,16 @@
   {/if}
 {/snippet}
 
+{#snippet timetableHead()}
+  {#if route && timetable}
+    <TimetableHead
+      routeNo={route.routeNo}
+      {timetable}
+      onback={closeTimetable}
+    />
+  {/if}
+{/snippet}
+
 {#snippet content()}
   {#if showSearch}
     <SearchResults
@@ -672,6 +715,11 @@
       {@render settingsHead()}
     {/if}
     <Settings {appearance} onchoose={chooseAppearance} />
+  {:else if route && timetable}
+    {#if layout === "desktop"}
+      {@render timetableHead()}
+    {/if}
+    <TimetableView days={timetable.days} origin={timetable.origin} />
   {:else if route}
     {#if layout === "desktop"}
       <RouteHead route={routeShown} target={route} onselect={showDirection} />
@@ -683,6 +731,7 @@
       {isStarred}
       onstar={toggleStar}
       onstop={pickStop}
+      ontimetable={openTimetable}
     />
   {:else}
     {#if layout === "desktop"}

@@ -1,5 +1,14 @@
-<script lang="ts">
+<script lang="ts" module>
   import type { TimetableDay } from "./bindings/ipc";
+
+  export type OpenedTimetable = {
+    days: TimetableDay[];
+    origin: string;
+    destination: string;
+  };
+</script>
+
+<script lang="ts">
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
   import { byHour, nextDeparture, taipeiMinuteOfDay } from "./timetable";
@@ -7,19 +16,7 @@
   const DAY_NAMES = ["今天", "明天"];
   const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
 
-  let {
-    routeNo,
-    destination,
-    origin,
-    days,
-    onback,
-  }: {
-    routeNo: string;
-    destination: string;
-    origin: string;
-    days: TimetableDay[];
-    onback: () => void;
-  } = $props();
+  let { days, origin }: Pick<OpenedTimetable, "days" | "origin"> = $props();
 
   let shown = $state(0);
 
@@ -44,31 +41,6 @@
   }
 </script>
 
-<div class="tb-viewhead">
-  <button
-    class="tb-iconbtn"
-    type="button"
-    aria-label="回到路線 {routeNo}"
-    onclick={onback}
-  >
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m15 18-6-6 6-6"></path>
-    </svg>
-  </button>
-  <span class="tb-pill is-selected">{routeNo}</span>
-  <div class="text">
-    <h1 class="title">時刻表</h1>
-    <div class="caption muted">往 {destination} · 起站{origin}</div>
-  </div>
-</div>
 <div class="intro">
   <div class="tb-seg" role="radiogroup" aria-label="日期">
     {#each labels as label, i (label)}
@@ -103,17 +75,6 @@
 {/each}
 
 <style>
-  .text {
-    flex: 1;
-    min-width: 0;
-    padding-left: var(--space-1);
-  }
-  h1 {
-    margin: 0;
-  }
-  .muted {
-    color: var(--ink-muted);
-  }
   .intro {
     padding: var(--space-3) var(--space-4) 0;
   }

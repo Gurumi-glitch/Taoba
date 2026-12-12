@@ -9,6 +9,7 @@ import {
 import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
 import type {
   CommandError,
@@ -127,6 +128,12 @@ const ROUTE_T105: Route = {
     },
   ],
   ageS: 0,
+};
+
+const TIMETABLE_T105 = {
+  directions: [
+    { routeId: "LHY10501", days: timetable.directions[0]?.days ?? [] },
+  ],
 };
 
 const ROUTES: ListedRoute[] = [
@@ -287,6 +294,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return ROUTE_T105;
       case "route_line":
         return [];
+      case "timetable":
+        return TIMETABLE_T105;
       case "evidence":
         return EVIDENCE_T105;
       case "routes":
@@ -1526,6 +1535,57 @@ test("the mouse back button closes the Station like Esc", async () => {
 
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+async function openT105(): Promise<void> {
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+}
+
+test("the times row opens the timetable full height; back returns to the route", async () => {
+  render(App);
+  await openT105();
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+
+  const sheet = screen.getByRole("region", { name: "時刻表" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "時刻表" })).toBeTruthy();
+  expect(
+    within(sheet).getByText("往 桃園區公所 · 起站桃園火車站"),
+  ).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "回到路線 T105" }));
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("Esc closes the timetable before the route", async () => {
+  render(App);
+  await openT105();
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("heading", { name: "時刻表" });
+
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeTruthy();
 });
 
