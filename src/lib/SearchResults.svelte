@@ -12,6 +12,8 @@
     onstation: (stopId: StopId) => void;
   } = $props();
 
+  const SHOWN_PER_SECTION = 50;
+
   let allRoutes = $state<ListedRoute[] | null>(null);
   let allStations = $state<ListedStation[] | null>(null);
   let error = $state<string | null>(null);
@@ -46,6 +48,16 @@
       ),
   );
 
+  const shownRoutes = $derived(foundRoutes.slice(0, SHOWN_PER_SECTION));
+  const shownStations = $derived(foundStations.slice(0, SHOWN_PER_SECTION));
+  const hiddenCount = $derived(
+    foundRoutes.length -
+      shownRoutes.length +
+      foundStations.length -
+      shownStations.length,
+  );
+  const moreText = $derived(`還有 ${hiddenCount} 筆，請輸入更多字`);
+
   const loaded = $derived(allRoutes !== null && allStations !== null);
   const empty = $derived(
     loaded && foundRoutes.length === 0 && foundStations.length === 0,
@@ -57,7 +69,7 @@
     {#if foundRoutes.length > 0}
       <li class="tb-section">路線</li>
     {/if}
-    {#each foundRoutes as route (route.routeGroup)}
+    {#each shownRoutes as route (route.routeGroup)}
       <li>
         <a
           class="tb-row row"
@@ -75,7 +87,7 @@
     {#if foundStations.length > 0}
       <li class="tb-section">站牌</li>
     {/if}
-    {#each foundStations as station (station.stopId)}
+    {#each shownStations as station (station.stopId)}
       <li>
         <a
           class="tb-row row"
@@ -90,6 +102,9 @@
       </li>
     {/each}
   </ul>
+  {#if hiddenCount > 0}
+    <p class="body-sm muted message">{moreText}</p>
+  {/if}
 {:else if empty}
   <p class="body-sm muted message">找不到「{query.trim()}」</p>
 {:else if error}

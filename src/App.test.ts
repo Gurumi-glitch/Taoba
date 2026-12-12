@@ -160,6 +160,8 @@ const STATIONS: ListedStation[] = [
 ];
 
 const TAOYUAN_STATION: Point = { lat: 24.990577, lon: 121.313636 };
+const RIDER: Point = { lat: 24.9885, lon: 121.3121 };
+const FAR_CENTRE: Point = { lat: 25, lon: 121.2 };
 
 type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 
@@ -171,6 +173,8 @@ type Phone = {
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
+let fixGate: Promise<void> = Promise.resolve();
+let fixAt: Point = RIDER;
 
 const T105_AT_13209: Favorite = {
   station: "13209",
@@ -204,6 +208,7 @@ const EVIDENCE_T105: Evidence = {
 let saved: Favorite[] = [];
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
+let stationsAnswer: ListedStation[] = STATIONS;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -260,7 +265,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "routes":
         return ROUTES;
       case "stations":
-        return STATIONS;
+        return stationsAnswer;
       case "favorites":
       case "add_favorite":
       case "remove_favorite":
@@ -276,14 +281,14 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         permission = phone.answer ?? permission;
         return { location: permission, coarseLocation: permission };
       case "plugin:geolocation|get_current_position":
-        return {
+        return fixGate.then(() => ({
           timestamp: 0,
           coords: {
-            latitude: 24.9885,
-            longitude: 121.3121,
+            latitude: fixAt.lat,
+            longitude: fixAt.lon,
             accuracy: phone.accuracy ?? 20,
           },
-        };
+        }));
     }
   });
 }
@@ -326,6 +331,9 @@ beforeEach(() => {
   saved = [];
   stationFailure = null;
   stationAnswer = STATION_13209;
+  fixGate = Promise.resolve();
+  fixAt = RIDER;
+  stationsAnswer = STATIONS;
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -758,6 +766,44 @@ test("a search with no match says so, and clearing it returns to 附近", async 
   ).toBeTruthy();
 });
 
+test("typing in search with the sheet raised keeps the sheet raised", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+
+  await searchFor("1");
+
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+test("starting a search from an open Station closes it", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+
+  await searchFor("東山");
+
+  expect(
+    screen.queryByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeNull();
+  expect(sheet.style.height).toBe("var(--sheet-half)");
+});
+
+test("a one-character search shows 50 Stations and says how many more", async () => {
+  stationsAnswer = Array.from({ length: 877 }, (_, i) => ({
+    name: `中山路${i}`,
+    stopId: `${i}`,
+    at: TAOYUAN_STATION,
+  }));
+  render(App);
+
+  expect(await searchFor("路")).toHaveLength(50);
+  expect(screen.getByText("還有 827 筆，請輸入更多字")).toBeTruthy();
+});
+
 test("on a desktop the search box sits in the panel", () => {
   window.innerWidth = 1280;
   render(App);
@@ -865,4 +911,109 @@ test("a Station row's star saves its route there, and tapping again removes it",
     station: "13209",
     group: "LHY10501",
   });
+});
+
+test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(nearbyAsks()).toEqual([
+    { at: TAOYUAN_STATION, priority: "tap" },
+    { at: RIDER, priority: "tap" },
+  ]);
+});
+
+test("a fix that lands after the rider left 附近 does not poll 附近", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("tab", { name: "最愛" }));
+  const before = nearbyAsks().length;
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(nearbyAsks()).toHaveLength(before);
+});
+
+test("搜尋這個區域 shows on 附近 and searches the Map centre", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  backend({ permission: "granted" });
+  render(App);
+  const searchArea = await screen.findByRole("button", {
+    name: "搜尋這個區域",
+  });
+
+  await fireEvent.click(searchArea);
+
+  await vi.waitFor(() =>
+    expect(nearbyAsks().at(-1)).toEqual({ at: FAR_CENTRE, priority: "tap" }),
+  );
+});
+
+test("搜尋這個區域 never shows on search results or a route view", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByRole("button", { name: "搜尋這個區域" });
+
+  await searchFor("T1");
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+  await fireEvent.click(screen.getByRole("link", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+});
+
+test("搜尋這個區域 never shows on 最愛", async () => {
+  localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByText("復興中正路口(桃園火車站)");
+  await vi.waitFor(() =>
+    expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy(),
+  );
+
+  expect(screen.queryByRole("button", { name: "搜尋這個區域" })).toBeNull();
+});
+
+test("a foreground fix that lands after the rider opened 附近 asks again", async () => {
+  vi.useFakeTimers();
+  saved = [T105_AT_13209];
+  backend({ permission: "granted" });
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  let fixLands = () => {};
+  fixGate = new Promise((resolve) => (fixLands = resolve));
+  fixAt = FAR_CENTRE;
+  backgroundThenForeground();
+  await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(nearbyAsks()).toEqual([{ at: RIDER, priority: "tap" }]);
+
+  fixLands();
+  await vi.advanceTimersByTimeAsync(0);
+
+  expect(nearbyAsks()).toEqual([
+    { at: RIDER, priority: "tap" },
+    { at: FAR_CENTRE, priority: "tap" },
+  ]);
 });

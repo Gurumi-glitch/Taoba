@@ -132,6 +132,11 @@
     focus = next.at;
   }
 
+  function placeFix(next: Rider): void {
+    place(next);
+    if (next.kind === "found") nearbyPoller?.now();
+  }
+
   function locateAgain(): void {
     pendingLocate = "now";
     nearbyPoller?.now();
@@ -163,12 +168,12 @@
   });
 
   function closeStation(): void {
+    if (openStation !== null) sheetStop = "half";
     openStation = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
     rowBus = null;
-    sheetStop = "half";
     if (panel) panel.scrollTop = 0;
   }
 
@@ -240,7 +245,10 @@
     if (tab !== "nearby" || openStation !== null || searching) return;
     const poller = poll(refresh, NEARBY_REFRESH_MS);
     nearbyPoller = poller;
-    return poller.stop;
+    return () => {
+      nearbyPoller = undefined;
+      poller.stop();
+    };
   });
 
   $effect(() => {
@@ -256,7 +264,7 @@
         tab = "favorites";
         pendingLocate = null;
         const found = await locate("ifNew");
-        if (current) place(found);
+        if (current) placeFix(found);
       },
       (err: unknown) => {
         if (!isCommandError(err)) throw err;
@@ -270,16 +278,16 @@
     };
   });
 
-  async function locatePending(): Promise<void> {
+  async function locatePending(placing = place): Promise<void> {
     const ask = pendingLocate;
     pendingLocate = null;
-    if (ask) place(await locate(ask));
+    if (ask) placing(await locate(ask));
   }
 
   $effect(() => {
     function onVisibilityChange(): void {
       if (document.visibilityState === "hidden") pendingLocate = "ifNew";
-      else if (tab === "favorites") void locatePending();
+      else if (tab === "favorites") void locatePending(placeFix);
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () =>
@@ -312,8 +320,11 @@
     return { kind: "none" };
   });
 
-  const panned = $derived(
-    openStation === null &&
+  const offerSearchArea = $derived(
+    tab === "nearby" &&
+      !route &&
+      !searching &&
+      openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
 </script>
@@ -445,7 +456,7 @@
       onopen={openStationAt}
       {onmove}
       onlocate={goToRider}
-      onsearch={panned ? searchArea : undefined}
+      onsearch={offerSearchArea ? searchArea : undefined}
       route={route ? routeMap : rowBus}
       open={opened}
       picked={pickedStop}
