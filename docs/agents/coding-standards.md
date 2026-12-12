@@ -248,6 +248,20 @@ the reviewer checks the diff against it.
   step depends on: a map frame skipped for lack of room was never retried after
   the layout changed. Record the step only once it ran, and key it on every
   input it reads.
+- A doc line that lists what a command leaves out ("every CI check but the
+  secret scan and audit"), which missed one and goes stale with each new
+  workflow. Name the file that defines what the command runs (`ci.yml`).
+- A variable set for a repeated literal but used in only some of its copies:
+  a tool version written three times beside a `name` that held it. Use the
+  variable everywhere or not at all.
+- Two independent checks as steps of one CI job, so the first failure skips
+  the second and hides its result. Give the later step
+  `if: ${{ !cancelled() }}`, or split the job.
+- A `git commit --fixup` on a branch; the commit-msg hook rejects the
+  `fixup!` header. Amend the last commit, or redo the branch's commits.
+- A CSP or other `tauri.conf.json` security change checked in `tauri dev`,
+  which serves the UI from Vite without the CSP. Check it in the built app
+  with `verify-taoba`.
 
 ## Performance
 
