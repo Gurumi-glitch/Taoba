@@ -272,7 +272,8 @@
     align-items: center;
   }
   .clear {
-    margin: -12px calc(-1 * var(--space-2)) -12px 0;
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-2))
+      calc(-1 * var(--space-3)) 0;
   }
   .recent {
     grid-template-columns: minmax(0, 1fr) auto;

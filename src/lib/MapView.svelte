@@ -37,6 +37,7 @@
   import type { Rider } from "./location";
   import {
     MAP_MAX_ZOOM,
+    NLSC_CREDIT,
     NLSC_DETAIL_LAYER_MIN_ZOOM,
     nlscDetailSource,
     nlscSource,
@@ -476,7 +477,7 @@
       </svg>
     </button>
   </div>
-  <span class="tb-attrib attrib at-corner">© 內政部國土測繪中心</span>
+  <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
   {#if rider.kind === "found"}
     <button
@@ -504,7 +505,7 @@
     </button>
   {/if}
   <span class="tb-attrib attrib" style:bottom="{coveredBottomPx}px">
-    © 內政部國土測繪中心
+    {NLSC_CREDIT}
   </span>
 {/if}
 

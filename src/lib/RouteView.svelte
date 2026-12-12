@@ -14,6 +14,10 @@
       route.directions.find((d) => d.routeId === id) ?? route.directions[0]
     );
   }
+
+  export function toward(destination: string): string {
+    return `往 ${destination}`;
+  }
 </script>
 
 <script lang="ts">
@@ -90,7 +94,7 @@
   $effect(() => {
     let current = true;
     week = { kind: "loading" };
-    timetable(group, taipeiDate(Date.now())).then(
+    timetable({ group, date: taipeiDate(Date.now()) }).then(
       (found) => {
         if (current) week = { kind: "found", timetable: found };
       },

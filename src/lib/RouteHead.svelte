@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Route, RouteId } from "./bindings/ipc";
-  import { directionOf, type RouteTarget } from "./RouteView.svelte";
+  import { directionOf, toward, type RouteTarget } from "./RouteView.svelte";
 
   let {
     route,
@@ -19,6 +19,13 @@
     route && direction
       ? `${route.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
       : "",
+  );
+  const title = $derived(direction ? toward(direction.destination) : "");
+  const tabs = $derived(
+    route?.directions.map((d) => ({
+      id: d.routeId,
+      label: toward(d.destination),
+    })) ?? [],
   );
 </script>
 
@@ -46,23 +53,23 @@
   <span class="tb-pill is-selected">{target.routeNo}</span>
   {#if direction}
     <div class="text">
-      <h1 class="title">往 {direction.destination}</h1>
+      <h1 class="title">{title}</h1>
       <div class="caption muted">{caption}</div>
     </div>
   {/if}
 </div>
 {#if route && direction}
   <div class="tb-tabs tabs" role="tablist">
-    {#each route.directions as d (d.routeId)}
+    {#each tabs as tab (tab.id)}
       <button
         class="tb-tab"
-        class:is-active={d.routeId === direction.routeId}
+        class:is-active={tab.id === direction.routeId}
         type="button"
         role="tab"
-        aria-selected={d.routeId === direction.routeId}
-        onclick={() => onselect(d.routeId)}
+        aria-selected={tab.id === direction.routeId}
+        onclick={() => onselect(tab.id)}
       >
-        往 {d.destination}
+        {tab.label}
       </button>
     {/each}
   </div>

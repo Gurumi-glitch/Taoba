@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toward } from "./RouteView.svelte";
   import type { OpenedTimetable } from "./TimetableView.svelte";
 
   let {
@@ -10,6 +11,10 @@
     timetable: OpenedTimetable;
     onback?: () => void;
   } = $props();
+
+  const caption = $derived(
+    `${toward(timetable.destination)} · 起站${timetable.origin}`,
+  );
 </script>
 
 <div class="tb-viewhead" class:no-back={!onback}>
@@ -36,9 +41,7 @@
   <span class="tb-pill is-selected">{routeNo}</span>
   <div class="text">
     <h1 class="title">時刻表</h1>
-    <div class="caption muted">
-      往 {timetable.destination} · 起站{timetable.origin}
-    </div>
+    <div class="caption muted">{caption}</div>
   </div>
 </div>
 
