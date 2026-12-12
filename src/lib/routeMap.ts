@@ -299,7 +299,8 @@ export function bubbleRows({
 
 type Spacing = { gap: number; padding: number };
 export type PlacedChip = { box: Box; x: number; y: number };
-export type Bubble<T> = { buses: T[]; icon: Box; box: Box; rows: number };
+export type Bubble<T> = { chips: T[]; icon: Box; box: Box; rows: number };
+type Fit<T> = { area: Box; spacing: Spacing; listed: (chips: T[]) => Box[] };
 
 function widthOf(box: Box): number {
   return box.right - box.left;
@@ -350,57 +351,54 @@ function keptInside(box: Box, area: Box): Box {
 }
 
 function placeBubble<T extends PlacedChip>(
-  buses: T[],
-  area: Box,
-  spacing: Spacing,
+  chips: T[],
+  { area, spacing, listed }: Fit<T>,
 ): Bubble<T> {
   const { gap, padding } = spacing;
-  const chip = Math.max(...buses.map((b) => heightOf(b.box)));
-  const y = mean(buses.map((b) => b.y));
-  const icon = squareAround(mean(buses.map((b) => b.x)), y, chip);
+  const shown = listed(chips);
+  const chip = Math.max(...shown.map(heightOf));
+  const y = mean(chips.map((c) => c.y));
+  const icon = squareAround(mean(chips.map((c) => c.x)), y, chip);
   const rows = Math.min(
-    buses.length,
+    shown.length,
     bubbleRows({ room: heightOf(area), chip, gap, padding }),
   );
-  const { across, down } = bubbleSize(
-    buses.map((b) => b.box),
-    rows,
-    spacing,
-  );
+  const { across, down } = bubbleSize(shown, rows, spacing);
   const fitsRight = icon.right + gap + across <= area.right;
   const left = fitsRight ? icon.right + gap : icon.left - gap - across;
   const top = y - down / 2;
   const box = { left, top, right: left + across, bottom: top + down };
-  return { buses, icon, box: keptInside(box, area), rows };
+  return { chips, icon, box: keptInside(box, area), rows };
 }
 
 function footprint<T extends PlacedChip>(
-  buses: T[],
-  area: Box,
-  spacing: Spacing,
-): { buses: T[]; box: Box; bubble: Bubble<T> | null } {
-  const boxes = buses.map((b) => b.box);
-  const bubble = buses.length > 1 ? placeBubble(buses, area, spacing) : null;
-  const all = bubble ? [bubble.icon, bubble.box] : boxes;
+  chips: T[],
+  fit: Fit<T>,
+): { chips: T[]; box: Box; bubble: Bubble<T> | null } {
+  const bubble = chips.length > 1 ? placeBubble(chips, fit) : null;
+  const all = bubble ? [bubble.icon, bubble.box] : chips.map((c) => c.box);
   const box = {
     left: Math.min(...all.map((b) => b.left)),
     top: Math.min(...all.map((b) => b.top)),
     right: Math.max(...all.map((b) => b.right)),
     bottom: Math.max(...all.map((b) => b.bottom)),
   };
-  return { buses, box, bubble };
+  return { chips, box, bubble };
 }
 
-export function mergeBuses<T extends PlacedChip>({
-  buses,
+export function mergeChips<T extends PlacedChip>({
+  chips,
   area,
   spacing,
+  listed = (all) => all.map((c) => c.box),
 }: {
-  buses: T[];
+  chips: T[];
   area: Box;
   spacing: Spacing;
+  listed?: (chips: T[]) => Box[];
 }): Bubble<T>[] {
-  let marks = buses.map((b) => footprint([b], area, spacing));
+  const fit = { area, spacing, listed };
+  let marks = chips.map((c) => footprint([c], fit));
   for (;;) {
     const joined = overlapGroups(marks);
     if (joined.length === marks.length) {
@@ -408,9 +406,8 @@ export function mergeBuses<T extends PlacedChip>({
     }
     marks = joined.map((j) =>
       footprint(
-        j.flatMap((m) => m.buses),
-        area,
-        spacing,
+        j.flatMap((m) => m.chips),
+        fit,
       ),
     );
   }

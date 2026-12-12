@@ -3,7 +3,7 @@ import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
 import {
   bubbleRows,
   clearOfEarlier,
-  mergeBuses,
+  mergeChips,
   overlapGroups,
   routeBuses,
   routeShape,
@@ -324,13 +324,13 @@ function busChip(name: string, x: number, y: number) {
   return { ...chip(name, x, y - 13), x, y };
 }
 
-function names(bubble: { buses: { name: string }[] }): string[] {
-  return bubble.buses.map((b) => b.name);
+function names(bubble: { chips: { name: string }[] }): string[] {
+  return bubble.chips.map((b) => b.name);
 }
 
 test("two overlapping chips become one icon at their middle and a bubble to its right", () => {
-  const [bubble, ...others] = mergeBuses({
-    buses: [busChip("A", 100, 100), busChip("B", 120, 110)],
+  const [bubble, ...others] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 120, 110)],
     area: MAP_AREA,
     spacing: SPACING,
   });
@@ -343,8 +343,8 @@ test("two overlapping chips become one icon at their middle and a bubble to its 
 });
 
 test("a chip under a bubble joins that bubble", () => {
-  const bubbles = mergeBuses({
-    buses: [
+  const bubbles = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 200, 130),
@@ -357,8 +357,8 @@ test("a chip under a bubble joins that bubble", () => {
 });
 
 test("a chip clear of every bubble stays a chip", () => {
-  const bubbles = mergeBuses({
-    buses: [
+  const bubbles = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 400, 100),
@@ -371,8 +371,8 @@ test("a chip clear of every bubble stays a chip", () => {
 });
 
 test("a bubble with no room to the right of its icon sits to its left", () => {
-  const [bubble] = mergeBuses({
-    buses: [busChip("A", 900, 100), busChip("B", 920, 100)],
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 900, 100), busChip("B", 920, 100)],
     area: MAP_AREA,
     spacing: SPACING,
   });
@@ -382,8 +382,8 @@ test("a bubble with no room to the right of its icon sits to its left", () => {
 });
 
 test("a bubble taller than the free map height wraps into columns", () => {
-  const [bubble] = mergeBuses({
-    buses: [
+  const [bubble] = mergeChips({
+    chips: [
       busChip("A", 100, 100),
       busChip("B", 101, 100),
       busChip("C", 102, 100),
