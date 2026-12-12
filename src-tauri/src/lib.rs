@@ -14,7 +14,7 @@ pub fn run() -> tauri::Result<()> {
     with_location(tauri::Builder::default())
         .setup(|app| {
             let home = reqwest::Url::parse(ebus::HOME)?;
-            let clock = std::sync::Arc::new(ebus::schedule::SystemClock::default());
+            let clock = std::sync::Arc::new(ebus::schedule::SystemClock);
             app.manage(ebus::Client::new(home, clock)?);
             app.manage(checks::Checks::default());
             app.manage(trip_changes::TripChanges::default());
