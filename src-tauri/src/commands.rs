@@ -84,9 +84,7 @@ impl From<ebus::Error> for CommandError {
             ebus::Error::Unavailable
             | ebus::Error::Refused
             | ebus::Error::Busy
-            | ebus::Error::DayNotInWeek => {
-                FailureKind::Unavailable
-            }
+            | ebus::Error::DayNotInWeek => FailureKind::Unavailable,
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
         };
         CommandError {
@@ -3164,7 +3162,10 @@ mod tests {
     fn a_date_that_is_not_year_month_day_is_refused() {
         assert!(serde_json::from_value::<SiteDate>(json!("2026-12-12")).is_ok());
         for bad in ["12/12/2026", "2026-12", "2026-13-01", "2026-12-32", "today"] {
-            assert!(serde_json::from_value::<SiteDate>(json!(bad)).is_err(), "{bad}");
+            assert!(
+                serde_json::from_value::<SiteDate>(json!(bad)).is_err(),
+                "{bad}"
+            );
         }
     }
 
