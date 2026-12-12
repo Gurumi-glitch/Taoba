@@ -1000,7 +1000,7 @@
   .tb-search:has(.tb-iconbtn:focus) {
     outline: none;
   }
-  .tb-search input::-webkit-search-cancel-button {
+  :global(.tb-search input::-webkit-search-cancel-button) {
     appearance: none;
   }
   .tb-search .tb-btn.cancel {
