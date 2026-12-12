@@ -1,4 +1,4 @@
-import type { Row } from "./bindings/ipc";
+import type { Direction, Row, RouteStop, Vehicle } from "./bindings/ipc";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
@@ -52,4 +52,52 @@ export function isWaitingAt(
   at: Pick<Wait, "routeId" | "stopId">,
 ): boolean {
   return wait?.routeId === at.routeId && wait.stopId === at.stopId;
+}
+
+export type Progress = { passed: string; left: number };
+
+export function followedBus(
+  direction: Direction,
+  stop: RouteStop,
+): Vehicle | null {
+  if (stop.check.kind !== "backed") return null;
+  return direction.vehicles.find((v) => v.plate === stop.vehiclePlate) ?? null;
+}
+
+export function progressOf({
+  direction,
+  index,
+  bus,
+}: {
+  direction: Direction;
+  index: number;
+  bus: Vehicle;
+}): Progress | null {
+  if (bus.afterStop === null || bus.afterStop >= index) return null;
+  const passed = direction.stops[bus.afterStop];
+  return passed ? { passed: passed.name, left: index - bus.afterStop } : null;
+}
+
+export type Behind = { plate: string; left: number };
+
+export function nextBehind({
+  direction,
+  index,
+  bus,
+}: {
+  direction: Direction;
+  index: number;
+  bus: Vehicle;
+}): Behind | null {
+  const after = bus.afterStop;
+  if (after === null || after >= index) return null;
+  const behind = direction.vehicles.flatMap((v) =>
+    v.afterStop !== null && v.afterStop < after
+      ? [{ plate: v.plate, left: index - v.afterStop }]
+      : [],
+  );
+  return behind.reduce<Behind | null>(
+    (nearest, b) => (nearest && nearest.left <= b.left ? nearest : b),
+    null,
+  );
 }
