@@ -275,6 +275,36 @@ test("the Map gets a new route only when a bus turns grey, not each second", asy
   ]);
 });
 
+test("the Map keeps the route's first frame while its buses move", async () => {
+  vi.useFakeTimers();
+  const handed: RouteMap[] = [];
+  render(RouteView, {
+    props: {
+      target: { ...target, fromStop: "自立新村" },
+      get map() {
+        return handed.at(-1) ?? null;
+      },
+      set map(next) {
+        if (next) handed.push(next);
+      },
+    },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  const moved = {
+    ...bus("EAL-0565", 10, 1),
+    position: { lon: 121.3, lat: 25 },
+  };
+  served = {
+    ...route,
+    directions: [{ ...go, vehicles: [moved] }, back],
+  };
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(new Set(handed.map((m) => JSON.stringify(m.bounds))).size).toBe(1);
+  expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.3]);
+});
+
 test("says updates failed after 60 s, and 立即更新 fetches at once", async () => {
   vi.useFakeTimers();
   let fail = false;

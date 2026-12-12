@@ -88,9 +88,15 @@ test("the selected Direction's line is marked, the other is not", () => {
       false,
     ],
   ]);
-  expect(map.bounds).toEqual([
-    [121.22, 24.95],
-    [121.32, 24.99],
+  expect([map.bounds, map.whole]).toEqual([
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
   ]);
 });
 
@@ -514,6 +520,28 @@ const line: Direction = {
     on("next", 1),
   ],
 };
+
+test("a route opened from a Stop frames that Stop and the two nearest buses before it", () => {
+  const from: Direction = {
+    ...line,
+    stops: line.stops.map((s) =>
+      s.stopId === "s3" ? { ...s, position: { lon: 124, lat: 25 } } : s,
+    ),
+  };
+
+  const map = routeShape({ direction: from, lines, here: "s3" });
+
+  expect([map.bounds, map.whole]).toEqual([
+    [
+      [122, 24.9],
+      [124, 25],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+  ]);
+});
 
 test("the Map shows the two buses nearest before a Favorite, in its colour", () => {
   const buses = approachingBuses({

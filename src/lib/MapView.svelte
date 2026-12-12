@@ -443,7 +443,12 @@
 </div>
 {#if map && loaded && route}
   <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
-  <MapBuses {map} buses={route.buses} />
+  <MapBuses
+    {map}
+    buses={route.buses}
+    whole={route.whole}
+    padding={FRAME_PADDING_PX[layout]}
+  />
 {/if}
 {#if onsearch}
   <button

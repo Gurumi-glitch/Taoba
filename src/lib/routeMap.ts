@@ -36,11 +36,14 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 export type StopName = Pick<RouteStop, "stopId" | "name"> & { here: boolean };
 
+type Bounds = [southWest: [number, number], northEast: [number, number]];
+
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
-  bounds: [southWest: [number, number], northEast: [number, number]] | null;
+  bounds: Bounds | null;
+  whole: Bounds | null;
   row: string | null;
 };
 
@@ -99,6 +102,30 @@ export function routeColours(
 
 const APPROACHING_SHOWN = 2;
 
+function freshnessAfter(vehicle: Vehicle, elapsedS: number): Freshness {
+  return freshnessOf((vehicle.positionAgeS + elapsedS) * MS_PER_SECOND);
+}
+
+function approaching({
+  direction,
+  stopId,
+  elapsedS,
+}: {
+  direction: Direction;
+  stopId: StopId;
+  elapsedS: number;
+}): Vehicle[] {
+  const here = direction.stops.findIndex((s) => s.stopId === stopId);
+  const before = direction.vehicles.filter(
+    (v) =>
+      v.afterStop !== null &&
+      v.afterStop < here &&
+      freshnessAfter(v, elapsedS) !== "stale",
+  );
+  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
+  return before.slice(0, APPROACHING_SHOWN);
+}
+
 export function approachingBuses({
   direction,
   stopId,
@@ -112,21 +139,15 @@ export function approachingBuses({
   colour: RouteColour;
   elapsedS: number;
 }): MapBus[] {
-  const here = direction.stops.findIndex((s) => s.stopId === stopId);
-  const before = direction.vehicles.flatMap((v) =>
-    v.afterStop !== null && v.afterStop < here ? [v] : [],
-  );
-  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
-  const shown = before.flatMap((v) => {
+  return approaching({ direction, stopId, elapsedS }).flatMap((v) => {
     const bus = mapBus({
       chip: routeNo,
       position: v.position,
-      freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+      freshness: freshnessAfter(v, elapsedS),
       bounds: null,
     });
     return bus ? [{ ...bus, colour: bus.old ? null : colour }] : [];
   });
-  return shown.slice(0, APPROACHING_SHOWN);
 }
 
 export function rowMap({
@@ -167,6 +188,7 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
+    whole: null,
     row: rowKey({ routeId, stopId }),
   };
 }
@@ -190,6 +212,7 @@ export function routeShape({
   here?: StopId;
 }): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const whole = boundsOf(selected.flatMap((l) => l.points));
   return {
     lines: {
       type: "FeatureCollection",
@@ -207,9 +230,23 @@ export function routeShape({
         properties: { stopId: s.stopId, name: s.name, here: s.stopId === here },
       })),
     },
-    bounds: boundsOf(selected.flatMap((l) => l.points)),
+    bounds: here ? (stopFrame({ direction, here }) ?? whole) : whole,
+    whole,
     row: null,
   };
+}
+
+function stopFrame({
+  direction,
+  here,
+}: {
+  direction: Direction;
+  here: StopId;
+}): RouteMap["bounds"] {
+  const stop = direction.stops.find((s) => s.stopId === here);
+  if (!stop) return null;
+  const buses = approaching({ direction, stopId: here, elapsedS: 0 });
+  return boundsOf([stop.position, ...buses.map((v) => v.position)]);
 }
 
 export function routeBuses({
@@ -226,10 +263,23 @@ export function routeBuses({
       mapBus({
         chip: v.plate,
         position: v.position,
-        freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+        freshness: freshnessAfter(v, elapsedS),
         bounds,
       }) ?? [],
   );
+}
+
+const PLATES_ABOVE_WHOLE_ZOOM = 2;
+
+export function showsPlates({
+  zoom,
+  wholeZoom,
+}: {
+  zoom: number;
+  wholeZoom: number | undefined;
+}): boolean {
+  if (wholeZoom === undefined) return true;
+  return zoom >= wholeZoom + PLATES_ABOVE_WHOLE_ZOOM;
 }
 
 export const EMPTY: FeatureCollection<never, never> = {

@@ -627,6 +627,7 @@ function showRoute(
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: null,
+    whole: null,
     row: null,
     ...parts,
   };
@@ -671,6 +672,38 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("a route's buses show plates from two zooms above the whole-route zoom, icons below", async () => {
+  const whole: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const { view, map } = showRoute({
+    whole,
+    buses: [busAt("EAL-0565", 121.3), busAt("698-U7", 121.31)],
+  });
+  if (!map) throw new Error("no map");
+  const fits = vi.fn(() => ({ zoom: 13 }));
+  map.cameraForBounds = fits;
+  const drawnAt = async (zoom: number) => {
+    map.camera = { ...map.camera, zoom };
+    map.fire("move");
+    await tick();
+    const icons = view.container.querySelectorAll(".tb-bus.icon");
+    return {
+      plates: chipsShown(view.container),
+      bubbles: bubbles(view.container).length,
+      icons: icons.length,
+    };
+  };
+
+  expect(await drawnAt(14.9)).toEqual({ plates: [], bubbles: 0, icons: 2 });
+  expect(await drawnAt(15)).toMatchObject({
+    plates: ["EAL-0565", "698-U7"],
+    icons: 0,
+  });
+  expect(fits).toHaveBeenCalledWith(whole, expect.anything());
 });
 
 test("buses off the map merge into no bubble on it", async () => {
@@ -779,6 +812,7 @@ test("a map move between closing a route and the next frame does not throw", asy
           stops: { type: "FeatureCollection", features: [] },
           buses: [busAt("EAL-0565", 121.3)],
           bounds: null,
+          whole: null,
           row: null,
         },
         open: { kind: "route" },
@@ -862,6 +896,7 @@ test("switching Direction swaps the names", async () => {
     },
     buses: [],
     bounds: null,
+    whole: null,
     row: null,
   };
   await tick();
@@ -1213,6 +1248,7 @@ test("回到我的位置 without a fix still returns to the camera before the fr
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: ROW_FRAME,
+    whole: null,
     row: ROW,
   };
   await tick();

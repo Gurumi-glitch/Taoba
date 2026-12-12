@@ -4,13 +4,25 @@
   import {
     mergeChips,
     overlaps,
+    showsPlates,
     type Box,
     type Bubble,
     type MapBus,
     type PlacedChip,
+    type RouteMap,
   } from "./routeMap";
 
-  let { map, buses }: { map: Map; buses: MapBus[] } = $props();
+  let {
+    map,
+    buses,
+    whole,
+    padding,
+  }: {
+    map: Map;
+    buses: MapBus[];
+    whole: RouteMap["whole"];
+    padding: number;
+  } = $props();
 
   type Placed = PlacedChip & { bus: MapBus; at: number };
 
@@ -18,6 +30,7 @@
   let probe: HTMLElement;
   let placed = $state<Placed[]>([]);
   let bubbles = $state<Bubble<Placed>[]>([]);
+  let plates = $state(true);
 
   type Size = { width: number; height: number };
 
@@ -56,12 +69,18 @@
     };
   }
 
-  function layout(shown: MapBus[]): void {
+  function zoomFitting(extent: RouteMap["whole"]): number | undefined {
+    return extent ? map.cameraForBounds(extent, { padding })?.zoom : undefined;
+  }
+
+  function layout(shown: MapBus[], extent: RouteMap["whole"]): void {
     const area = freeArea();
     const chipsNow = shown.map(place);
     const inView = chipsNow.filter((c) => overlaps(c.box, area));
     placed = chipsNow;
-    bubbles = mergeChips({ chips: inView, area, spacing });
+    const wholeZoom = zoomFitting(extent);
+    plates = showsPlates({ zoom: map.getZoom(), wholeZoom });
+    bubbles = plates ? mergeChips({ chips: inView, area, spacing }) : [];
   }
 
   const inRouteOrder = $derived(
@@ -76,7 +95,8 @@
 
   $effect(() => {
     const shown = buses;
-    const relayout = () => layout(shown);
+    const extent = whole;
+    const relayout = () => layout(shown, extent);
     const remeasure = () => {
       measure();
       relayout();
@@ -99,12 +119,24 @@
       class={["tb-bus chip", bus.colour]}
       class:is-old={bus.old}
       class:hang-right={bus.anchor === "right"}
-      class:merged={hidden.has(i)}
+      class:merged={hidden.has(i) || !plates}
       style:transform="translate({placed[i]?.x ?? 0}px, {placed[i]?.y ?? 0}px)"
     >
       <BusIcon />{bus.chip}
     </span>
   {/each}
+  {#if !plates}
+    {#each buses as bus, i (i)}
+      <span
+        class={["tb-bus is-merged at icon", bus.colour]}
+        class:is-old={bus.old}
+        style:transform="translate({placed[i]?.x ?? 0}px, {placed[i]?.y ??
+          0}px)"
+      >
+        <BusIcon />
+      </span>
+    {/each}
+  {/if}
   {#each inRouteOrder as bubble, i (i)}
     <div
       class="tb-busbubble bubble at"
@@ -145,6 +177,9 @@
   }
   .chip {
     translate: 0 -50%;
+  }
+  .icon {
+    translate: -50% -50%;
   }
   .chip.hang-right {
     translate: -100% -50%;

@@ -121,9 +121,18 @@
     ontimetable({ days: times.days, origin, destination });
   }
 
-  const shape = $derived(
-    direction ? routeShape({ direction, lines, here: target.fromStop }) : null,
-  );
+  let firstFrame: { routeId: RouteId; bounds: RouteMap["bounds"] } | null =
+    null;
+  const shape = $derived.by(() => {
+    if (!direction) return null;
+    const { routeId } = direction;
+    const next = routeShape({ direction, lines, here: target.fromStop });
+    if (firstFrame?.routeId !== routeId && next.bounds) {
+      firstFrame = { routeId, bounds: next.bounds };
+    }
+    const kept = firstFrame?.routeId === routeId ? firstFrame.bounds : null;
+    return { ...next, bounds: kept ?? next.bounds };
+  });
   let drawnBuses: MapBus[] = [];
   const buses = $derived.by(() => {
     const next =
