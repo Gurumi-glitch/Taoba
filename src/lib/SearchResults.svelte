@@ -1,24 +1,13 @@
-<script lang="ts" module>
-  import type { ListedRoute } from "./bindings/ipc";
-
-  export function folded(text: string): string {
-    return text.toUpperCase().replaceAll("臺", "台");
-  }
-
-  export function byNumber(a: ListedRoute, b: ListedRoute): number {
-    return a.routeNo.localeCompare(b.routeNo, "zh-Hant", { numeric: true });
-  }
-</script>
-
 <script lang="ts">
   import { isCommandError, routes, stations } from "./api";
-  import type { ListedStation, StopId } from "./bindings/ipc";
+  import type { ListedRoute, ListedStation, StopId } from "./bindings/ipc";
   import {
     forgetAllSearches,
     forgetSearch,
     recentSearches,
     rememberSearch,
   } from "./recent";
+  import { byNumber, folded } from "./routeNumbers";
 
   let {
     query,

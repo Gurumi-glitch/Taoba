@@ -2,7 +2,7 @@
   import { isCommandError, routes } from "./api";
   import type { Favorite, ListedRoute } from "./bindings/ipc";
   import { recentRoutes } from "./recent";
-  import { byNumber, folded } from "./SearchResults.svelte";
+  import { byNumber, folded } from "./routeNumbers";
 
   let {
     favorites,
