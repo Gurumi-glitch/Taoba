@@ -852,6 +852,39 @@ test("a fix worse than 500 m counts as no location", async () => {
   expect(nearbyAsks()).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 });
 
+test("on a desktop the Station's ‹ 返回 works like Esc", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  const back = screen.getByRole("button", { name: "返回" });
+  expect(back.title).toBe("返回（Esc）");
+  await fireEvent.click(back);
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
+});
+
+test("on a desktop the Route's ‹ 返回 works like Esc", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await openT105();
+
+  const back = screen.getByRole("button", { name: "返回" });
+  expect(back.title).toBe("返回（Esc）");
+  await fireEvent.click(back);
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "往 桃園區公所" })).toBeNull();
+});
+
 test("on a desktop the 附近 tab closes the Station", async () => {
   window.innerWidth = 1280;
   render(App);
@@ -860,7 +893,6 @@ test("on a desktop the 附近 tab closes the Station", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
-  expect(screen.queryByRole("button", { name: "回到附近" })).toBeNull();
   await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
 
   expect(
@@ -1075,7 +1107,7 @@ test("the search box on a picked Station brings the results back", async () => {
   expect(await searchFor("中正")).toContain("中正東山路口");
 });
 
-test("on a desktop a Station picked from search keeps the tabs, no back", async () => {
+test("on a desktop a Station picked from search keeps the tabs", async () => {
   window.innerWidth = 1280;
   render(App);
   await searchFor("東山");
@@ -1084,7 +1116,6 @@ test("on a desktop a Station picked from search keeps the tabs, no back", async 
 
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
   expect(screen.getByRole("tab", { name: "附近" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "回到搜尋結果" })).toBeNull();
   await fireEvent.click(screen.getByRole("tab", { name: "附近" }));
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
@@ -1606,6 +1637,20 @@ async function openT105(): Promise<void> {
   );
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 }
+
+test("Esc clears a Stop picked on the route before it closes the route", async () => {
+  render(App);
+  await openT105();
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園火車站/ }));
+
+  await pressEsc();
+  expect(screen.getByRole("heading", { name: "往 桃園區公所" })).toBeTruthy();
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
 
 test("the times row opens the timetable full height; back returns to the route", async () => {
   render(App);
