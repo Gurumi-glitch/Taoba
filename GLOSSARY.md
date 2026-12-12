@@ -69,9 +69,9 @@ When a **Trip** is due at a **Stop** according to the timetable, with no
 
 **Wait** (候車):
 A rider's choice to watch one **Stop** in one **Direction**, kept until the
-rider ends it or the Taipei date changes. One **Wait** at a time. It follows
-the **Stop**, never a plate: each read shows that **Stop**'s **Backing
-vehicle**, so a missed bus hands over to the next one.
+rider ends it or the app starts on a later Taipei date. One **Wait** at a
+time. It follows the **Stop**, never a plate: each read shows that **Stop**'s
+**Backing vehicle**, so a missed bus hands over to the next one.
 _Avoid_: tracking, trip (a **Trip** is a scheduled run)
 
 **Boarding stop** (上車站):
