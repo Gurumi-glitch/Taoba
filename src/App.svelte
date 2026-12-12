@@ -406,6 +406,23 @@
   </div>
 {/snippet}
 
+{#snippet tabs()}
+  <div class="tb-tabs" role="tablist">
+    {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
+      <button
+        class="tb-tab"
+        class:is-active={tab === id}
+        type="button"
+        role="tab"
+        aria-selected={tab === id}
+        onclick={() => showTab(id)}
+      >
+        {name}
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
 {#snippet content()}
   {#if route}
     <RouteView
@@ -424,21 +441,8 @@
       onstation={openStationAt}
     />
   {:else}
-    {#if layout === "desktop" || (!searching && openStation === null)}
-      <div class="tb-tabs" role="tablist">
-        {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
-          <button
-            class="tb-tab"
-            class:is-active={tab === id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            onclick={() => showTab(id)}
-          >
-            {name}
-          </button>
-        {/each}
-      </div>
+    {#if layout === "desktop"}
+      {@render tabs()}
     {/if}
     {#if favoritesError}
       <p class="body-sm message">{favoritesError}</p>
@@ -516,12 +520,13 @@
     />
   </div>
   {#if layout === "phone"}
-    <div class="search-over-map">{@render searchBox()}</div>
+    <div class="tb-top search-over-map">{@render searchBox()}</div>
     <Sheet
       label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
       bind:stop={sheetStop}
       bind:height={sheetHeight}
       bind:scroller={sheetList}
+      head={!route && !searching && openStation === null ? tabs : undefined}
     >
       {@render content()}
     </Sheet>
@@ -560,8 +565,8 @@
   }
   .search-over-map {
     position: absolute;
-    top: var(--space-4);
-    left: var(--space-4);
-    right: var(--space-4);
+    top: 0;
+    left: 0;
+    right: 0;
   }
 </style>

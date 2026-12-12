@@ -7,6 +7,8 @@
   import { dataAge, freshnessOf } from "./EtaCell.svelte";
   import { MS_PER_SECOND } from "./units";
 
+  const EBUS_LIVE_CACHE_MS = 20_000;
+
   let {
     updatedAt,
     now,
@@ -24,9 +26,15 @@
   const ageS = $derived(
     Math.floor(Math.max(0, now - updatedAt) / MS_PER_SECOND),
   );
-  const fresh = $derived(freshnessOf(ageS * MS_PER_SECOND) === "fresh");
+  const ageMs = $derived(ageS * MS_PER_SECOND);
+  const fresh = $derived(freshnessOf(ageMs) === "fresh");
   const failed = $derived(error !== null && (updatedAt === 0 || !fresh));
-  const age = $derived(`${ageS} 秒前更新`);
+  let answeredFor = $state<number | null>(null);
+  const age = $derived(
+    answeredFor === updatedAt && ageMs < EBUS_LIVE_CACHE_MS
+      ? "剛更新過"
+      : `${ageS} 秒前更新`,
+  );
   const shown = $derived(`顯示 ${dataAge(ageS)}`);
   const shownAge = $derived(
     updatedAt === 0
@@ -34,6 +42,11 @@
       : shown + (error?.kind === "formatChanged" ? " · 不會自動重試" : ""),
   );
   const staleLine = $derived(shown + (loading ? "，更新中" : ""));
+
+  function refresh(): void {
+    if (ageMs < EBUS_LIVE_CACHE_MS) answeredFor = updatedAt;
+    else onretry?.();
+  }
 </script>
 
 {#snippet refreshIcon()}
@@ -67,22 +80,27 @@
     </button>
   </div>
 {:else if updatedAt === 0}
-  <div class="tb-status is-loading">
+  <div class="tb-status is-loading" aria-busy="true">
     {@render refreshIcon()}<span>更新中</span><span class="tb-src">
       {SOURCE}
     </span>
   </div>
 {:else if !fresh}
-  <div class="tb-status is-stale" class:is-loading={loading}>
-    {#if loading}
-      {@render refreshIcon()}
-    {/if}
-    <span>{staleLine}</span>
-  </div>
+  <button
+    class="tb-status is-stale"
+    class:is-loading={loading}
+    type="button"
+    aria-busy={loading}
+    onclick={refresh}
+  >
+    {@render refreshIcon()}<span>{staleLine}</span>
+  </button>
 {:else}
-  <div class="tb-status">
-    <span>{age}</span><span>{SOURCE}</span>
-  </div>
+  <button class="tb-status" type="button" onclick={refresh}>
+    {@render refreshIcon()}<span>{age}</span><span class="tb-src">
+      {SOURCE}
+    </span>
+  </button>
 {/if}
 
 <style>

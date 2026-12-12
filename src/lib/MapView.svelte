@@ -557,7 +557,10 @@
   }
   .search-area.below-search {
     --search-box-height: 48px;
-    top: calc(var(--space-4) + var(--search-box-height) + var(--space-2));
+    top: calc(
+      env(safe-area-inset-top) + var(--space-2) + var(--search-box-height) +
+        var(--space-2)
+    );
   }
   .locate {
     position: absolute;
