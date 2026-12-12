@@ -90,7 +90,7 @@
   <nav class="tb-bottom-safe nav" aria-label={NAV_LABEL}>
     {#each TABS as id (id)}
       <button
-        class="item"
+        class="label item"
         class:active={tab === id}
         type="button"
         aria-current={tab === id ? "page" : undefined}
@@ -132,10 +132,6 @@
     border: 0;
     background: none;
     color: var(--ink-muted);
-    font: inherit;
-    font-size: 14px;
-    line-height: 20px;
-    font-weight: 500;
     cursor: pointer;
   }
   .item.active {

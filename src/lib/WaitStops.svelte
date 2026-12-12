@@ -4,34 +4,37 @@
   import EtaCell, { positionAge } from "./EtaCell.svelte";
   import type { LiveAnswer } from "./liveAnswer.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
-  import type { Following, Wait } from "./wait";
+  import {
+    busAgeS,
+    followedBus,
+    stopsLeftTo,
+    type Boarding,
+    type Following,
+  } from "./wait";
 
   let {
-    wait,
     live,
+    boarding,
     following,
     onstop,
   }: {
-    wait: Wait;
     live: LiveAnswer<Route>;
+    boarding: Boarding | null;
     following: Following;
     onstop: (stop: RouteStop) => void;
   } = $props();
 
   const STOPS_BEHIND = 2;
+  const IN_VIEW: ScrollIntoViewOptions = { block: "nearest" };
 
   type Place = "passed" | "ahead" | "here";
   type Item =
     | { kind: "stop"; key: string; stop: RouteStop; place: Place }
     | { kind: "bus"; key: string; line: string; sub: string };
 
-  const direction = $derived(
-    live.answer?.directions.find((d) => d.routeId === wait.routeId),
-  );
-  const here = $derived(
-    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
-  );
-  const followed = $derived(following.departed ?? following.bus);
+  const direction = $derived(boarding?.direction);
+  const here = $derived(boarding?.index ?? -1);
+  const followed = $derived(followedBus(following));
   const after = $derived(followed?.afterStop ?? null);
 
   const bus: Item | null = $derived.by(() => {
@@ -40,11 +43,12 @@
     const end = after < here ? here : direction.stops.length - 1;
     const toward = direction.stops[end];
     if (!passed || !toward) return null;
-    const ageS = followed.positionAgeS + live.elapsedS;
+    const ageS = busAgeS(followed, live.elapsedS);
+    const left = stopsLeftTo({ left: end - after, name: toward.name });
     return {
       kind: "bus",
       key: `bus:${followed.plate}`,
-      line: `${followed.plate} · 還有 ${end - after} 站到 ${toward.name}`,
+      line: `${followed.plate} · ${left}`,
       sub: `已過 ${passed.name} · ${positionAge(ageS)}`,
     };
   });
@@ -55,7 +59,7 @@
   }
 
   const items: Item[] = $derived.by(() => {
-    if (!direction || here < 0) return [];
+    if (!direction) return [];
     const next = after === null ? here : after + 1;
     const first = Math.max(0, next - STOPS_BEHIND);
     return direction.stops.slice(first).flatMap((stop, j): Item[] => {
@@ -69,12 +73,22 @@
       return i === after && bus ? [item, bus] : [item];
     });
   });
+
+  let list = $state<HTMLElement>();
+  let scrolled = false;
+
+  $effect(() => {
+    if (scrolled || !list || items.length === 0) return;
+    scrolled = true;
+    list.querySelector(".here")?.scrollIntoView(IN_VIEW);
+    list.querySelector(".bus")?.scrollIntoView(IN_VIEW);
+  });
 </script>
 
 {#if !live.answer}
   <SkeletonRows />
 {/if}
-<ol class="stops" aria-label="沿途站牌">
+<ol class="stops" aria-label="沿途站牌" bind:this={list}>
   {#each items as item (item.key)}
     {#if item.kind === "stop"}
       <li
@@ -86,7 +100,7 @@
             <span class="track"></span>
             <span
               class="tb-stopdot"
-              class:is-route={item.place === "ahead"}
+              class:is-route={item.place !== "here"}
               class:is-here={item.place === "here"}
             ></span>
           </span>
@@ -99,11 +113,13 @@
           {#if item.place === "passed"}
             <span class="tb-dest">已過</span>
           {:else if followed && item.stop.vehiclePlate === followed.plate}
-            <EtaCell
-              eta={item.stop.eta}
-              ageS={live.elapsedS}
-              check={item.stop.check}
-            />
+            <span class="cell" class:heading={item.place === "ahead"}>
+              <EtaCell
+                eta={item.stop.eta}
+                ageS={live.elapsedS}
+                check={item.stop.check}
+              />
+            </span>
           {/if}
         </button>
       </li>
@@ -124,7 +140,7 @@
 
 <style>
   .stops {
-    --dot-col: 24px;
+    --dot-col: var(--space-6);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -164,7 +180,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 4px;
+    width: var(--space-1);
     background: var(--brand);
   }
   .passed .track {
@@ -181,8 +197,6 @@
     position: relative;
   }
   .passed .tb-stopdot {
-    width: 12px;
-    height: 12px;
     border-color: var(--line-strong);
   }
   .name {
@@ -199,24 +213,27 @@
   .here .name {
     font-weight: 700;
   }
-  .ahead :global(.tb-eta .tb-eta-big) {
-    font-size: 16px;
-    line-height: 24px;
+  .cell {
+    display: contents;
+  }
+  .heading :global(.tb-eta .tb-eta-big) {
+    font-size: inherit;
+    line-height: inherit;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: var(--space-6);
+    height: var(--space-6);
     border-radius: var(--radius-round);
     background: var(--live);
     color: var(--surface);
     box-shadow: var(--shadow-float);
   }
   .chip :global(svg) {
-    width: 16px;
-    height: 16px;
+    width: var(--space-4);
+    height: var(--space-4);
   }
   .bus .tb-row-main {
     gap: 0;

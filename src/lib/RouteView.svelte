@@ -23,30 +23,29 @@
 </script>
 
 <script lang="ts">
-  import { commandErrorOf, route, routeLine, timetable } from "./api";
-  import type {
-    RouteLine,
-    RouteStop,
-    Timetable,
-    Vehicle,
-  } from "./bindings/ipc";
+  import { commandErrorOf, route, timetable } from "./api";
+  import type { RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
-  import {
-    routeBuses,
-    routeShape,
-    type MapBus,
-    type RouteMap,
-  } from "./routeMap";
+  import { liveRouteMap } from "./liveRouteMap.svelte";
+  import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
   import TimesRow, { type Times } from "./TimesRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
-  import { isWaitingAt, type Wait } from "./wait";
+  import {
+    backingBus,
+    boardingOf,
+    freshBus,
+    isWaitingAt,
+    passedLine,
+    plateLine,
+    type Wait,
+  } from "./wait";
 
   const PICK_HINT = "點下方站牌，選你上車的站";
 
@@ -69,24 +68,11 @@
   } = $props();
 
   const live = new LiveAnswer<Route>();
-  let lines = $state<RouteLine[]>([]);
-  const showListWithoutLine = () => {};
   const group = $derived(target.routeGroup);
 
-  $effect(() => {
-    let current = true;
-    const stop = live.start(
-      (priority) => route(group, priority),
-      ROUTE_REFRESH_MS,
-    );
-    routeLine(group).then((result) => {
-      if (current) lines = result;
-    }, showListWithoutLine);
-    return () => {
-      current = false;
-      stop();
-    };
-  });
+  $effect(() =>
+    live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
+  );
 
   $effect(() => {
     shown = live.answer;
@@ -131,36 +117,16 @@
     ontimetable({ days: times.days, origin, destination });
   }
 
-  type Frame = Pick<RouteMap, "bounds" | "closer"> & { routeId: RouteId };
-  let firstFrame: Frame | null = null;
-  const shape = $derived.by(() => {
-    if (!direction) return null;
-    const { routeId } = direction;
-    const next = routeShape({ direction, lines, here: target.fromStop });
-    if (firstFrame?.routeId !== routeId && next.bounds) {
-      firstFrame = { routeId, bounds: next.bounds, closer: next.closer };
-    }
-    if (firstFrame?.routeId !== routeId) return next;
-    return { ...next, bounds: firstFrame.bounds, closer: firstFrame.closer };
-  });
-  let drawnBuses: MapBus[] = [];
-  const buses = $derived.by(() => {
-    const next =
-      direction && shape
-        ? routeBuses({
-            vehicles: direction.vehicles,
-            elapsedS: live.elapsedS,
-            bounds: shape.bounds,
-          })
-        : [];
-    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
-      drawnBuses = next;
-    }
-    return drawnBuses;
-  });
+  const drawn = liveRouteMap(() => ({
+    group,
+    direction: direction ?? null,
+    here: target.fromStop,
+    vehicles: direction?.vehicles ?? [],
+    elapsedS: live.elapsedS,
+  }));
 
   $effect(() => {
-    map = shape ? { ...shape, buses } : null;
+    map = drawn.current;
   });
 
   type StopItem = {
@@ -213,6 +179,17 @@
         }
       : null,
   );
+  const backed = $derived.by(() => {
+    const boarding = live.answer && next && boardingOf(live.answer, next);
+    if (!boarding) return null;
+    const { freshness } = live;
+    const bus = freshBus({ bus: backingBus(boarding), freshness });
+    return bus && { boarding, bus };
+  });
+  const minePlate = $derived(
+    backed && plateLine({ bus: backed.bus, elapsedS: live.elapsedS }),
+  );
+  const minePassed = $derived(backed && passedLine(backed));
   const waitButton = $derived.by(() => {
     if (next && isWaitingAt(wait, next)) {
       return { label: "等候中 ›", primary: false };
@@ -261,6 +238,19 @@
             check={mine.stop.check}
             aging={mine.aging}
           />
+          {#if minePlate}
+            <div class="mine-bus">
+              <span
+                class="body-sm plate"
+                class:old={live.freshness !== "fresh"}
+              >
+                {minePlate}
+              </span>
+              {#if minePassed}
+                <span class="body-sm muted">{minePassed}</span>
+              {/if}
+            </div>
+          {/if}
         </div>
       {/if}
       <button
@@ -329,6 +319,25 @@
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
+  }
+  .mine-eta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .mine-bus {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .plate {
+    color: var(--ink);
+  }
+  .plate.old {
+    color: var(--idle);
+  }
+  .muted {
+    color: var(--ink-muted);
   }
   .mine-eta :global(.tb-eta) {
     align-items: flex-start;

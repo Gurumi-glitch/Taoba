@@ -49,6 +49,7 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import { LiveAnswer } from "./lib/liveAnswer.svelte";
+  import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
@@ -72,7 +73,9 @@
   import StationView from "./lib/StationView.svelte";
   import ViewHead from "./lib/ViewHead.svelte";
   import {
+    boardingOf,
     follow,
+    followedBus,
     forgetWait,
     isWaitingAt,
     NOT_FOLLOWING,
@@ -147,18 +150,30 @@
   });
 
   const launchWait = savedWait();
+  if (!launchWait) forgetWait();
   let wait = $state<Wait | null>(launchWait);
   let waitLive = $state.raw(new LiveAnswer<Route>());
-  let waitMap = $state.raw<RouteMap | null>(null);
   let tab = $state<Tab | null>(launchWait ? "wait" : null);
+  const boarding = $derived(
+    wait && waitLive.answer ? boardingOf(waitLive.answer, wait) : null,
+  );
   let followedBefore = NOT_FOLLOWING;
   const following = $derived.by(() => {
-    const route = waitLive.answer;
-    followedBefore =
-      wait && route
-        ? follow({ route, wait, before: followedBefore })
-        : NOT_FOLLOWING;
+    followedBefore = boarding
+      ? follow({ boarding, before: followedBefore })
+      : NOT_FOLLOWING;
     return followedBefore;
+  });
+  const waitMap = liveRouteMap(() => {
+    if (!wait) return null;
+    const bus = followedBus(following);
+    return {
+      group: wait.routeGroup,
+      direction: boarding?.direction ?? null,
+      here: wait.stopId,
+      vehicles: bus ? [bus] : [],
+      elapsedS: waitLive.elapsedS,
+    };
   });
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
@@ -347,8 +362,10 @@
 
   function openWaitStops(): void {
     cover("waitStops");
+    sheetStop = "half";
+    const list = scroller();
+    if (list) list.scrollTop = 0;
     waitStopsOpen = true;
-    void restore({ sheet: "half", scrollTop: 0 });
   }
 
   function clearWaitStops(): void {
@@ -699,7 +716,12 @@
 {/snippet}
 
 {#snippet settingsHead()}
-  <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
+  <ViewHead
+    backLabel="返回"
+    {layout}
+    onback={() => close("settings")}
+    title="設定"
+  />
 {/snippet}
 
 {#snippet tabHead()}
@@ -758,6 +780,7 @@
     <TimetableHead
       routeNo={route.routeNo}
       {timetable}
+      {layout}
       onback={() => close("timetable")}
     />
   {/if}
@@ -830,15 +853,15 @@
         {@render (waitStopsOpen ? waitStopsHead : waitHead)()}
       {/if}
       {#if waitStopsOpen}
-        <WaitStops {wait} live={waitLive} {following} onstop={pickStop} />
+        <WaitStops live={waitLive} {boarding} {following} onstop={pickStop} />
       {:else}
         <WaitCard
           {wait}
           live={waitLive}
+          {boarding}
           {following}
           onstops={openWaitStops}
           onend={endWait}
-          bind:map={waitMap}
         />
       {/if}
     {:else if openStation === null && tab === "wait"}
@@ -901,7 +924,7 @@
         {onmove}
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
-        route={route ? routeMap : waitShown ? waitMap : rowBus}
+        route={route ? routeMap : waitShown ? waitMap.current : rowBus}
         open={opened}
         picked={pickedStop}
       />

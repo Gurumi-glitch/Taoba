@@ -19,7 +19,7 @@
 
 {#if view}
   <div class="line">
-    <span class={["tb-eta", "eta", !unchecked && view.state]}>
+    <span class={["tb-eta", "hero", !unchecked && view.state]}>
       {#if view.badge}
         <span class="tb-badge scaled">{view.big}</span>
       {:else}
@@ -59,7 +59,7 @@
 {/if}
 
 <style>
-  .eta {
+  .hero {
     align-items: flex-start;
     margin: 0;
     padding: 0;
@@ -71,21 +71,21 @@
     align-items: center;
     gap: var(--space-3);
   }
-  .tb-eta.eta .tb-eta-big.scaled {
+  .tb-eta.hero .tb-eta-big.scaled {
     font-size: 56px;
     line-height: 60px;
   }
-  .tb-eta.eta .tb-badge.scaled {
+  .tb-eta.hero .tb-badge.scaled {
     padding: 0 var(--space-3);
     font-size: 40px;
     line-height: 56px;
   }
-  .tb-eta.eta.is-idle .tb-eta-big.scaled {
+  .tb-eta.hero.is-idle .tb-eta-big.scaled {
     font-size: 40px;
     line-height: 52px;
   }
-  .tb-eta.eta.is-sched .tb-eta-big.scaled,
-  .tb-eta.eta.is-cancel .tb-eta-big.scaled {
+  .tb-eta.hero.is-sched .tb-eta-big.scaled,
+  .tb-eta.hero.is-cancel .tb-eta-big.scaled {
     padding: 0 var(--space-2);
     font-size: 40px;
     line-height: 48px;

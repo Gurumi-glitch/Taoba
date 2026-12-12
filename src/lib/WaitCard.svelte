@@ -1,33 +1,37 @@
 <script lang="ts">
-  import { routeLine } from "./api";
-  import type { Eta, Route, RouteLine } from "./bindings/ipc";
-  import { ago, etaView, positionAge } from "./EtaCell.svelte";
+  import type { Eta, Route, Vehicle } from "./bindings/ipc";
+  import { ago, etaView } from "./EtaCell.svelte";
   import { now, type LiveAnswer } from "./liveAnswer.svelte";
-  import {
-    routeBuses,
-    routeShape,
-    type MapBus,
-    type RouteMap,
-  } from "./routeMap";
   import UpdateStatus from "./UpdateStatus.svelte";
-  import { nextBehind, progressOf, type Following, type Wait } from "./wait";
+  import {
+    busAgeS,
+    freshBus,
+    nextLine,
+    passedLine,
+    plateLine,
+    progressOf,
+    stopsLeftTo,
+    type Boarding,
+    type Following,
+    type Wait,
+  } from "./wait";
   import WaitEta from "./WaitEta.svelte";
   import WaitTrack, { type Track } from "./WaitTrack.svelte";
 
   let {
     wait,
     live,
+    boarding,
     following,
     onstops,
     onend,
-    map = $bindable(null),
   }: {
     wait: Wait;
     live: LiveAnswer<Route>;
+    boarding: Boarding | null;
     following: Following;
     onstops: () => void;
     onend: () => void;
-    map?: RouteMap | null;
   } = $props();
 
   const STOP_MISSING = "這條路線現在沒有這個站牌";
@@ -40,93 +44,41 @@
   const TRACK_MAX_STOPS = 8;
   const PASSED_SHOWN_ON_ARRIVAL = 4;
 
-  const direction = $derived(
-    live.answer?.directions.find((d) => d.routeId === wait.routeId),
+  const stop = $derived(boarding?.stop);
+  const bus = $derived(
+    freshBus({ bus: following.bus, freshness: live.freshness }),
   );
-  const index = $derived(
-    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
-  );
-  const stop = $derived(direction?.stops[index]);
-  const bus = $derived(following.bus);
   const departedLine = $derived(
     following.departed &&
       `${following.departed.plate} 剛離開 ${wait.stopName}・`,
   );
   const old = $derived(live.freshness !== "fresh");
-  const busAgeS = $derived(bus ? bus.positionAgeS + live.elapsedS : 0);
-  const plateLine = $derived(
-    bus && `車牌 ${bus.plate} · ${positionAge(busAgeS)}`,
-  );
-  const progress = $derived(
-    direction && bus ? progressOf({ direction, index, bus }) : null,
-  );
+  const backed = $derived(boarding && bus ? { boarding, bus } : null);
+  const plate = $derived(bus && plateLine({ bus, elapsedS: live.elapsedS }));
   const announcement = $derived(
     stop && ANNOUNCED.includes(stop.eta.kind) ? etaView(stop.eta).big : "",
   );
   const arrived = $derived(stop?.eta.kind === "atStop");
-  const passedLine = $derived(
-    !arrived &&
-      progress &&
-      `已過 ${progress.passed} · 還有 ${progress.left} 站`,
-  );
-  const nextLine = $derived.by(() => {
-    const next = direction && bus && nextBehind({ direction, index, bus });
-    return next && `${next.plate}・還有 ${next.left} 站`;
-  });
+  const passed = $derived(backed && passedLine(backed));
+  const next = $derived(backed && nextLine(backed));
   const track: Track | null = $derived.by(() => {
-    if (!stop || !bus) return null;
+    if (!backed) return null;
+    const { boarding, bus } = backed;
+    const name = boarding.stop.name;
     if (arrived) {
-      const dots = Math.min(index, PASSED_SHOWN_ON_ARRIVAL);
-      return { dots, arrived, old, label: aged(`車正在進${stop.name}`) };
+      const dots = Math.min(boarding.index, PASSED_SHOWN_ON_ARRIVAL);
+      return { dots, arrived, old, label: aged(bus, `車正在進${name}`) };
     }
+    const progress = progressOf(backed);
     if (!progress || progress.left > TRACK_MAX_STOPS) return null;
-    const { passed, left } = progress;
-    const label = aged(`車在${passed}之後，還有 ${left} 站到${stop.name}`);
-    return { dots: left, arrived, old, label };
+    const { left } = progress;
+    const label = `車在${progress.passed}之後，${stopsLeftTo({ left, name })}`;
+    return { dots: left, arrived, old, label: aged(bus, label) };
   });
 
-  function aged(label: string): string {
-    return old ? `${ago(busAgeS)}，${label}` : label;
+  function aged(bus: Vehicle, label: string): string {
+    return old ? `${ago(busAgeS(bus, live.elapsedS))}，${label}` : label;
   }
-
-  let lines = $state<RouteLine[]>([]);
-  const showCardWithoutLine = () => {};
-
-  $effect(() => {
-    let current = true;
-    routeLine(wait.routeGroup).then((result) => {
-      if (current) lines = result;
-    }, showCardWithoutLine);
-    return () => {
-      current = false;
-    };
-  });
-
-  let firstFrame: Pick<RouteMap, "bounds" | "closer"> | null = null;
-  const shape = $derived.by(() => {
-    if (!direction) return null;
-    const next = routeShape({ direction, lines, here: wait.stopId });
-    if (!firstFrame && next.bounds) {
-      firstFrame = { bounds: next.bounds, closer: next.closer };
-    }
-    return firstFrame ? { ...next, ...firstFrame } : next;
-  });
-  let drawnBuses: MapBus[] = [];
-  const buses = $derived.by(() => {
-    const next = routeBuses({
-      vehicles: bus ? [bus] : [],
-      elapsedS: live.elapsedS,
-      bounds: shape?.bounds ?? null,
-    });
-    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
-      drawnBuses = next;
-    }
-    return drawnBuses;
-  });
-
-  $effect(() => {
-    map = shape ? { ...shape, buses } : null;
-  });
 </script>
 
 {#if live.answer || live.error}
@@ -143,11 +95,11 @@
   {#if stop}
     <div class="big">
       <WaitEta {stop} ageS={live.elapsedS} />
-      {#if plateLine}
-        <span class="body-sm plate" class:old>{plateLine}</span>
+      {#if plate}
+        <span class="body-sm plate" class:old>{plate}</span>
       {/if}
-      {#if passedLine}
-        <span class="body-sm muted">{passedLine}</span>
+      {#if passed}
+        <span class="body-sm muted">{passed}</span>
       {/if}
     </div>
     {#if track}
@@ -160,10 +112,10 @@
       <span class="tb-skel skel" aria-hidden="true"></span>
     </div>
   {/if}
-  {#if nextLine}
+  {#if next}
     <div class="next">
       <span class="label muted">下一班</span>
-      <span class="label plate">{nextLine}</span>
+      <span class="label plate">{next}</span>
     </div>
   {/if}
   <div class="follow">
