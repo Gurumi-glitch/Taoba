@@ -1093,17 +1093,13 @@ test("a route opened from a Station keeps the Station framed until it answers", 
 });
 
 test("回到我的位置 leaves the frame for the rider's position", async () => {
-  const props = $state(
-    mapProps(
-      "dark",
-      { kind: "found", at: FIX, accuracy: 10 },
-      { open: STATION_OPEN },
-    ),
+  const { props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" }, rider: { kind: "found", at: FIX, accuracy: 10 } },
   );
   props.onlocate = async () => {
     props.focus = FIX;
   };
-  render(MapView, props);
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
@@ -1243,13 +1239,19 @@ test("回到我的位置 without a fix still returns to the camera before the fr
   render(MapView, props);
   await tick();
   const before = maps.at(-1)?.camera;
-  props.open = STATION_OPEN;
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: ROW_FRAME,
+    row: ROW,
+  };
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
   await tick();
   await tick();
-  props.open = { kind: "none" };
+  props.route = null;
   await tick();
 
   expect(maps.at(-1)?.camera).toEqual(before);
@@ -1316,4 +1318,16 @@ test("回到我的位置 hides while the sheet leaves it no room below the searc
   props.coveredBottomPx = 422;
   await tick();
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});
+
+test("an open Station shows no 回到我的位置", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 422 }));
+  render(MapView, props);
+  await tick();
+
+  props.open = STATION_OPEN;
+  await tick();
+
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
 });

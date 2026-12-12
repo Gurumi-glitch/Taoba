@@ -534,7 +534,7 @@
   </div>
   <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
-  {#if rider.kind === "found" && locateFits}
+  {#if rider.kind === "found" && locateFits && open.kind !== "station"}
     <button
       class="tb-mapbtn locate"
       type="button"
