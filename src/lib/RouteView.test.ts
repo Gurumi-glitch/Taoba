@@ -280,7 +280,7 @@ test("the Map keeps the route's first frame while its buses move", async () => {
   const handed: RouteMap[] = [];
   render(RouteView, {
     props: {
-      target: { ...target, fromStop: "自立新村" },
+      target: { ...target, fromStop: "日月光公司" },
       get map() {
         return handed.at(-1) ?? null;
       },
@@ -291,18 +291,19 @@ test("the Map keeps the route's first frame while its buses move", async () => {
   });
   await vi.advanceTimersByTimeAsync(0);
   const moved = {
-    ...bus("EAL-0565", 10, 1),
+    ...bus("698-U7", 10, 3),
     position: { lon: 121.3, lat: 25 },
   };
   served = {
     ...route,
-    directions: [{ ...go, vehicles: [moved] }, back],
+    directions: [{ ...go, vehicles: [bus("EAL-0565", 10, 0), moved] }, back],
   };
 
   await vi.advanceTimersByTimeAsync(20_000);
 
-  expect(new Set(handed.map((m) => JSON.stringify(m.bounds))).size).toBe(1);
-  expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.3]);
+  const frames = handed.map((m) => JSON.stringify([m.bounds, m.closer]));
+  expect(new Set(frames).size).toBe(1);
+  expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.2, 121.3]);
 });
 
 test("says updates failed after 60 s, and 立即更新 fetches at once", async () => {

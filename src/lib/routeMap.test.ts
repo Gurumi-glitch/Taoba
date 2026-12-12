@@ -88,7 +88,7 @@ test("the selected Direction's line is marked, the other is not", () => {
       false,
     ],
   ]);
-  expect([map.bounds, map.whole]).toEqual([
+  expect([map.bounds, map.whole, map.closer]).toEqual([
     [
       [121.22, 24.95],
       [121.32, 24.99],
@@ -97,6 +97,7 @@ test("the selected Direction's line is marked, the other is not", () => {
       [121.22, 24.95],
       [121.32, 24.99],
     ],
+    [],
   ]);
 });
 
@@ -521,7 +522,7 @@ const line: Direction = {
   ],
 };
 
-test("a route opened from a Stop frames that Stop and the two nearest buses before it", () => {
+test("a route opened from a Stop centres that Stop and frames the two nearest buses before it", () => {
   const from: Direction = {
     ...line,
     stops: line.stops.map((s) =>
@@ -534,11 +535,29 @@ test("a route opened from a Stop frames that Stop and the two nearest buses befo
   expect([map.bounds, map.whole]).toEqual([
     [
       [122, 24.9],
-      [124, 25],
+      [126, 25.1],
     ],
     [
       [121.22, 24.95],
       [121.32, 24.99],
+    ],
+  ]);
+  expect(map.closer).toEqual([
+    [
+      [122, 24.9],
+      [124, 25],
+    ],
+    [
+      [123, 24.9],
+      [125, 25.1],
+    ],
+    [
+      [123, 24.9],
+      [124, 25],
+    ],
+    [
+      [124, 25],
+      [124, 25],
     ],
   ]);
 });

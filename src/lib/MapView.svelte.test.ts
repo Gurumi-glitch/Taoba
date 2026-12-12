@@ -522,6 +522,7 @@ test("a frame over listed Stations leaves room right of the dots for their names
       [121.3, 24.96],
       [121.3, 24.97],
     ],
+    closer: [],
     whole: null,
     row: "favorites",
   };
@@ -649,6 +650,7 @@ function showRoute(
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: null,
+    closer: [],
     whole: null,
     row: null,
     ...parts,
@@ -726,6 +728,48 @@ test("a route's buses show plates from two zooms above the whole-route zoom, ico
     icons: 0,
   });
   expect(fits).toHaveBeenCalledWith(whole, expect.anything());
+});
+
+test("a route's frame drops the farthest buses until their plates show", async () => {
+  const wide: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const near: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.31, 24.91],
+  ];
+  const zoomFitting = new Map([
+    [JSON.stringify(wide), 13],
+    [JSON.stringify(near), 15.5],
+  ]);
+  const props = $state(mapProps("dark", { kind: "none" }));
+  render(MapView, props);
+  const map = maps.at(-1);
+  if (!map) throw new Error("no map");
+  Object.assign(map, {
+    cameraForBounds: (box: unknown) => ({
+      zoom: zoomFitting.get(JSON.stringify(box)) ?? 14,
+    }),
+  });
+  map.load();
+
+  props.open = { kind: "route" };
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.25, 24.9],
+      [121.35, 24.95],
+    ],
+    closer: [near],
+    whole: wide,
+    row: null,
+  };
+  await tick();
+
+  expect(map.camera.center).toEqual(near);
 });
 
 test("buses off the map merge into no bubble on it", async () => {
@@ -834,6 +878,7 @@ test("a map move between closing a route and the next frame does not throw", asy
           stops: { type: "FeatureCollection", features: [] },
           buses: [busAt("EAL-0565", 121.3)],
           bounds: null,
+          closer: [],
           whole: null,
           row: null,
         },
@@ -918,6 +963,7 @@ test("switching Direction swaps the names", async () => {
     },
     buses: [],
     bounds: null,
+    closer: [],
     whole: null,
     row: null,
   };
@@ -1270,6 +1316,7 @@ test("回到我的位置 without a fix still returns to the camera before the fr
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: ROW_FRAME,
+    closer: [],
     whole: null,
     row: ROW,
   };

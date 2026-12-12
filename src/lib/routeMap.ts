@@ -36,13 +36,14 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 export type StopName = Pick<RouteStop, "stopId" | "name"> & { here: boolean };
 
-type Bounds = [southWest: [number, number], northEast: [number, number]];
+export type Bounds = [southWest: [number, number], northEast: [number, number]];
 
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
   bounds: Bounds | null;
+  closer: Bounds[];
   whole: Bounds | null;
   row: string | null;
 };
@@ -188,6 +189,7 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
+    closer: [],
     whole: null,
     row: rowKey({ routeId, stopId }),
   };
@@ -213,6 +215,7 @@ export function routeShape({
 }): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
   const whole = boundsOf(selected.flatMap((l) => l.points));
+  const [nearStop, ...closer] = here ? stopFrames({ direction, here }) : [];
   return {
     lines: {
       type: "FeatureCollection",
@@ -230,23 +233,39 @@ export function routeShape({
         properties: { stopId: s.stopId, name: s.name, here: s.stopId === here },
       })),
     },
-    bounds: here ? (stopFrame({ direction, here }) ?? whole) : whole,
+    bounds: nearStop ?? whole,
+    closer,
     whole,
     row: null,
   };
 }
 
-function stopFrame({
+function stopFrames({
   direction,
   here,
 }: {
   direction: Direction;
   here: StopId;
-}): RouteMap["bounds"] {
+}): Bounds[] {
   const stop = direction.stops.find((s) => s.stopId === here);
-  if (!stop) return null;
+  if (!stop) return [];
+  const centre = stop.position;
   const buses = approaching({ direction, stopId: here, elapsedS: 0 });
-  return boundsOf([stop.position, ...buses.map((v) => v.position)]);
+  const shown = buses.map((_, i) =>
+    buses.slice(0, buses.length - i).map((v) => v.position),
+  );
+  const framed = shown.flatMap((near) => [
+    [centre, ...near, ...near.map((p) => mirrored({ p, centre }))],
+    [centre, ...near],
+  ]);
+  return [...framed, [centre]].flatMap((points) => {
+    const frame = boundsOf(points);
+    return frame ? [frame] : [];
+  });
+}
+
+function mirrored({ p, centre }: { p: Point; centre: Point }): Point {
+  return { lon: 2 * centre.lon - p.lon, lat: 2 * centre.lat - p.lat };
 }
 
 export function routeBuses({
@@ -271,15 +290,8 @@ export function routeBuses({
 
 const PLATES_ABOVE_WHOLE_ZOOM = 2;
 
-export function showsPlates({
-  zoom,
-  wholeZoom,
-}: {
-  zoom: number;
-  wholeZoom: number | undefined;
-}): boolean {
-  if (wholeZoom === undefined) return true;
-  return zoom >= wholeZoom + PLATES_ABOVE_WHOLE_ZOOM;
+export function plateZoomFor(wholeZoom: number | undefined): number {
+  return wholeZoom === undefined ? 0 : wholeZoom + PLATES_ABOVE_WHOLE_ZOOM;
 }
 
 export const EMPTY: FeatureCollection<never, never> = {

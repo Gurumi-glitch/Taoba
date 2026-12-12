@@ -125,6 +125,7 @@
       stops: EMPTY,
       buses: shown,
       bounds,
+      closer: [],
       whole: null,
       row: OVERVIEW,
     };

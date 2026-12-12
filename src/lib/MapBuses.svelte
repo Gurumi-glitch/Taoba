@@ -4,7 +4,7 @@
   import {
     mergeChips,
     overlaps,
-    showsPlates,
+    plateZoomFor,
     type Box,
     type Bubble,
     type MapBus,
@@ -78,8 +78,7 @@
     const chipsNow = shown.map(place);
     const inView = chipsNow.filter((c) => overlaps(c.box, area));
     placed = chipsNow;
-    const wholeZoom = zoomFitting(extent);
-    plates = showsPlates({ zoom: map.getZoom(), wholeZoom });
+    plates = map.getZoom() >= plateZoomFor(zoomFitting(extent));
     bubbles = plates ? mergeChips({ chips: inView, area, spacing }) : [];
   }
 

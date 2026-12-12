@@ -20,6 +20,7 @@
     GPUInitializationError,
     Map,
     Marker,
+    type FitBoundsOptions,
     type GeoJSONSource,
     type LngLatLike,
     type RasterLayerSpecification,
@@ -45,8 +46,10 @@
   import {
     boundsOf,
     colourRoute,
+    plateZoomFor,
     showRoute,
     token,
+    type Bounds,
     type RouteMap,
   } from "./routeMap";
   import MapBuses from "./MapBuses.svelte";
@@ -253,22 +256,51 @@
     frameOnce(map, frameBox);
   });
 
-  function frameOnce(at: Map, box: NonNullable<RouteMap["bounds"]>): void {
+  function frameOnce(at: Map, box: Bounds): void {
     const left = framed;
     framed = frameKey;
     if (!hasRoomForMark()) return;
+    const options = frameOptions(at);
+    const chosen = readableFrame({ at, box, options });
+    if (!at.cameraForBounds(chosen, options)) return;
+    beforeFrame ??= cameraOf(at);
+    if (left) leftFrames.push({ key: left, camera: cameraOf(at) });
+    at.fitBounds(chosen, options);
+  }
+
+  function frameOptions(at: Map): FitBoundsOptions {
     const frame = FRAME_PADDING_PX[layout];
     const bottom = frame + coveredNow();
     const right = frame + reach;
-    const options = {
+    const base = framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM;
+    return {
       padding: { top: frame, right, bottom, left: frame },
-      maxZoom: framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM,
+      maxZoom: Math.max(base, plateZoom(at)),
       animate: false,
     };
-    if (!at.cameraForBounds(box, options)) return;
-    beforeFrame ??= cameraOf(at);
-    if (left) leftFrames.push({ key: left, camera: cameraOf(at) });
-    at.fitBounds(box, options);
+  }
+
+  function plateZoom(at: Map): number {
+    const whole = route?.whole;
+    const padding = FRAME_PADDING_PX[layout];
+    const fits = whole && at.cameraForBounds(whole, { padding });
+    return plateZoomFor(fits ? fits.zoom : undefined);
+  }
+
+  function readableFrame({
+    at,
+    box,
+    options,
+  }: {
+    at: Map;
+    box: Bounds;
+    options: FitBoundsOptions;
+  }): Bounds {
+    const plates = plateZoom(at);
+    const frames = [box, ...(route?.closer ?? [])];
+    const readable = (f: Bounds) =>
+      (at.cameraForBounds(f, options)?.zoom ?? 0) >= plates;
+    return frames.find(readable) ?? frames.at(-1) ?? box;
   }
 
   function coveredNow(): number {
