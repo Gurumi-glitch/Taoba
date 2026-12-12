@@ -15,7 +15,8 @@ site sends them.
 - A Station shows every route that stops there with its ETA.
 - The route view draws a route's line, its Stops and its buses on the map.
 - 最愛 keeps the routes you save at a Station, and the app opens on them.
-- Search finds routes by number or name and Stations by name.
+- Search finds routes by number or name and Stations by name, treats 台 and
+  臺 as the same character, and keeps the searches a rider opened.
 - The app compares each ETA with the bus positions the site reports. A row
   says when no bus on the road backs its ETA, when the ETA moved 2 minutes or
   more later, or when the bus moved less than 50 m in 3 minutes. The Evidence
