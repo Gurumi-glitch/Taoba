@@ -65,6 +65,10 @@ impl Purpose {
             Purpose::CrossCheck => MAX_REQUESTS_PER_WINDOW - CROSS_CHECK_RESERVE,
         }
     }
+
+    pub(super) fn can_wait_for(self, leader: Purpose) -> bool {
+        leader.limit() >= self.limit()
+    }
 }
 
 impl From<Priority> for Purpose {

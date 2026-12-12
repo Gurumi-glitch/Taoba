@@ -60,7 +60,11 @@ use std::{
     sync::{
         Arc,
         Mutex,
-        PoisonError, //
+        PoisonError,
+        atomic::{
+            AtomicBool,
+            Ordering, //
+        }, //
     },
     time::Duration, //
 };
@@ -98,7 +102,7 @@ pub struct Client {
     schedule: Schedule,
     live: Mutex<HashMap<String, Cached>>,
     asking: Mutex<HashMap<String, Asking>>,
-    session: tokio::sync::Mutex<()>,
+    session: Mutex<Option<Arc<SessionLoad>>>,
 }
 
 struct Answer<T> {
@@ -111,6 +115,12 @@ type Shared = tokio::sync::OnceCell<Result<serde_json::Value, Error>>;
 struct Asking {
     leader: Purpose,
     answer: Arc<Shared>,
+}
+
+struct SessionLoad {
+    leader: Purpose,
+    sending: AtomicBool,
+    done: tokio::sync::OnceCell<Result<(), Error>>,
 }
 
 struct Cached {
@@ -132,7 +142,7 @@ impl Client {
             schedule: Schedule::new(clock),
             live: Mutex::default(),
             asking: Mutex::default(),
-            session: tokio::sync::Mutex::default(),
+            session: Mutex::default(),
         })
     }
 
@@ -361,7 +371,9 @@ impl Client {
                 leader: purpose,
                 answer: Arc::default(),
             });
-            (entry.leader.limit() >= purpose.limit()).then(|| Arc::clone(&entry.answer))
+            purpose
+                .can_wait_for(entry.leader)
+                .then(|| Arc::clone(&entry.answer))
         };
         let fetch = || async {
             let answer: Result<serde_json::Value, _> = self.post(purpose, endpoint, body).await;
@@ -462,23 +474,54 @@ impl Client {
         if self.csrf_token().is_some() {
             return Ok(());
         }
-        let _loading = self.session.lock().await;
-        if self.csrf_token().is_none() {
-            self.load_session(purpose).await?;
-        }
-        Ok(())
+        self.renew_session(purpose, "").await
     }
 
     async fn renew_session(&self, purpose: Purpose, expired: &str) -> Result<(), Error> {
-        let _loading = self.session.lock().await;
-        if self.csrf_token().unwrap_or_default() == expired {
-            self.load_session(purpose).await?;
-        }
-        Ok(())
+        let load = {
+            let mut loading = self.session.lock().unwrap_or_else(PoisonError::into_inner);
+            if self.csrf_token().unwrap_or_default() != expired {
+                return Ok(());
+            }
+            let load = loading.get_or_insert_with(|| {
+                Arc::new(SessionLoad {
+                    leader: purpose,
+                    sending: AtomicBool::default(),
+                    done: tokio::sync::OnceCell::new(),
+                })
+            });
+            let joins = load.sending.load(Ordering::Relaxed) || purpose.can_wait_for(load.leader);
+            joins.then(|| Arc::clone(load))
+        };
+        let Some(load) = load else {
+            self.schedule.slot(purpose).await?;
+            return self.load_session(purpose, expired).await;
+        };
+        let run = || async {
+            let loaded = self
+                .lead_session_load(purpose, expired, &load.sending)
+                .await;
+            *self.session.lock().unwrap_or_else(PoisonError::into_inner) = None;
+            loaded
+        };
+        *load.done.get_or_init(run).await
     }
 
-    async fn load_session(&self, purpose: Purpose) -> Result<(), Error> {
+    async fn lead_session_load(
+        &self,
+        purpose: Purpose,
+        expired: &str,
+        sending: &AtomicBool,
+    ) -> Result<(), Error> {
         self.schedule.slot(purpose).await?;
+        sending.store(true, Ordering::Relaxed);
+        self.load_session(purpose, expired).await
+    }
+
+    async fn load_session(&self, purpose: Purpose, expired: &str) -> Result<(), Error> {
+        if self.csrf_token().unwrap_or_default() != expired {
+            return Ok(());
+        }
         tracing::debug!("{purpose:?} GET session");
         let response = self
             .http
