@@ -489,6 +489,36 @@ test("系統 follows the OS again, live", async () => {
   );
 });
 
+test("arrow keys move the 外觀 choice and its focus, wrapping around", async () => {
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  const tabbable = () =>
+    screen.getAllByRole("radio").filter((r) => r.tabIndex === 0);
+  expect(tabbable()).toEqual([system]);
+
+  await fireEvent.keyDown(system, { key: "ArrowRight" });
+  const light = screen.getByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+  expect(document.activeElement).toBe(light);
+  expect(document.documentElement.dataset.theme).toBe("light");
+
+  await fireEvent.keyDown(light, { key: "ArrowLeft" });
+  await fireEvent.keyDown(system, { key: "ArrowUp" });
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(tabbable()).toEqual([dark]);
+});
+
+test("the 系統 hint names a computer on the desktop", async () => {
+  render(App);
+  await openSettings();
+
+  expect(
+    await screen.findByText("系統：跟著電腦的深色模式切換。"),
+  ).toBeTruthy();
+});
+
 test("the 外觀 choice is kept across a restart", async () => {
   render(App);
   await openSettings();

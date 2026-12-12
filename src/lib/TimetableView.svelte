@@ -11,6 +11,7 @@
 <script lang="ts">
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
+  import Segmented from "./Segmented.svelte";
   import {
     byHour,
     nextDeparture,
@@ -25,10 +26,11 @@
 
   let shown = $state(0);
 
-  const labels = $derived(
-    days.map(
-      (d, i) => `${DAY_NAMES[i]}（週${WEEKDAY_NAMES[d.weekday - 1] ?? ""}）`,
-    ),
+  const options = $derived(
+    days.map((d, i) => ({
+      id: i,
+      name: `${DAY_NAMES[i]}（週${WEEKDAY_NAMES[d.weekday - 1] ?? ""}）`,
+    })),
   );
   const departures = $derived(days[shown]?.departures ?? []);
   const hours = $derived(byHour(departures));
@@ -47,19 +49,12 @@
 </script>
 
 <div class="intro">
-  <div class="tb-seg" role="radiogroup" aria-label="日期">
-    {#each labels as label, i (label)}
-      <button
-        class="tb-seg-opt"
-        type="button"
-        role="radio"
-        aria-checked={i === shown}
-        onclick={() => (shown = i)}
-      >
-        {label}
-      </button>
-    {/each}
-  </div>
+  <Segmented
+    label="日期"
+    {options}
+    chosen={shown}
+    onchoose={(i) => (shown = i)}
+  />
   <p class="tb-hint">{hint}</p>
 </div>
 {#each hours as row (row.hour)}
