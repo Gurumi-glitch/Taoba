@@ -23,6 +23,11 @@ owner accepted that risk for an app meant for personal, non-commercial use.
 The About screen names `EMAP16` as the source above z15, beside the OGDL
 statement for the open-data layer.
 
+On 2026-12-12 the owner made the repo and its Releases public, so anyone can
+download a build that draws `EMAP16`. The owner accepted the risk for public
+builds too. If NLSC asks the app to stop drawing `EMAP16`, follow Rollback.
+The README names `EMAP16` as data the MIT License does not cover.
+
 ## Considered options
 
 - Keep `EMAP6_OPENDATA` at every zoom. Street names blur from z16 up.
