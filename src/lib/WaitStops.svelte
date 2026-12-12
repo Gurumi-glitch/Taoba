@@ -1,0 +1,230 @@
+<script lang="ts">
+  import type { Route, RouteStop } from "./bindings/ipc";
+  import BusIcon from "./BusIcon.svelte";
+  import EtaCell, { positionAge } from "./EtaCell.svelte";
+  import type { LiveAnswer } from "./liveAnswer.svelte";
+  import SkeletonRows from "./SkeletonRows.svelte";
+  import type { Wait } from "./wait";
+
+  let {
+    wait,
+    live,
+    onstop,
+  }: {
+    wait: Wait;
+    live: LiveAnswer<Route>;
+    onstop: (stop: RouteStop) => void;
+  } = $props();
+
+  const STOPS_BEHIND = 2;
+
+  type Place = "passed" | "ahead" | "here";
+  type Item =
+    | { kind: "stop"; key: string; stop: RouteStop; place: Place }
+    | { kind: "bus"; key: string; line: string; sub: string };
+
+  const direction = $derived(
+    live.answer?.directions.find((d) => d.routeId === wait.routeId),
+  );
+  const here = $derived(
+    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
+  );
+  const followed = $derived.by(() => {
+    const stop = direction?.stops[here];
+    if (stop?.check.kind !== "backed") return undefined;
+    return direction?.vehicles.find((v) => v.plate === stop.vehiclePlate);
+  });
+  const after = $derived(followed?.afterStop ?? null);
+
+  const bus: Item | null = $derived.by(() => {
+    const passed = after === null ? undefined : direction?.stops[after];
+    if (!followed || after === null || !passed) return null;
+    const ageS = followed.positionAgeS + live.elapsedS;
+    return {
+      kind: "bus",
+      key: `bus:${followed.plate}`,
+      line: `${followed.plate} · 還有 ${here - after} 站到 ${wait.stopName}`,
+      sub: `已過 ${passed.name} · ${positionAge(ageS)}`,
+    };
+  });
+
+  function placeOf(i: number): Place {
+    if (i === here) return "here";
+    return after !== null && i <= after ? "passed" : "ahead";
+  }
+
+  const items: Item[] = $derived.by(() => {
+    if (!direction || here < 0) return [];
+    const next = after === null ? here : after + 1;
+    const first = Math.max(0, next - STOPS_BEHIND);
+    return direction.stops.slice(first).flatMap((stop, j): Item[] => {
+      const i = first + j;
+      const item: Item = {
+        kind: "stop",
+        key: `stop:${i}`,
+        stop,
+        place: placeOf(i),
+      };
+      return i === after && bus ? [item, bus] : [item];
+    });
+  });
+</script>
+
+{#if !live.answer}
+  <SkeletonRows />
+{/if}
+<ol class="stops" aria-label="沿途站牌">
+  {#each items as item (item.key)}
+    {#if item.kind === "stop"}
+      <li
+        class="tb-row stop {item.place}"
+        class:is-mine={item.place === "here"}
+      >
+        <button class="pick" type="button" onclick={() => onstop(item.stop)}>
+          <span class="rail">
+            <span class="track"></span>
+            <span
+              class="tb-stopdot"
+              class:is-route={item.place === "ahead"}
+              class:is-here={item.place === "here"}
+            ></span>
+          </span>
+          <span class="tb-row-main main">
+            <span class="body name">{item.stop.name}</span>
+            {#if item.place === "here"}
+              <span class="tb-dest">上車站</span>
+            {/if}
+          </span>
+          {#if item.place === "passed"}
+            <span class="tb-dest">已過</span>
+          {:else if followed && item.stop.vehiclePlate === followed.plate}
+            <EtaCell
+              eta={item.stop.eta}
+              ageS={live.elapsedS}
+              check={item.stop.check}
+            />
+          {/if}
+        </button>
+      </li>
+    {:else}
+      <li class="tb-row bus">
+        <span class="rail">
+          <span class="track"></span>
+          <span class="chip"><BusIcon /></span>
+        </span>
+        <span class="tb-row-main">
+          <span class="body-sm line">{item.line}</span>
+          <span class="body-sm sub">{item.sub}</span>
+        </span>
+      </li>
+    {/if}
+  {/each}
+</ol>
+
+<style>
+  .stops {
+    --dot-col: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stop {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+  }
+  .pick {
+    display: grid;
+    grid-template-columns: var(--dot-col) minmax(0, 1fr) auto;
+    column-gap: inherit;
+    align-items: center;
+    margin: calc(-1 * var(--space-3)) 0;
+    padding: var(--space-3) 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .bus {
+    grid-template-columns: var(--dot-col) minmax(0, 1fr);
+    align-items: center;
+    cursor: default;
+  }
+  .rail {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    margin: calc(-1 * var(--space-3)) 0;
+  }
+  .track {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--brand);
+  }
+  .passed .track {
+    background: var(--line-strong);
+  }
+  .bus .track {
+    background: linear-gradient(var(--line-strong) 50%, var(--brand) 50%);
+  }
+  li:last-child .track {
+    bottom: 50%;
+  }
+  .tb-stopdot,
+  .chip {
+    position: relative;
+  }
+  .passed .tb-stopdot {
+    width: 12px;
+    height: 12px;
+    border-color: var(--line-strong);
+  }
+  .name {
+    color: var(--ink);
+  }
+  .passed .name {
+    color: var(--ink-muted);
+  }
+  .here .main {
+    flex-direction: row;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+  .here .name {
+    font-weight: 700;
+  }
+  .ahead :global(.tb-eta .tb-eta-big) {
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-round);
+    background: var(--live);
+    color: var(--surface);
+    box-shadow: var(--shadow-float);
+  }
+  .chip :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+  .bus .tb-row-main {
+    gap: 0;
+  }
+  .line {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .sub {
+    color: var(--ink-muted);
+  }
+</style>

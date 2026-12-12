@@ -24,6 +24,10 @@ site sends them.
   plate, the age of its position and the Stops it has left, with a dot track
   at 8 Stops or fewer. 下一班 names the bus behind it by plate and Stop count,
   never minutes.
+- 查看沿途站牌 › on the 候車 card lists the Direction down to the
+  terminus, from two Stops behind the bus that backs your Stop's ETA (or
+  behind your Stop when no bus does), with an ETA only where the site ties
+  it to that bus.
 - Search finds routes by number or name and Stations by name, treats 台 and
   臺 as the same character, and keeps the searches a rider opened.
 - The app compares each ETA with the bus positions the site reports. A row

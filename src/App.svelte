@@ -80,6 +80,7 @@
   } from "./lib/wait";
   import WaitCard from "./lib/WaitCard.svelte";
   import WaitHead from "./lib/WaitHead.svelte";
+  import WaitStops from "./lib/WaitStops.svelte";
 
   const DESKTOP_PANEL_PX = 400;
   const DESKTOP_MAP_MIN_PX = 560;
@@ -136,6 +137,7 @@
   let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
   let settingsOpen = $state(false);
+  let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
     if (searchOpen) return "搜尋結果";
@@ -215,6 +217,7 @@
     "timetable",
     "search",
     "settings",
+    "waitStops",
     "pickedStop",
   ] as const;
   type Screen = (typeof SCREEN_NAMES)[number];
@@ -225,6 +228,7 @@
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
       search: { isOpen: () => searchOpen, clear: clearSearch },
       settings: { isOpen: () => settingsOpen, clear: clearSettings },
+      waitStops: { isOpen: () => waitStopsOpen, clear: clearWaitStops },
       pickedStop: {
         isOpen: () => pickedStop !== null,
         clear: () => (pickedStop = null),
@@ -330,6 +334,17 @@
     settingsOpen = false;
   }
 
+  function openWaitStops(): void {
+    cover("waitStops");
+    waitStopsOpen = true;
+    void restore({ sheet: "half", scrollTop: 0 });
+  }
+
+  function clearWaitStops(): void {
+    waitStopsOpen = false;
+    leave("pickedStop");
+  }
+
   function openSearch(): void {
     if (showSearch) return;
     if (searchOpen) {
@@ -379,7 +394,8 @@
     if (timetable) return timetableHead;
     if (route) return routeHead;
     if (stationOpen) return stationHead;
-    return tab === "wait" && wait ? waitHead : tabHead;
+    if (tab !== "wait" || !wait) return tabHead;
+    return waitStopsOpen ? waitStopsHead : waitHead;
   });
 
   function openStationOverSettings(id: StopId): void {
@@ -594,6 +610,7 @@
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
     if (timetable) return "時刻表";
+    if (waitStopsOpen && !viewOpen) return "沿途站牌";
     return route ? `路線 ${route.routeNo}` : tabName;
   });
 
@@ -683,6 +700,23 @@
 {#snippet waitHead()}
   {#if wait}
     <WaitHead {wait} {layout} />
+  {/if}
+{/snippet}
+
+{#snippet waitStopsHead()}
+  {#if wait}
+    {@const { routeNo, stopName } = wait}
+    <ViewHead
+      backLabel={`回到${tabName}`}
+      {layout}
+      onback={() => close("waitStops")}
+      title="沿途站牌"
+      caption={`上車站 ${stopName}`}
+    >
+      {#snippet lead()}
+        <span class="tb-pill">{routeNo}</span>
+      {/snippet}
+    </ViewHead>
   {/if}
 {/snippet}
 
@@ -782,9 +816,19 @@
       />
     {:else if openStation === null && tab === "wait" && wait}
       {#if layout === "desktop"}
-        {@render waitHead()}
+        {@render (waitStopsOpen ? waitStopsHead : waitHead)()}
       {/if}
-      <WaitCard {wait} live={waitLive} onend={endWait} bind:map={waitMap} />
+      {#if waitStopsOpen}
+        <WaitStops {wait} live={waitLive} onstop={pickStop} />
+      {:else}
+        <WaitCard
+          {wait}
+          live={waitLive}
+          onstops={openWaitStops}
+          onend={endWait}
+          bind:map={waitMap}
+        />
+      {/if}
     {:else if openStation === null && tab === "wait"}
       <RoutePills
         favorites={saved}
