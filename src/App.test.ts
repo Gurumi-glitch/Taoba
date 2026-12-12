@@ -2625,6 +2625,14 @@ async function openWaitStops(answer = ROUTE_1_TO_DOME): Promise<void> {
   await screen.findByRole("heading", { name: "沿途站牌" });
 }
 
+test("the 候車 map outlives the card: back from 沿途站牌 asks for no new line", async () => {
+  await openWaitStops();
+  await pressEsc();
+  await screen.findByRole("button", { name: "停止等候" });
+
+  expect(asks("route_line")).toEqual([{ group: "LHY30101,LHY30102" }]);
+});
+
 test("查看沿途站牌 › opens 沿途站牌 over the card, and back returns to it", async () => {
   await openWaitStops();
 

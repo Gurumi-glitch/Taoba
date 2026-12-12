@@ -1,14 +1,7 @@
 <script lang="ts">
-  import { routeLine } from "./api";
-  import type { Eta, Route, RouteLine, Vehicle } from "./bindings/ipc";
+  import type { Eta, Route, Vehicle } from "./bindings/ipc";
   import { ago, etaView } from "./EtaCell.svelte";
   import { now, type LiveAnswer } from "./liveAnswer.svelte";
-  import {
-    routeBuses,
-    routeShape,
-    type MapBus,
-    type RouteMap,
-  } from "./routeMap";
   import UpdateStatus from "./UpdateStatus.svelte";
   import {
     busAgeS,
@@ -31,7 +24,6 @@
     following,
     onstops,
     onend,
-    map = $bindable(null),
   }: {
     wait: Wait;
     live: LiveAnswer<Route>;
@@ -39,7 +31,6 @@
     following: Following;
     onstops: () => void;
     onend: () => void;
-    map?: RouteMap | null;
   } = $props();
 
   const STOP_MISSING = "這條路線現在沒有這個站牌";
@@ -85,46 +76,6 @@
   function aged(bus: Vehicle, label: string): string {
     return old ? `${ago(busAgeS(bus, live.elapsedS))}，${label}` : label;
   }
-
-  let lines = $state<RouteLine[]>([]);
-  const showCardWithoutLine = () => {};
-
-  $effect(() => {
-    let current = true;
-    routeLine(wait.routeGroup).then((result) => {
-      if (current) lines = result;
-    }, showCardWithoutLine);
-    return () => {
-      current = false;
-    };
-  });
-
-  let firstFrame: Pick<RouteMap, "bounds" | "closer"> | null = null;
-  const shape = $derived.by(() => {
-    if (!boarding) return null;
-    const { direction } = boarding;
-    const next = routeShape({ direction, lines, here: wait.stopId });
-    if (!firstFrame && next.bounds) {
-      firstFrame = { bounds: next.bounds, closer: next.closer };
-    }
-    return firstFrame ? { ...next, ...firstFrame } : next;
-  });
-  let drawnBuses: MapBus[] = [];
-  const buses = $derived.by(() => {
-    const next = routeBuses({
-      vehicles: bus ? [bus] : [],
-      elapsedS: live.elapsedS,
-      bounds: shape?.bounds ?? null,
-    });
-    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
-      drawnBuses = next;
-    }
-    return drawnBuses;
-  });
-
-  $effect(() => {
-    map = shape ? { ...shape, buses } : null;
-  });
 </script>
 
 {#if live.answer || live.error}

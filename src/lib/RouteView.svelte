@@ -23,23 +23,14 @@
 </script>
 
 <script lang="ts">
-  import { commandErrorOf, route, routeLine, timetable } from "./api";
-  import type {
-    RouteLine,
-    RouteStop,
-    Timetable,
-    Vehicle,
-  } from "./bindings/ipc";
+  import { commandErrorOf, route, timetable } from "./api";
+  import type { RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
-  import {
-    routeBuses,
-    routeShape,
-    type MapBus,
-    type RouteMap,
-  } from "./routeMap";
+  import { liveRouteMap } from "./liveRouteMap.svelte";
+  import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -69,24 +60,11 @@
   } = $props();
 
   const live = new LiveAnswer<Route>();
-  let lines = $state<RouteLine[]>([]);
-  const showListWithoutLine = () => {};
   const group = $derived(target.routeGroup);
 
-  $effect(() => {
-    let current = true;
-    const stop = live.start(
-      (priority) => route(group, priority),
-      ROUTE_REFRESH_MS,
-    );
-    routeLine(group).then((result) => {
-      if (current) lines = result;
-    }, showListWithoutLine);
-    return () => {
-      current = false;
-      stop();
-    };
-  });
+  $effect(() =>
+    live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
+  );
 
   $effect(() => {
     shown = live.answer;
@@ -131,36 +109,16 @@
     ontimetable({ days: times.days, origin, destination });
   }
 
-  type Frame = Pick<RouteMap, "bounds" | "closer"> & { routeId: RouteId };
-  let firstFrame: Frame | null = null;
-  const shape = $derived.by(() => {
-    if (!direction) return null;
-    const { routeId } = direction;
-    const next = routeShape({ direction, lines, here: target.fromStop });
-    if (firstFrame?.routeId !== routeId && next.bounds) {
-      firstFrame = { routeId, bounds: next.bounds, closer: next.closer };
-    }
-    if (firstFrame?.routeId !== routeId) return next;
-    return { ...next, bounds: firstFrame.bounds, closer: firstFrame.closer };
-  });
-  let drawnBuses: MapBus[] = [];
-  const buses = $derived.by(() => {
-    const next =
-      direction && shape
-        ? routeBuses({
-            vehicles: direction.vehicles,
-            elapsedS: live.elapsedS,
-            bounds: shape.bounds,
-          })
-        : [];
-    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
-      drawnBuses = next;
-    }
-    return drawnBuses;
-  });
+  const drawn = liveRouteMap(() => ({
+    group,
+    direction: direction ?? null,
+    here: target.fromStop,
+    vehicles: direction?.vehicles ?? [],
+    elapsedS: live.elapsedS,
+  }));
 
   $effect(() => {
-    map = shape ? { ...shape, buses } : null;
+    map = drawn.current;
   });
 
   type StopItem = {

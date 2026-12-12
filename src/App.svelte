@@ -49,6 +49,7 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import { LiveAnswer } from "./lib/liveAnswer.svelte";
+  import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
@@ -74,6 +75,7 @@
   import {
     boardingOf,
     follow,
+    followedBus,
     forgetWait,
     isWaitingAt,
     NOT_FOLLOWING,
@@ -151,7 +153,6 @@
   if (!launchWait) forgetWait();
   let wait = $state<Wait | null>(launchWait);
   let waitLive = $state.raw(new LiveAnswer<Route>());
-  let waitMap = $state.raw<RouteMap | null>(null);
   let tab = $state<Tab | null>(launchWait ? "wait" : null);
   const boarding = $derived(
     wait && waitLive.answer ? boardingOf(waitLive.answer, wait) : null,
@@ -162,6 +163,17 @@
       ? follow({ boarding, before: followedBefore })
       : NOT_FOLLOWING;
     return followedBefore;
+  });
+  const waitMap = liveRouteMap(() => {
+    if (!wait) return null;
+    const bus = followedBus(following);
+    return {
+      group: wait.routeGroup,
+      direction: boarding?.direction ?? null,
+      here: wait.stopId,
+      vehicles: bus ? [bus] : [],
+      elapsedS: waitLive.elapsedS,
+    };
   });
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
@@ -842,7 +854,6 @@
           {following}
           onstops={openWaitStops}
           onend={endWait}
-          bind:map={waitMap}
         />
       {/if}
     {:else if openStation === null && tab === "wait"}
@@ -905,7 +916,7 @@
         {onmove}
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
-        route={route ? routeMap : waitShown ? waitMap : rowBus}
+        route={route ? routeMap : waitShown ? waitMap.current : rowBus}
         open={opened}
         picked={pickedStop}
       />
