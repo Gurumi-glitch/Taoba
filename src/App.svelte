@@ -45,6 +45,7 @@
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
+  import SkeletonRows from "./lib/SkeletonRows.svelte";
   import Sheet, { type Stop } from "./lib/Sheet.svelte";
   import type { StarTarget } from "./lib/Star.svelte";
   import StationView from "./lib/StationView.svelte";
@@ -86,6 +87,7 @@
   let found: Nearby | null = $state(null);
   let error: CommandError | null = $state(null);
   let updatedAt = $state(0);
+  let nearbyInFlight = $state(0);
   let openStation: StopId | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
@@ -110,6 +112,7 @@
     isLatest: () => boolean,
     failureOf: (err: unknown) => CommandError,
   ): Promise<FailureKind | null> {
+    nearbyInFlight += 1;
     try {
       if (pendingLocate) {
         await locatePending();
@@ -126,6 +129,8 @@
       const failure = failureOf(err);
       if (isLatest()) error = failure;
       return failure.kind;
+    } finally {
+      nearbyInFlight -= 1;
     }
   }
 
@@ -346,7 +351,7 @@
 
   $effect(() => {
     if (tab !== "nearby" || openStation !== null || showSearch) return;
-    const poller = poll(refresh, NEARBY_REFRESH_MS);
+    const poller = untrack(() => poll(refresh, NEARBY_REFRESH_MS));
     nearbyPoller = poller;
     return () => {
       nearbyPoller = undefined;
@@ -533,13 +538,16 @@
         {found}
         {error}
         {updatedAt}
+        loading={nearbyInFlight > 0}
         {rider}
         onopen={openStationAt}
         onlocate={locateAgain}
         onretry={() => nearbyPoller?.now()}
       />
       <About />
-    {:else if openStation !== null}
+    {:else if openStation === null}
+      <SkeletonRows />
+    {:else}
       <StationView
         stopId={openStation}
         onback={layout === "phone" ? closeStation : undefined}
