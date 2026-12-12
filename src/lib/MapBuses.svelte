@@ -97,8 +97,7 @@
       class:is-old={bus.old}
       class:hang-right={bus.anchor === "right"}
       class:merged={hidden.has(i)}
-      style:left="{placed[i]?.x ?? 0}px"
-      style:top="{placed[i]?.y ?? 0}px"
+      style:transform="translate({placed[i]?.x ?? 0}px, {placed[i]?.y ?? 0}px)"
     >
       <BusIcon />{bus.chip}
     </span>
@@ -106,8 +105,7 @@
   {#each inRouteOrder as bubble, i (i)}
     <div
       class="tb-busbubble bubble at"
-      style:left="{bubble.box.left}px"
-      style:top="{bubble.box.top}px"
+      style:transform="translate({bubble.box.left}px, {bubble.box.top}px)"
       style:grid-template-rows="repeat({bubble.rows}, auto)"
     >
       {#each bubble.buses as { bus }, j (j)}
@@ -121,8 +119,7 @@
     <span
       class="tb-bus is-merged at"
       class:is-old={bubble.buses.every((p) => p.bus.old)}
-      style:left="{bubble.icon.left}px"
-      style:top="{bubble.icon.top}px"
+      style:transform="translate({bubble.icon.left}px, {bubble.icon.top}px)"
     >
       <BusIcon />
     </span>
@@ -140,6 +137,8 @@
   .at,
   .probe {
     position: absolute;
+    top: 0;
+    left: 0;
   }
   .chip {
     translate: 0 -50%;

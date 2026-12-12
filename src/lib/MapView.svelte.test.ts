@@ -552,6 +552,40 @@ test("panning with buses on the map measures no chip", async () => {
   ]);
 });
 
+function positions(container: HTMLElement, selector: string) {
+  return [...container.querySelectorAll<HTMLElement>(selector)].map(
+    ({ style }) => ({ box: [style.left, style.top], moved: style.transform }),
+  );
+}
+
+test("panning a route with buses moves its chips and Stop names without changing their layout", async () => {
+  const { view, map } = showRoute({
+    stops: stopsAt([121.35]),
+    buses: [
+      busAt("EAL-0565", 121.3),
+      busAt("698-U7", 121.3002),
+      busAt("KKA-3519", 121.4),
+    ],
+  });
+  await tick();
+  const before = positions(view.container, ".chip, .at, .name");
+  const followed = positions(view.container, ".chip, .name");
+
+  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 + 1;
+  map?.fire("move");
+  await tick();
+
+  expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+  expect(
+    positions(view.container, ".chip, .at, .name").map((p) => p.box),
+  ).toEqual(before.map((p) => p.box));
+  expect(
+    positions(view.container, ".chip, .name").filter(
+      (p, i) => p.moved === followed[i]?.moved,
+    ),
+  ).toEqual([]);
+});
+
 test("buses that arrive later merge when their chips overlap", async () => {
   const { view, props } = showRoute({ buses: [busAt("EAL-0565", 121.3)] });
   await tick();
