@@ -22,8 +22,10 @@ boxes=$(section "Type of Change" | grep -E '^- \[[ x]\] ' | sed 's/^- \[[ x]\] /
 [[ $boxes == $'Bug fix\nNew feature\nBreaking change\nDocumentation update\nRefactor' ]] ||
 	fail "keep the five Type of Change boxes"
 section "Type of Change" | grep -q '^- \[x\]' || fail "check at least one Type of Change box"
+! grep -qE 'Generated with \[|/code/session_' <<<"$body" ||
+	fail "no tool footer or agent session link"
 images=$(grep -oE '!\[[^]]*\]\([^)]*\)' <<<"$body" | sed -E 's/.*\(([^)]*)\)/\1/' || true)
-allowed='^https://(github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|github\.com/Gurumi-glitch/TaoyuanBusApp/raw/[0-9a-f]{40}/)'
+allowed='^https://(github\.com/user-attachments/assets/|user-images\.githubusercontent\.com/|github\.com/Gurumi-glitch/Taoba/raw/[0-9a-f]{40}/)'
 while read -r url; do
 	[[ -z $url || $url =~ $allowed ]] ||
 		fail "image $url must be an upload or pinned to a pr-screenshot-files commit"

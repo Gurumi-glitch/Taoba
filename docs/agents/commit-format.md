@@ -33,7 +33,7 @@ parts or none.
 
 ## Subject and body
 
-- The subject is English and imperative, and names no issue number.
+- The subject is English and imperative.
 - The body says what changed and why, in whole sentences. The diff shows how.
 - `Refs: #<issue>` is required whenever the commit belongs to a ticket.
 - Mark the commit with `BREAKING CHANGE:`, or `!` before the colon, when saved

@@ -1,8 +1,6 @@
 # Working with the owner
 
 Rules the owner set for every agent on this repo, whatever tool it runs in.
-They used to live in one tool's private memory; this file is now their only
-home.
 
 ## Talking to the owner
 
@@ -50,8 +48,6 @@ home.
   (`git merge-tree --write-tree a b` shows conflicts).
 - Merge PRs with a merge commit unless the owner asks otherwise. Do not
   rewrite a branch just to make it rebase-able.
-- PR bodies and commits carry no "Generated with" tool footer and no links
-  to an agent's session.
 
 ## Tools
 

@@ -71,7 +71,7 @@ criterion_mean_us() {
 report() {
 	echo "Technique: #1 100 倍速度要求"
 	echo "Prompt used: (paste the prompt, or note what you changed)"
-	echo "Project: TaoyuanBusApp"
+	echo "Project: Taoba"
 	echo "Baseline metric: commit $(cat "$out/base-commit")"
 	echo "Result metric: commit $(git describe --always --dirty)"
 	echo "Verification: scripts/gate.sh passed (golden outputs, cargo test,"

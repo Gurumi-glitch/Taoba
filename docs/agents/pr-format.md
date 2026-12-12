@@ -37,5 +37,5 @@ ROOT=$( (git ls-tree "$BASE" | grep -vP "\t$DIR\$"; printf '040000 tree %s\t%s\n
 SHA=$(git commit-tree "$ROOT" -p "$BASE" -m "screenshots: $DIR")
 git push origin "${SHA}:refs/heads/pr-screenshot-files"
 # Embed as:
-# ![Stop sheet](https://github.com/Gurumi-glitch/TaoyuanBusApp/raw/${SHA}/${DIR}/stop-sheet.png)
+# ![Stop sheet](https://github.com/Gurumi-glitch/Taoba/raw/${SHA}/${DIR}/stop-sheet.png)
 ```
