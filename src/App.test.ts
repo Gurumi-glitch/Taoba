@@ -306,7 +306,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "evidence":
         return EVIDENCE_T105;
       case "routes":
-        return routesAnswer;
+        return routeGate.then(() => routesAnswer);
       case "stations":
         return stationsAnswer;
       case "favorites":
@@ -1896,6 +1896,21 @@ test("the empty 候車 tab lists recent and favourite Routes, then all by number
     "9023",
     "T105",
   ]);
+});
+
+test("the 候車 pills show the loading skeleton until the route list arrives", async () => {
+  let listLands = () => {};
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  routeGate = new Promise((resolve) => (listLands = resolve));
+
+  await fireEvent.click(navItem("候車"));
+  await waitFor(() => expect(asked("routes")).toBe(true));
+  expect(screen.getByLabelText("載入中")).toBeTruthy();
+  listLands();
+
+  expect(await pillsIn("全部路線")).toContain("1");
+  expect(screen.queryByLabelText("載入中")).toBeNull();
 });
 
 test("typing a number narrows the 候車 pills by prefix, 台 and 臺 alike", async () => {
