@@ -41,7 +41,7 @@ order. Going back returns the map to where it was.
 
 ## How to get to it (user POV)
 
-- Tap a route number at the start of a Station row, a 最愛 row, or a route
+- Tap a Station row or a 最愛 row anywhere but its ETA or star, or a route
   in the search results.
 
 ## Driving it with taoba-verify
@@ -57,7 +57,9 @@ live on 2026-12-11 on route 1 from search, desktop and phone, light and
 dark.
 
 - **Open.** Click the first row's route number:
-  `$H click $RUN '(//button[@aria-expanded]/preceding-sibling::button[1])[1]'`.
+  `$H click $RUN '(//div[@role="button"]/span[contains(@class,"tb-pill")])[1]'`.
+  A row is a `div[@role="button"]`; for one route, match the pill's text:
+  `//div[@role="button"]/span[normalize-space(.)="1"]`.
   Then run
   `$H wait $RUN '//*[@role="tablist"]/button[starts-with(normalize-space(.),"往")]'`
   and `$H text $RUN '//h1/following-sibling::div'` for the caption.

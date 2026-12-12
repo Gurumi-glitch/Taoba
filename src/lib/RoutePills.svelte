@@ -3,6 +3,7 @@
   import type { Favorite, ListedRoute } from "./bindings/ipc";
   import { recentRoutes } from "./recent";
   import { byNumber, folded } from "./routeNumbers";
+  import SkeletonRows from "./SkeletonRows.svelte";
 
   let {
     favorites,
@@ -15,7 +16,7 @@
   const HINT = "還沒有在等的車：選一條路線，再選站牌。";
 
   const recent = recentRoutes();
-  let allRoutes = $state<ListedRoute[]>([]);
+  let allRoutes = $state<ListedRoute[] | null>(null);
   let error = $state<string | null>(null);
   let query = $state("");
 
@@ -31,7 +32,9 @@
 
   const typed = $derived(folded(query.trim()));
   const matching = $derived(
-    allRoutes.filter((r) => folded(r.routeNo).startsWith(typed)).sort(byNumber),
+    (allRoutes ?? [])
+      .filter((r) => folded(r.routeNo).startsWith(typed))
+      .sort(byNumber),
   );
   const usual = $derived.by(() => {
     const groups = new Set([...recent, ...favorites.map((f) => f.routeGroup)]);
@@ -79,6 +82,8 @@
 </div>
 {#if error}
   <p class="body-sm muted message">{error}</p>
+{:else if !allRoutes}
+  <SkeletonRows />
 {/if}
 {@render section("最近與最愛", usual, false)}
 {@render section("全部路線", matching, true)}

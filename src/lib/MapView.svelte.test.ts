@@ -1118,6 +1118,26 @@ test("a Stop picked while the sheet leaves no room keeps the map, also once it l
   expect(map?.camera.center).not.toEqual([121.3, 24.99]);
 });
 
+test("a route left unframed under a full phone sheet frames once the desktop layout gives it room", async () => {
+  const bounds: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.3, 25],
+  ];
+  const { map, props } = showRoute(
+    { bounds },
+    { coveredBottomPx: PHONE_HEIGHT_PX - 20 },
+  );
+  await tick();
+  const before = map?.camera;
+
+  props.layout = "desktop";
+  props.coveredBottomPx = 0;
+  await tick();
+
+  expect(before?.center).not.toEqual(bounds);
+  expect(map?.camera.center).toEqual(bounds);
+});
+
 test("a frame made as a screen opens keeps clear of the sheet at that moment", async () => {
   const { map } = showRoute(
     {
