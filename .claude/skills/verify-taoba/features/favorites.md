@@ -64,7 +64,7 @@ place. The tab stayed 最愛, no h1 showed, and the map drew the 129 line.
   still matches. Shot `fav-open-row.png`. The map has the Route line and,
   when the row has a Backing vehicle, its chip.
 - **Star from the route.** On 最愛, click the row's route number:
-  `$H click $RUN '(//button[@aria-expanded]/preceding-sibling::button[1])[1]'`.
+  `$H click $RUN '(//div[@role="button"]/span[contains(@class,"tb-pill")])[1]'`.
   In the route view, click
   `(//button[starts-with(@aria-label,"把 ")])[1]` and wait for that Stop's
   `aria-pressed="true"`. Click it again to remove it.

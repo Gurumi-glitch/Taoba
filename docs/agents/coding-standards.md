@@ -209,6 +209,45 @@ the reviewer checks the diff against it.
 - A size read from the DOM (`clientHeight`, `bind:clientWidth`) in code the
   App tests run; jsdom reports 0 or has no `ResizeObserver`. Use CSS container
   units, or measure from the window.
+- A test written after its code, which passed at once and so was never seen
+  to guard anything. Build one slice at a time, test first. When a test passes
+  on its first run, break the line it guards, confirm the break landed
+  (`grep -c`; the formatter may have reflowed the line), and see it fail.
+- A text query (`getByText`, `findByText`) that assumes the text appears once,
+  broken when a live region or a second row repeats it. Query by role and
+  name, or within the element that holds the text.
+- Data another view reads, built inside a component that can unmount. When
+  the component goes, the value freezes at its last state. Build it in the
+  parent that outlives every view reading it.
+- A domain rule (which bus a Wait follows, a Stop's index on a Direction)
+  written again in a second file. Grep for the rule before writing it; when
+  two branches land the same rule, keep one at merge.
+- A size or colour copied from a board's inline style into component CSS.
+  Use the token or type class the board's value comes from, and add a new
+  value to `docs/design/tokens.css` first.
+- An element moved with a transform whose box still covers what sits below
+  it, so it takes taps meant for that element. Clip its container with
+  `overflow: hidden`, and check the taps in headless Chromium, since jsdom
+  does not show this.
+- Computed pixel values stored in a `Uint8Array`, which wraps values outside
+  0–255. Use `Uint8ClampedArray`.
+- A local class named like a global type class (`eta`, `title`,
+  `heading`), so the element also takes that type's font. Give a local
+  class a name no type class or `tb-` class uses.
+- A deliberate break meant to freeze a value that still left it reactive
+  (`$state.snapshot` inside `{#key}`), so the test passed and proved nothing.
+  A freeze break cuts reactivity, for example with `untrack`.
+- A fixture's described geometry taken on trust, such as a bus "1.2 km down
+  the line" that sat 1.2 km off it. Before a test rests on a fixture's
+  position, compute its distance to the line and to the Stops.
+- The nearest Stop searched over every Stop ahead, which jumps to the other
+  pass of the same road on a back-and-forth or circular Route. Walk forward
+  from the known Stop and take the first one the position stops getting
+  closer to.
+- A skipped step recorded as done, under a key that leaves out something the
+  step depends on: a map frame skipped for lack of room was never retried after
+  the layout changed. Record the step only once it ran, and key it on every
+  input it reads.
 
 ## Performance
 

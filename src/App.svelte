@@ -8,6 +8,7 @@
   } from "./lib/appearance";
   import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
+  import MainNav, { TAB_NAMES, type Tab } from "./lib/MainNav.svelte";
   import {
     addFavorite,
     answeredAtMs,
@@ -15,6 +16,7 @@
     isCommandError,
     nearby,
     removeFavorite,
+    route as fetchRoute,
     stations,
   } from "./lib/api";
   import type {
@@ -46,6 +48,8 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
+  import { LiveAnswer } from "./lib/liveAnswer.svelte";
+  import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
@@ -53,7 +57,12 @@
   import TimetableView, {
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
-  import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import RouteView, {
+    ROUTE_REFRESH_MS,
+    type RouteTarget,
+  } from "./lib/RouteView.svelte";
+  import { rememberRoute } from "./lib/recent";
+  import RoutePills from "./lib/RoutePills.svelte";
   import { rowKey, type RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import SkeletonRows from "./lib/SkeletonRows.svelte";
@@ -63,6 +72,20 @@
   import StationHead from "./lib/StationHead.svelte";
   import StationView from "./lib/StationView.svelte";
   import ViewHead from "./lib/ViewHead.svelte";
+  import {
+    boardingOf,
+    follow,
+    followedBus,
+    forgetWait,
+    isWaitingAt,
+    NOT_FOLLOWING,
+    rememberWait,
+    savedWait,
+    type Wait,
+  } from "./lib/wait";
+  import WaitCard from "./lib/WaitCard.svelte";
+  import WaitHead from "./lib/WaitHead.svelte";
+  import WaitStops from "./lib/WaitStops.svelte";
 
   const DESKTOP_PANEL_PX = 400;
   const DESKTOP_MAP_MIN_PX = 560;
@@ -119,16 +142,42 @@
   let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
   let settingsOpen = $state(false);
+  let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
     if (searchOpen) return "搜尋結果";
-    return tab === "favorites" ? "最愛" : "附近";
+    return tabName;
   });
 
-  type Tab = "nearby" | "favorites";
-  let tab = $state<Tab | null>(null);
+  const launchWait = savedWait();
+  if (!launchWait) forgetWait();
+  let wait = $state<Wait | null>(launchWait);
+  let waitLive = $state.raw(new LiveAnswer<Route>());
+  let tab = $state<Tab | null>(launchWait ? "wait" : null);
+  const boarding = $derived(
+    wait && waitLive.answer ? boardingOf(waitLive.answer, wait) : null,
+  );
+  let followedBefore = NOT_FOLLOWING;
+  const following = $derived.by(() => {
+    followedBefore = boarding
+      ? follow({ boarding, before: followedBefore })
+      : NOT_FOLLOWING;
+    return followedBefore;
+  });
+  const waitMap = liveRouteMap(() => {
+    if (!wait) return null;
+    const bus = followedBus(following);
+    return {
+      group: wait.routeGroup,
+      direction: boarding?.direction ?? null,
+      here: wait.stopId,
+      vehicles: bus ? [bus] : [],
+      elapsedS: waitLive.elapsedS,
+    };
+  });
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
+  const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
   let nearbyPoller: Poller | undefined;
   let pendingLocate: Ask | null = "ifNew";
@@ -194,6 +243,8 @@
     "timetable",
     "search",
     "settings",
+    "waitStops",
+    "pickedStop",
   ] as const;
   type Screen = (typeof SCREEN_NAMES)[number];
   const SCREENS: Record<Screen, { isOpen: () => boolean; clear: () => void }> =
@@ -203,6 +254,11 @@
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
       search: { isOpen: () => searchOpen, clear: clearSearch },
       settings: { isOpen: () => settingsOpen, clear: clearSettings },
+      waitStops: { isOpen: () => waitStopsOpen, clear: clearWaitStops },
+      pickedStop: {
+        isOpen: () => pickedStop !== null,
+        clear: () => (pickedStop = null),
+      },
     };
   let unders: { screen: Screen; under: Under }[] = [];
 
@@ -264,10 +320,11 @@
   }
 
   function openRoute(target: RouteTarget): void {
+    rememberRoute(target.routeGroup);
     cover("route");
     route = target;
     routeShown = null;
-    pickedStop = null;
+    leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
 
@@ -286,7 +343,7 @@
     route = null;
     routeShown = null;
     routeMap = null;
-    pickedStop = null;
+    leave("pickedStop");
   }
 
   function showDirection(id: RouteId): void {
@@ -301,6 +358,19 @@
 
   function clearSettings(): void {
     settingsOpen = false;
+  }
+
+  function openWaitStops(): void {
+    cover("waitStops");
+    sheetStop = "half";
+    const list = scroller();
+    if (list) list.scrollTop = 0;
+    waitStopsOpen = true;
+  }
+
+  function clearWaitStops(): void {
+    waitStopsOpen = false;
+    leave("pickedStop");
   }
 
   function openSearch(): void {
@@ -351,7 +421,9 @@
     if (showSearch) return undefined;
     if (timetable) return timetableHead;
     if (route) return routeHead;
-    return stationOpen ? stationHead : tabs;
+    if (stationOpen) return stationHead;
+    if (tab !== "wait" || !wait) return tabHead;
+    return waitStopsOpen ? waitStopsHead : waitHead;
   });
 
   function openStationOverSettings(id: StopId): void {
@@ -443,10 +515,25 @@
   }
 
   function showTab(next: Tab): void {
+    sheetStop = unders[0]?.under.sheet ?? sheetStop;
     tab = next;
-    leave("search");
-    leave("station");
-    if (panel) panel.scrollTop = 0;
+    for (const screen of SCREEN_NAMES) leave(screen);
+    const list = scroller();
+    if (list) list.scrollTop = 0;
+  }
+
+  function waitAt(next: Wait): void {
+    if (!isWaitingAt(wait, next)) {
+      wait = next;
+      waitLive = new LiveAnswer<Route>();
+      rememberWait(next);
+    }
+    showTab("wait");
+  }
+
+  function endWait(): void {
+    forgetWait();
+    wait = null;
   }
 
   function onmove(centre: Point): void {
@@ -466,16 +553,26 @@
   });
 
   $effect(() => {
+    if (!wait || tab !== "wait" || viewOpen || showSearch || settingsOpen)
+      return;
+    const { routeGroup } = wait;
+    return waitLive.start(
+      (priority) => fetchRoute(routeGroup, priority),
+      ROUTE_REFRESH_MS,
+    );
+  });
+
+  $effect(() => {
     let current = true;
     favorites().then(
       async (list) => {
         if (!current) return;
         saved = list;
         if (list.length === 0) {
-          tab = "nearby";
+          tab ??= "nearby";
           return;
         }
-        tab = "favorites";
+        tab ??= "favorites";
         pendingLocate = null;
         const found = await locate("ifNew");
         if (current) placeFix(found);
@@ -484,7 +581,7 @@
         if (!isCommandError(err)) throw err;
         if (!current) return;
         favoritesError = err.message;
-        tab = "nearby";
+        tab ??= "nearby";
       },
     );
     return () => {
@@ -528,8 +625,11 @@
     ),
   );
 
+  const waitShown = $derived(
+    tab === "wait" && wait !== null && openStation === null,
+  );
   const opened: Opened = $derived.by(() => {
-    if (route) return { kind: "route" };
+    if (route || waitShown) return { kind: "route" };
     if (openStation !== null) return { kind: "station", station };
     return { kind: "none" };
   });
@@ -538,7 +638,8 @@
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
     if (timetable) return "時刻表";
-    return route ? `路線 ${route.routeNo}` : "附近與最愛";
+    if (waitStopsOpen && !viewOpen) return "沿途站牌";
+    return route ? `路線 ${route.routeNo}` : tabName;
   });
 
   const offerSearchArea = $derived(
@@ -615,28 +716,51 @@
 {/snippet}
 
 {#snippet settingsHead()}
-  <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
+  <ViewHead
+    backLabel="返回"
+    {layout}
+    onback={() => close("settings")}
+    title="設定"
+  />
 {/snippet}
 
-{#snippet tabs()}
-  <div class="tb-tabs" role="tablist">
-    {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
-      <button
-        class="tb-tab"
-        class:is-active={tab === id}
-        type="button"
-        role="tab"
-        aria-selected={tab === id}
-        onclick={() => showTab(id)}
-      >
-        {name}
-      </button>
-    {/each}
+{#snippet tabHead()}
+  <div class="tb-viewhead tab-head">
+    <h1 class="heading">{tabName}</h1>
   </div>
 {/snippet}
 
+{#snippet waitHead()}
+  {#if wait}
+    <WaitHead {wait} {layout} />
+  {/if}
+{/snippet}
+
+{#snippet waitStopsHead()}
+  {#if wait}
+    {@const { routeNo, stopName } = wait}
+    <ViewHead
+      backLabel={`回到${tabName}`}
+      {layout}
+      onback={() => close("waitStops")}
+      title="沿途站牌"
+      caption={`上車站 ${stopName}`}
+    >
+      {#snippet lead()}
+        <span class="tb-pill">{routeNo}</span>
+      {/snippet}
+    </ViewHead>
+  {/if}
+{/snippet}
+
 {#snippet stationHead()}
-  <StationHead {station} {rider} {backTo} onback={() => close("station")} />
+  <StationHead
+    {station}
+    {rider}
+    {backTo}
+    {layout}
+    onback={() => close("station")}
+  />
 {/snippet}
 
 {#snippet routeHead()}
@@ -645,6 +769,7 @@
       route={routeShown}
       target={route}
       onselect={showDirection}
+      {layout}
       onback={() => close("route")}
     />
   {/if}
@@ -655,6 +780,7 @@
     <TimetableHead
       routeNo={route.routeNo}
       {timetable}
+      {layout}
       onback={() => close("timetable")}
     />
   {/if}
@@ -683,7 +809,7 @@
     <TimetableView days={timetable.days} origin={timetable.origin} />
   {:else if route}
     {#if layout === "desktop"}
-      <RouteHead route={routeShown} target={route} onselect={showDirection} />
+      {@render routeHead()}
     {/if}
     <RouteView
       target={route}
@@ -691,11 +817,10 @@
       bind:map={routeMap}
       onstop={pickStop}
       ontimetable={openTimetable}
+      {wait}
+      onwait={waitAt}
     />
   {:else}
-    {#if layout === "desktop"}
-      {@render tabs()}
-    {/if}
     {#if favoritesError}
       <p class="body-sm message">{favoritesError}</p>
     {/if}
@@ -723,11 +848,33 @@
         onlocate={locateAgain}
         onretry={() => nearbyPoller?.now()}
       />
+    {:else if openStation === null && tab === "wait" && wait}
+      {#if layout === "desktop"}
+        {@render (waitStopsOpen ? waitStopsHead : waitHead)()}
+      {/if}
+      {#if waitStopsOpen}
+        <WaitStops live={waitLive} {boarding} {following} onstop={pickStop} />
+      {:else}
+        <WaitCard
+          {wait}
+          live={waitLive}
+          {boarding}
+          {following}
+          onstops={openWaitStops}
+          onend={endWait}
+        />
+      {/if}
+    {:else if openStation === null && tab === "wait"}
+      <RoutePills
+        favorites={saved}
+        onroute={({ routeGroup, routeId, routeNo }) =>
+          openRoute({ routeGroup, routeId, routeNo, backTo })}
+      />
     {:else if openStation === null}
       <SkeletonRows />
     {:else}
       {#if layout === "desktop"}
-        <StationHead {station} {rider} {backTo} />
+        {@render stationHead()}
       {/if}
       <StationView
         stopId={openStation}
@@ -750,47 +897,53 @@
   {/if}
 {/snippet}
 
-<main class="tb-app frame">
+<main class="tb-app frame" class:phone={layout === "phone"}>
   {#if layout === "desktop"}
     <aside class="tb-panel panel" aria-label="站牌與路線" bind:this={panel}>
       <div class="search-slot">{@render searchBox()}</div>
+      <MainNav {tab} {layout} waiting={wait !== null} onshow={showTab} />
       {@render content()}
     </aside>
   {/if}
-  <div class="mapbox">
-    <MapView
-      {layout}
-      {theme}
-      coveredBottomPx={layout === "phone" ? sheetHeight : 0}
-      poles={route ? [] : (station?.poles ?? [])}
-      selected={pole}
-      onpick={(id) => (pole = pole === id ? null : id)}
-      {focus}
-      stations={tab === "favorites"
-        ? favoriteStations
-        : (found?.stations ?? keptNearby)}
-      starred={tab === "favorites"}
-      {rider}
-      onopen={openStationFromMap}
-      {onmove}
-      onlocate={goToRider}
-      onsearch={offerSearchArea ? searchArea : undefined}
-      route={route ? routeMap : rowBus}
-      open={opened}
-      picked={pickedStop}
-    />
+  <div class="stage">
+    <div class="mapbox">
+      <MapView
+        {layout}
+        {theme}
+        coveredBottomPx={layout === "phone" ? sheetHeight : 0}
+        poles={route ? [] : (station?.poles ?? [])}
+        selected={pole}
+        onpick={(id) => (pole = pole === id ? null : id)}
+        {focus}
+        stations={tab === "favorites"
+          ? favoriteStations
+          : (found?.stations ?? keptNearby)}
+        starred={tab === "favorites"}
+        {rider}
+        onopen={openStationFromMap}
+        {onmove}
+        onlocate={goToRider}
+        onsearch={offerSearchArea ? searchArea : undefined}
+        route={route ? routeMap : waitShown ? waitMap.current : rowBus}
+        open={opened}
+        picked={pickedStop}
+      />
+    </div>
+    {#if layout === "phone"}
+      <div class="tb-top search-over-map">{@render searchBox()}</div>
+      <Sheet
+        label={sheetLabel}
+        bind:stop={sheetStop}
+        bind:height={sheetHeight}
+        bind:scroller={sheetList}
+        head={sheetHead}
+      >
+        {@render content()}
+      </Sheet>
+    {/if}
   </div>
   {#if layout === "phone"}
-    <div class="tb-top search-over-map">{@render searchBox()}</div>
-    <Sheet
-      label={sheetLabel}
-      bind:stop={sheetStop}
-      bind:height={sheetHeight}
-      bind:scroller={sheetList}
-      head={sheetHead}
-    >
-      {@render content()}
-    </Sheet>
+    <MainNav {tab} {layout} waiting={wait !== null} onshow={showTab} />
   {/if}
 </main>
 
@@ -808,9 +961,26 @@
     width: var(--panel-width);
     overflow-y: auto;
   }
+  .phone {
+    flex-direction: column;
+  }
+  .stage {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
   .mapbox {
     position: relative;
     flex: 1;
+  }
+  .tab-head {
+    padding: 0 var(--space-4) var(--space-2);
+  }
+  .tab-head h1 {
+    margin: 0;
   }
   .search-slot {
     padding: var(--space-4);
@@ -824,13 +994,13 @@
     padding: var(--space-3) var(--space-4);
     color: var(--doubt);
   }
-  .tb-search input:focus-visible {
+  :global(.tb-search input:focus-visible) {
     outline: none;
   }
   .tb-search:has(.tb-iconbtn:focus) {
     outline: none;
   }
-  .tb-search input::-webkit-search-cancel-button {
+  :global(.tb-search input::-webkit-search-cancel-button) {
     appearance: none;
   }
   .tb-search .tb-btn.cancel {

@@ -1,17 +1,20 @@
 <script lang="ts">
   import type { Station } from "./bindings/ipc";
   import { distanceText, metresBetween, type Rider } from "./location";
+  import type { Layout } from "./MapView.svelte";
   import ViewHead from "./ViewHead.svelte";
 
   let {
     station,
     rider,
     backTo,
+    layout,
     onback,
   }: {
     station: Station | null;
     rider: Rider;
     backTo: string;
+    layout?: Layout;
     onback?: () => void;
   } = $props();
 
@@ -32,4 +35,4 @@
   });
 </script>
 
-<ViewHead {backLabel} {onback} title={station?.name ?? ""} {caption} />
+<ViewHead {backLabel} {layout} {onback} title={station?.name ?? ""} {caption} />

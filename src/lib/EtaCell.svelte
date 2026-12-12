@@ -31,7 +31,7 @@
     return ageMs > AGING_MS ? "aging" : "fresh";
   }
 
-  type EtaView = {
+  export type EtaView = {
     state:
       | "is-live"
       | "is-doubt"
@@ -97,6 +97,23 @@
     }
   }
 
+  export function checkedView(view: EtaView, check: Check): EtaView {
+    if (view.state !== "is-live") {
+      return view;
+    }
+    switch (check.kind) {
+      case "unchecked":
+      case "backed":
+        return view;
+      case "noVehicle":
+        return { ...view, state: "is-doubt", badge: false, sub: "網站預估" };
+      default: {
+        const _exhaustive: never = check;
+        return _exhaustive;
+      }
+    }
+  }
+
   export function agedView(
     view: EtaView,
     ageS: number,
@@ -133,24 +150,9 @@
     ontoggle?: () => void;
   } = $props();
 
-  function checked(view: EtaView): EtaView {
-    if (view.state !== "is-live") {
-      return view;
-    }
-    switch (check.kind) {
-      case "unchecked":
-      case "backed":
-        return view;
-      case "noVehicle":
-        return { ...view, state: "is-doubt", badge: false, sub: "網站預估" };
-      default: {
-        const _exhaustive: never = check;
-        return _exhaustive;
-      }
-    }
-  }
-
-  const view = $derived(agedView(checked(etaView(eta)), ageS, aging));
+  const view = $derived(
+    agedView(checkedView(etaView(eta), check), ageS, aging),
+  );
   const label = $derived(
     view && [view.big, view.sub].filter(Boolean).join(" ") + "，看證據",
   );

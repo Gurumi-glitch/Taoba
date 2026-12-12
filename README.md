@@ -17,6 +17,22 @@ site sends them.
   and shows today's first and last bus. Its timetable lists today's and
   tomorrow's departures from the first Stop.
 - 最愛 keeps the routes you save at a Station, and the app opens on them.
+- 候車 watches one Stop: pick a route, pick your Stop on its route view and
+  tap 在這等車. The Wait outlasts a restart on the same Taipei date, and the
+  app then opens on 候車.
+- The 候車 card follows whichever bus backs the Stop's ETA at each read: its
+  plate, the age of its position and the Stops it has left, with a dot track
+  at 8 Stops or fewer. 下一班 names the bus behind it by plate and Stop count,
+  never minutes.
+- Once the followed bus reaches or passes the Stop, the card says
+  「EAL-2518 剛離開 桃園市政府」 and its 沿途站牌 follows that plate, while the
+  card moves on to the next bus. The plate is kept in memory only: the line
+  goes when that bus leaves the answer or reaches the terminus, when the Wait
+  ends, or when the app restarts.
+- 查看沿途站牌 › on the 候車 card lists the Direction down to the
+  terminus, from two Stops behind the bus that backs your Stop's ETA (or
+  behind your Stop when no bus does), with an ETA only where the site ties
+  it to that bus.
 - Search finds routes by number or name and Stations by name, treats 台 and
   臺 as the same character, and keeps the searches a rider opened.
 - The app compares each ETA with the bus positions the site reports. A row

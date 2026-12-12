@@ -870,14 +870,15 @@ fn into_direction(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> Option
     let route_id = RouteId(first.route_id.clone());
     let destination = first.dest.clone();
     let idxs: Vec<u32> = stops.iter().map(|s| s.idx).collect();
+    let stops: Vec<RouteStop> = stops.into_iter().map(RawRouteStop::into_stop).collect();
     let vehicles = vehicles
         .into_iter()
-        .map(|v| v.into_vehicle(&idxs))
+        .map(|v| v.into_vehicle(&idxs, &stops))
         .collect();
     Some(Direction {
         route_id,
         destination,
-        stops: stops.into_iter().map(RawRouteStop::into_stop).collect(),
+        stops,
         vehicles,
     })
 }
@@ -899,23 +900,47 @@ impl RawRouteStop {
 }
 
 impl RawVehicle {
-    fn into_vehicle(self, idxs: &[u32]) -> Vehicle {
+    fn into_vehicle(self, idxs: &[u32], stops: &[RouteStop]) -> Vehicle {
+        let position = Point {
+            lon: self.lon,
+            lat: self.lat,
+        };
         let after_stop = self
             .after_idx
             .and_then(|after| idxs.iter().position(|idx| *idx == after))
+            .map(|after| self.passed_stop(after, position, stops))
             .and_then(|i| u32::try_from(i).ok());
         Vehicle {
             plate: self.plate,
-            position: Point {
-                lon: self.lon,
-                lat: self.lat,
-            },
+            position,
             gps_time: self.gps_time,
             position_age_s: self.pos_age_s,
             after_stop,
             speed_kmh: self.speed,
         }
     }
+
+    /// `afterIdx` can lag the same record's GPS position by several **Stops**.
+    fn passed_stop(&self, after: usize, at: Point, stops: &[RouteStop]) -> usize {
+        if self.pos_age_s > MAX_POSITION_AGE_S {
+            return after;
+        }
+        let ahead = nearest_stop_ahead(after, at, stops);
+        if stops[ahead].position.metres_to(at) > NEAR_STOP_M {
+            return after;
+        }
+        after.max(ahead.saturating_sub(1))
+    }
+}
+
+const MAX_POSITION_AGE_S: u32 = 120;
+const NEAR_STOP_M: f64 = 500.0;
+
+fn nearest_stop_ahead(after: usize, at: Point, stops: &[RouteStop]) -> usize {
+    let metres = |i: usize| stops[i].position.metres_to(at);
+    (after..stops.len() - 1)
+        .find(|&i| metres(i + 1) >= metres(i))
+        .unwrap_or(stops.len() - 1)
 }
 
 #[derive(Deserialize)]

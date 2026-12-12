@@ -101,6 +101,13 @@ test("the selected Direction's line is marked, the other is not", () => {
   ]);
 });
 
+test("the selected line, which carries the arrows, is the same with and without Vehicles", () => {
+  const withBuses = routeShape({ direction: go, lines });
+  const without = routeShape({ direction: { ...go, vehicles: [] }, lines });
+
+  expect(withBuses.lines).toEqual(without.lines);
+});
+
 test("the Stops of the selected Direction are points", () => {
   const map = routeShape({ direction: go, lines });
 

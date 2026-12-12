@@ -229,7 +229,7 @@
   });
   let nameReach = $state(0);
   const reach = $derived(open.kind === "none" ? nameReach : 0);
-  const frameKey = $derived(JSON.stringify([frameBox, reach]));
+  const frameKey = $derived(JSON.stringify([frameBox, reach, layout]));
   const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {

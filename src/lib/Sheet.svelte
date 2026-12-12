@@ -116,7 +116,7 @@
       bind:offsetHeight={px[s]}
     ></div>
   {/each}
-  <section class="tb-bottom-safe body" aria-label={label} style:height={at}>
+  <section class="body" aria-label={label} style:height={at}>
     <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
       <button
         class="tb-grip"
