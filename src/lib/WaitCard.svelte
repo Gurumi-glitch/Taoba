@@ -5,6 +5,7 @@
   import UpdateStatus from "./UpdateStatus.svelte";
   import {
     busAgeS,
+    freshBus,
     nextLine,
     passedLine,
     plateLine,
@@ -44,7 +45,9 @@
   const PASSED_SHOWN_ON_ARRIVAL = 4;
 
   const stop = $derived(boarding?.stop);
-  const bus = $derived(live.freshness === "stale" ? null : following.bus);
+  const bus = $derived(
+    freshBus({ bus: following.bus, freshness: live.freshness }),
+  );
   const departedLine = $derived(
     following.departed &&
       `${following.departed.plate} 剛離開 ${wait.stopName}・`,

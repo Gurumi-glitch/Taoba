@@ -2024,6 +2024,21 @@ test("a Route page from 候車 or search asks for a Stop until a Stop row is tap
   expect(within(mine()).getByText("點下方站牌，選你上車的站")).toBeTruthy();
 });
 
+test("the 我這站 row shows that Stop's plate, position age and 已過 line", async () => {
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  taipeiTime("2026-12-12T08:00:00");
+  render(App);
+  await fireEvent.click(navItem("候車"));
+  const all = await screen.findByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+  await screen.findByRole("region", { name: "我這站" });
+
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+
+  expect(within(mine()).getByText("車牌 EAL-2518 · 位置 8 秒前")).toBeTruthy();
+  expect(within(mine()).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
+});
+
 test("等候中 › only switches to 候車; 改等這站 replaces the Wait with no confirm", async () => {
   routeAnswer = ROUTE_T105_TWO_STOPS;
   taipeiTime("2026-12-12T08:00:00");

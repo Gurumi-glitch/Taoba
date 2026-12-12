@@ -1,5 +1,5 @@
 import type { Direction, Route, Row, RouteStop, Vehicle } from "./bindings/ipc";
-import { positionAge } from "./EtaCell.svelte";
+import { positionAge, type Freshness } from "./EtaCell.svelte";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
@@ -101,6 +101,16 @@ export function follow({
 
 export function followedBus(following: Following): Vehicle | null {
   return following.departed ?? following.bus;
+}
+
+export function freshBus({
+  bus,
+  freshness,
+}: {
+  bus: Vehicle | null;
+  freshness: Freshness;
+}): Vehicle | null {
+  return freshness === "stale" ? null : bus;
 }
 
 export function busAgeS(bus: Vehicle, elapsedS: number): number {

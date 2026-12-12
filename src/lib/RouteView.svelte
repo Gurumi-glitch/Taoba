@@ -37,7 +37,15 @@
   import TimesRow, { type Times } from "./TimesRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
-  import { isWaitingAt, type Wait } from "./wait";
+  import {
+    backingBus,
+    boardingOf,
+    freshBus,
+    isWaitingAt,
+    passedLine,
+    plateLine,
+    type Wait,
+  } from "./wait";
 
   const PICK_HINT = "點下方站牌，選你上車的站";
 
@@ -171,6 +179,17 @@
         }
       : null,
   );
+  const backed = $derived.by(() => {
+    const boarding = live.answer && next && boardingOf(live.answer, next);
+    if (!boarding) return null;
+    const { freshness } = live;
+    const bus = freshBus({ bus: backingBus(boarding), freshness });
+    return bus && { boarding, bus };
+  });
+  const minePlate = $derived(
+    backed && plateLine({ bus: backed.bus, elapsedS: live.elapsedS }),
+  );
+  const minePassed = $derived(backed && passedLine(backed));
   const waitButton = $derived.by(() => {
     if (next && isWaitingAt(wait, next)) {
       return { label: "等候中 ›", primary: false };
@@ -219,6 +238,19 @@
             check={mine.stop.check}
             aging={mine.aging}
           />
+          {#if minePlate}
+            <div class="mine-bus">
+              <span
+                class="body-sm plate"
+                class:old={live.freshness !== "fresh"}
+              >
+                {minePlate}
+              </span>
+              {#if minePassed}
+                <span class="body-sm muted">{minePassed}</span>
+              {/if}
+            </div>
+          {/if}
         </div>
       {/if}
       <button
@@ -287,6 +319,25 @@
     display: flex;
     align-items: baseline;
     gap: var(--space-2);
+  }
+  .mine-eta {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .mine-bus {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .plate {
+    color: var(--ink);
+  }
+  .plate.old {
+    color: var(--idle);
+  }
+  .muted {
+    color: var(--ink-muted);
   }
   .mine-eta :global(.tb-eta) {
     align-items: flex-start;
