@@ -61,6 +61,7 @@
     onpick,
     focus,
     stations,
+    starred = false,
     rider,
     onopen,
     onmove,
@@ -78,6 +79,7 @@
     onpick: (pole: PoleId) => void;
     focus: Point;
     stations: ListedStation[];
+    starred?: boolean;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
@@ -406,6 +408,7 @@
     {#each open.kind === "none" ? stations : [] as station (station.stopId)}
       <button
         class="tb-stopdot station"
+        class:is-fav={starred}
         type="button"
         aria-label={station.name}
         use:pin={station.at}

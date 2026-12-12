@@ -303,33 +303,28 @@ impl Station {
         self.rows.sort_by_key(|row| row.eta.order());
     }
 
-    pub fn favorite(&self, group: &RouteGroup) -> Option<Favorite> {
-        let rows: Vec<&Row> = self
+    pub fn favorite(&self, group: &RouteGroup, route_id: &RouteId) -> Option<Favorite> {
+        let row = self
             .rows
             .iter()
-            .filter(|r| &r.route_group == group)
-            .collect();
-        let route_no = rows.first()?.route_no.clone();
-        let directions = rows
-            .into_iter()
-            .map(|r| FavoriteDirection {
-                route_id: r.route_id.clone(),
-                stop_id: r.stop_id.clone(),
-                letter: self
-                    .poles
-                    .iter()
-                    .find(|p| p.id == r.pole)
-                    .and_then(|p| p.letter),
-                destination: r.destination.clone(),
-            })
-            .collect();
+            .find(|r| &r.route_group == group && &r.route_id == route_id)?;
+        let direction = FavoriteDirection {
+            route_id: row.route_id.clone(),
+            stop_id: row.stop_id.clone(),
+            letter: self
+                .poles
+                .iter()
+                .find(|p| p.id == row.pole)
+                .and_then(|p| p.letter),
+            destination: row.destination.clone(),
+        };
         Some(Favorite {
             station: self.stop_id.clone(),
             station_name: self.name.clone(),
             at: self.position,
             route_group: group.clone(),
-            route_no,
-            directions,
+            route_no: row.route_no.clone(),
+            directions: vec![direction],
         })
     }
 }

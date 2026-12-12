@@ -3,6 +3,7 @@ use crate::{
     domain::{
         Favorite,
         RouteGroup,
+        RouteId,
         StopId, //
     }, //
 };
@@ -49,22 +50,45 @@ impl Favorites {
 
     pub async fn add(&self, favorite: Favorite) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
-            let found = list
-                .iter()
-                .any(|f| f.station == favorite.station && f.route_group == favorite.route_group);
-            if !found {
+            let Some(saved) = list
+                .iter_mut()
+                .find(|f| f.station == favorite.station && f.route_group == favorite.route_group)
+            else {
                 list.push(favorite);
+                return true;
+            };
+            let before = saved.directions.len();
+            for direction in favorite.directions {
+                if !saved
+                    .directions
+                    .iter()
+                    .any(|d| d.route_id == direction.route_id)
+                {
+                    saved.directions.push(direction);
+                }
             }
-            !found
+            saved.directions.len() != before
         })
         .await
     }
 
-    pub async fn remove(&self, station: StopId, group: RouteGroup) -> Result<Vec<Favorite>, Error> {
+    pub async fn remove(
+        &self,
+        station: StopId,
+        group: RouteGroup,
+        route_ids: Vec<RouteId>,
+    ) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
-            let before = list.len();
-            list.retain(|f| f.station != station || f.route_group != group);
-            list.len() != before
+            let before: usize = list.iter().map(|f| f.directions.len()).sum();
+            for favorite in list.iter_mut() {
+                if favorite.station == station && favorite.route_group == group {
+                    favorite
+                        .directions
+                        .retain(|d| !route_ids.contains(&d.route_id));
+                }
+            }
+            list.retain(|f| !f.directions.is_empty());
+            list.iter().map(|f| f.directions.len()).sum::<usize>() != before
         })
         .await
     }

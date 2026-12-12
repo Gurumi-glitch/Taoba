@@ -117,10 +117,11 @@ pub async fn add_favorite(
     favorites: tauri::State<'_, Favorites>,
     stop_id: StopId,
     group: RouteGroup,
+    route_id: RouteId,
 ) -> Result<Vec<Favorite>, CommandError> {
     let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
-        .favorite(&group)
+        .favorite(&group, &route_id)
         .ok_or(favorites::Error::NotAtStation)?;
     Ok(favorites.add(favorite).await?)
 }
@@ -130,8 +131,9 @@ pub async fn remove_favorite(
     favorites: tauri::State<'_, Favorites>,
     station: StopId,
     group: RouteGroup,
+    route_ids: Vec<RouteId>,
 ) -> Result<Vec<Favorite>, CommandError> {
-    Ok(favorites.remove(station, group).await?)
+    Ok(favorites.remove(station, group, route_ids).await?)
 }
 
 #[tauri::command]
@@ -2204,12 +2206,14 @@ mod tests {
         app: &tauri::App<tauri::test::MockRuntime>,
         stop_id: &str,
         group: &str,
+        route_id: &str,
     ) -> Result<Value, Value> {
         let result = add_favorite(
             app.state(),
             app.state(),
             StopId(stop_id.to_owned()),
             RouteGroup(group.to_owned()),
+            RouteId(route_id.to_owned()),
         )
         .await;
         to_ui(result)
@@ -2233,44 +2237,86 @@ mod tests {
         })
     }
 
+    fn favorite_5065_to_taoke() -> Value {
+        let mut favorite = favorite_5065();
+        favorite["directions"].as_array_mut().unwrap().truncate(1);
+        favorite
+    }
+
     #[tokio::test]
-    async fn a_favorite_keeps_every_direction_of_its_route_at_the_station() {
+    async fn a_star_saves_only_the_direction_tapped() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
 
-        assert_eq!(run_favorites(&app).await.unwrap(), json!([favorite_5065()]));
+        assert_eq!(
+            run_favorites(&app).await.unwrap(),
+            json!([favorite_5065_to_taoke()])
+        );
+    }
+
+    #[tokio::test]
+    async fn a_star_on_the_other_direction_joins_the_same_favorite() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+
+        let saved = run_add(&app, "9", ROUTE_5065, "LHY50651").await.unwrap();
+
+        assert_eq!(saved, json!([favorite_5065()]));
     }
 
     async fn run_remove(
         app: &tauri::App<tauri::test::MockRuntime>,
         station: &str,
         group: &str,
+        route_ids: &[&str],
     ) -> Result<Value, Value> {
         let result = remove_favorite(
             app.state(),
             StopId(station.to_owned()),
             RouteGroup(group.to_owned()),
+            route_ids
+                .iter()
+                .map(|id| RouteId((*id).to_owned()))
+                .collect(),
         )
         .await;
         to_ui(result)
     }
 
     #[tokio::test]
-    async fn removing_a_favorite_keeps_the_others() {
+    async fn removing_one_direction_keeps_the_other() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
-        let app = favorites_app(&site, &dir);
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
-        run_add(&app, "13209", "LHY53011,LHY53012").await.unwrap();
+        let app = app_with_saved(&site, &dir, &json!([favorite_5065()]));
 
-        let left = run_remove(&app, "13209", "LHY53011,LHY53012")
+        let left = run_remove(&app, "13209", ROUTE_5065, &["LHY50651"])
             .await
             .unwrap();
 
-        assert_eq!(left, json!([favorite_5065()]));
+        assert_eq!(left, json!([favorite_5065_to_taoke()]));
+        assert_eq!(run_favorites(&app).await.unwrap(), left);
+    }
+
+    #[tokio::test]
+    async fn removing_the_last_direction_removes_the_favorite_and_keeps_the_others() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+        run_add(&app, "13209", "LHY53011,LHY53012", "LHY53011")
+            .await
+            .unwrap();
+
+        let left = run_remove(&app, "13209", "LHY53011,LHY53012", &["LHY53011"])
+            .await
+            .unwrap();
+
+        assert_eq!(left, json!([favorite_5065_to_taoke()]));
         assert_eq!(run_favorites(&app).await.unwrap(), left);
     }
 
@@ -2288,7 +2334,7 @@ mod tests {
     async fn favorites_are_kept_in_favorites_json_across_restarts() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
-        run_add(&favorites_app(&site, &dir), "13209", ROUTE_5065)
+        run_add(&favorites_app(&site, &dir), "10", ROUTE_5065, "LHY50652")
             .await
             .unwrap();
 
@@ -2296,7 +2342,7 @@ mod tests {
 
         assert_eq!(
             run_favorites(&restarted).await.unwrap(),
-            json!([favorite_5065()])
+            json!([favorite_5065_to_taoke()])
         );
         let files: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()
@@ -2306,15 +2352,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn adding_a_favorite_twice_keeps_one() {
+    async fn starring_a_direction_twice_keeps_one() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
-        run_add(&app, "13209", ROUTE_5065).await.unwrap();
+        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
 
-        let saved = run_add(&app, "10", ROUTE_5065).await.unwrap();
+        let saved = run_add(&app, "13209", ROUTE_5065, "LHY50652")
+            .await
+            .unwrap();
 
-        assert_eq!(saved, json!([favorite_5065()]));
+        assert_eq!(saved, json!([favorite_5065_to_taoke()]));
     }
 
     #[tokio::test]
@@ -2323,9 +2371,11 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "13209", "LHY99901,LHY99902").await;
+        let refused = run_add(&app, "13209", "LHY99901,LHY99902", "LHY99901").await;
+        let other_group = run_add(&app, "13209", ROUTE_5065, "LHY53011").await;
 
         assert_eq!(refused, Err(failure("notAtStation", "這個站沒有這條路線")));
+        assert_eq!(other_group, refused);
         assert_eq!(run_favorites(&app).await.unwrap(), json!([]));
     }
 
@@ -2337,7 +2387,7 @@ mod tests {
         std::fs::write(&file, "[{").unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "13209", ROUTE_5065).await;
+        let refused = run_add(&app, "10", ROUTE_5065, "LHY50652").await;
 
         assert_eq!(refused, Err(failure("unreadable", "讀不到最愛的檔案")));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "[{");

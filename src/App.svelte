@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { MediaQuery, SvelteMap } from "svelte/reactivity";
   import About from "./lib/About.svelte";
   import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
@@ -318,6 +318,16 @@
     );
   }
 
+  const starsInFlight = new SvelteMap<string, boolean>();
+
+  function starKey(target: StarTarget): string {
+    return `${target.routeGroup} ${target.routeId} ${target.stopId}`;
+  }
+
+  function isStarred(target: StarTarget): boolean {
+    return starsInFlight.get(starKey(target)) ?? savedAt(target) !== undefined;
+  }
+
   async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
     try {
       saved = await change;
@@ -328,13 +338,36 @@
     }
   }
 
-  function toggleStar(target: StarTarget): void {
+  function starChange(target: StarTarget): Promise<Favorite[]> {
     const found = savedAt(target);
-    void changeFavorites(
-      found
-        ? removeFavorite(found)
-        : addFavorite({ stopId: target.stopId, group: target.routeGroup }),
+    if (!found) {
+      const { stopId, routeGroup: group, routeId } = target;
+      return addFavorite({ stopId, group, routeId });
+    }
+    return removeFavorite({
+      station: found.station,
+      group: found.routeGroup,
+      routeIds: [target.routeId],
+    });
+  }
+
+  function toggleStar(target: StarTarget): void {
+    const key = starKey(target);
+    if (starsInFlight.has(key)) return;
+    starsInFlight.set(key, savedAt(target) === undefined);
+    void changeFavorites(starChange(target)).finally(() => {
+      starsInFlight.delete(key);
+    });
+  }
+
+  function removeMissing(lost: Pick<Favorite, "station" | "routeGroup">): void {
+    const found = saved.find(
+      (f) => f.station === lost.station && f.routeGroup === lost.routeGroup,
     );
+    if (!found) return;
+    const routeIds = found.directions.map((d) => d.routeId);
+    const { station, routeGroup: group } = found;
+    void changeFavorites(removeFavorite({ station, group, routeIds }));
   }
 
   function showTab(next: Tab): void {
@@ -511,7 +544,7 @@
       target={route}
       onback={closeRoute}
       bind:map={routeMap}
-      isStarred={(stop) => savedAt(stop) !== undefined}
+      {isStarred}
       onstar={toggleStar}
       onstop={pickStop}
     />
@@ -529,7 +562,9 @@
         onopen={openStationAt}
         onroute={({ routeGroup, routeId, routeNo }) =>
           openRoute({ routeGroup, routeId, routeNo, backTo })}
-        onremove={(f) => void changeFavorites(removeFavorite(f))}
+        onremove={removeMissing}
+        {isStarred}
+        onstar={toggleStar}
         onnearby={() => showTab("nearby")}
         bind:bus={rowBus}
       />
@@ -558,7 +593,7 @@
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}
         bind:bus={rowBus}
-        isStarred={(row) => savedAt(row) !== undefined}
+        {isStarred}
         onstar={toggleStar}
       />
     {/if}
@@ -584,6 +619,7 @@
       stations={tab === "favorites"
         ? favoriteStations
         : (found?.stations ?? keptNearby)}
+      starred={tab === "favorites"}
       {rider}
       onopen={openStationFromMap}
       {onmove}
