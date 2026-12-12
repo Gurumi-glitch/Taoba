@@ -376,7 +376,13 @@ export function bubbleRows({
 
 type Spacing = { gap: number; padding: number };
 export type PlacedChip = { box: Box; x: number; y: number };
-export type Bubble<T> = { chips: T[]; icon: Box; box: Box; rows: number };
+export type Bubble<T> = {
+  chips: T[];
+  icon: Box;
+  box: Box;
+  rows: number;
+  cut: boolean;
+};
 type Mark = { across: number; gap: number };
 type Fit<T> = {
   area: Box;
@@ -453,11 +459,30 @@ function placeBubble<T extends PlacedChip>(
   });
   const rows = oneRow ? 1 : Math.min(shown.length, room);
   const { across, down } = bubbleSize(shown, rows, spacing);
-  const fitsRight = icon.right + gap + across <= area.right;
-  const left = fitsRight ? icon.right + gap : icon.left - gap - across;
+  const side = sideOf({ icon, gap, across, area });
+  const width = oneRow ? Math.min(across, side.room) : across;
+  const left = side.right ? icon.right + gap : icon.left - gap - width;
   const top = y - down / 2;
-  const box = { left, top, right: left + across, bottom: top + down };
-  return { chips, icon, box: keptInside(box, area), rows };
+  const box = { left, top, right: left + width, bottom: top + down };
+  const cut = width < across;
+  return { chips, icon, box: keptInside(box, area), rows, cut };
+}
+
+function sideOf({
+  icon,
+  gap,
+  across,
+  area,
+}: {
+  icon: Box;
+  gap: number;
+  across: number;
+  area: Box;
+}): { right: boolean; room: number } {
+  const toRight = area.right - icon.right - gap;
+  const toLeft = icon.left - gap - area.left;
+  const right = across <= toRight || (across > toLeft && toRight >= toLeft);
+  return { right, room: right ? toRight : toLeft };
 }
 
 function footprint<T extends PlacedChip>(

@@ -428,6 +428,20 @@ test("a bubble with no room to the right of its icon sits to its left", () => {
   expect(bubble?.box.right).toBe(893);
 });
 
+test("a one-row bubble too wide for either side of its icon is cut to the roomier side", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 110, 100)],
+    area: { ...MAP_AREA, right: 260 },
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toMatchObject({ left: 98, right: 112 });
+  expect(bubble?.box).toMatchObject({ left: 124, right: 260 });
+  expect(bubble?.cut).toBe(true);
+});
+
 test("a bubble taller than the free map height wraps into columns", () => {
   const [bubble] = mergeChips({
     chips: [

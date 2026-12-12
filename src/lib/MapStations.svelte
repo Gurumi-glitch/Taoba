@@ -197,14 +197,17 @@
       <div
         class="tb-stopbubble bubble at"
         style:transform="translate({bubble.box.left}px, {bubble.box.top}px)"
+        style:max-width={bubble.cut
+          ? `${bubble.box.right - bubble.box.left}px`
+          : undefined}
       >
         {#each bubble.named as { station } (station.stopId)}
           <button
-            class="tb-stopname hit"
+            class="tb-stopname hit named"
             type="button"
             onclick={() => onopen(station.stopId)}
           >
-            {station.name}
+            <span class="cut">{station.name}</span>
           </button>
         {/each}
         {#if bubble.more}
@@ -260,10 +263,21 @@
     background: none;
     font-family: inherit;
   }
+  .bubble {
+    box-sizing: border-box;
+  }
   .bubble .hit {
     position: relative;
     border: 0;
     font-family: inherit;
+  }
+  .bubble .named {
+    min-width: 0;
+  }
+  .cut {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .stop::before,
   .hit::before {
