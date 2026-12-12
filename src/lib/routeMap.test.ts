@@ -361,12 +361,40 @@ test("two overlapping chips become one icon at their middle and a bubble to its 
   expect(bubble?.rows).toBe(2);
 });
 
-test("a chip under a bubble joins that bubble", () => {
+test("a one-row bubble lines its chips up beside a mark of its own size and gap", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 120, 110)],
+    area: MAP_AREA,
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toEqual({ left: 103, top: 98, right: 117, bottom: 112 });
+  expect(bubble?.box).toEqual({ left: 129, top: 84, right: 309, bottom: 126 });
+  expect(bubble?.rows).toBe(1);
+});
+
+test("a chip under a bubble but clear of its chips stays a chip", () => {
   const bubbles = mergeChips({
     chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 200, 130),
+    ],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubbles.map(names)).toEqual([["A", "B"]]);
+});
+
+test("chips that overlap one by one merge into one bubble", () => {
+  const bubbles = mergeChips({
+    chips: [
+      busChip("A", 100, 100),
+      busChip("B", 170, 100),
+      busChip("C", 240, 100),
     ],
     area: MAP_AREA,
     spacing: SPACING,
@@ -486,6 +514,20 @@ test("the Map shows the two buses nearest before a Favorite, in its colour", () 
     [123, "1", "is-r2"],
     [122, "1", "is-r2"],
   ]);
+});
+
+test("a bus whose position is over 60 s old is drawn grey, not in its colour", () => {
+  const aging: Direction = { ...line, vehicles: [on("near", 2, 61)] };
+
+  const [bus] = approachingBuses({
+    direction: aging,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r2",
+    elapsedS: 0,
+  });
+
+  expect([bus?.old, bus?.colour]).toEqual([true, null]);
 });
 
 test("a bus already past the Favorite or with a stale position is left off", () => {

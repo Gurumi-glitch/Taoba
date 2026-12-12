@@ -1,6 +1,8 @@
 <script lang="ts">
   import About from "./About.svelte";
   import type { Appearance } from "./appearance";
+  import { isAndroid } from "./platform";
+  import Segmented from "./Segmented.svelte";
 
   let {
     appearance,
@@ -14,25 +16,14 @@
     { id: "system", name: "系統" },
     { id: "light", name: "淺色" },
     { id: "dark", name: "深色" },
-  ] as const satisfies { id: Appearance; name: string }[];
+  ] satisfies { id: Appearance; name: string }[];
+  const hint = `系統：跟著${isAndroid() ? "手機" : "電腦"}的深色模式切換。`;
 </script>
 
 <h2 class="tb-section">外觀</h2>
 <div class="appearance">
-  <div class="tb-seg" role="radiogroup" aria-label="外觀">
-    {#each CHOICES as { id, name } (id)}
-      <button
-        class="tb-seg-opt"
-        type="button"
-        role="radio"
-        aria-checked={appearance === id}
-        onclick={() => onchoose(id)}
-      >
-        {name}
-      </button>
-    {/each}
-  </div>
-  <p class="tb-hint">系統：跟著手機的深色模式切換。</p>
+  <Segmented label="外觀" options={CHOICES} chosen={appearance} {onchoose} />
+  <p class="tb-hint">{hint}</p>
 </div>
 <About />
 

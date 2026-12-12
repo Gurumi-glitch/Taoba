@@ -15,6 +15,7 @@ use crate::{
         RouteGroup,
         RouteId,
         RouteLine,
+        SiteDate,
         Station,
         StopId,
         Timetable,
@@ -80,9 +81,10 @@ impl From<ebus::Error> for CommandError {
     fn from(err: ebus::Error) -> Self {
         let kind = match err {
             ebus::Error::Offline => FailureKind::Offline,
-            ebus::Error::Unavailable | ebus::Error::Refused | ebus::Error::Busy => {
-                FailureKind::Unavailable
-            }
+            ebus::Error::Unavailable
+            | ebus::Error::Refused
+            | ebus::Error::Busy
+            | ebus::Error::DayNotInWeek => FailureKind::Unavailable,
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
         };
         CommandError {
@@ -238,7 +240,7 @@ pub async fn timetable(
     ebus: tauri::State<'_, ebus::Client>,
     timetables: tauri::State<'_, Timetables>,
     group: RouteGroup,
-    date: String,
+    date: SiteDate,
 ) -> Result<Timetable, CommandError> {
     Ok(timetables.of_day(&ebus, &group, &date).await?)
 }
@@ -3066,7 +3068,8 @@ mod tests {
         date: &str,
     ) -> Result<Value, Value> {
         let group = RouteGroup(group.to_owned());
-        to_ui(timetable(app.state(), app.state(), group, date.to_owned()).await)
+        let date: SiteDate = serde_json::from_value(json!(date)).unwrap();
+        to_ui(timetable(app.state(), app.state(), group, date).await)
     }
 
     #[tokio::test]
@@ -3134,6 +3137,36 @@ mod tests {
         wait_s(&app, 3600);
         run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
         run_timetable(&app, ROUTE_1, "2026-12-13").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_day_missing_from_the_site_week_is_said_and_asked_again() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(WEEK_TIMETABLE))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(sample("routeWeekTimeTable_route1_week.json")),
+            )
+            .expect(2)
+            .mount(&site)
+            .await;
+        let app = app_for(&site);
+
+        let missing = Err(failure("unavailable", "公車網站的時刻表還沒有今天的資料"));
+        assert_eq!(run_timetable(&app, ROUTE_1, "2026-12-30").await, missing);
+        assert_eq!(run_timetable(&app, ROUTE_1, "2026-12-30").await, missing);
+    }
+
+    #[test]
+    fn a_date_that_is_not_year_month_day_is_refused() {
+        assert!(serde_json::from_value::<SiteDate>(json!("2026-12-12")).is_ok());
+        for bad in ["12/12/2026", "2026-12", "2026-13-01", "2026-12-32", "today"] {
+            assert!(
+                serde_json::from_value::<SiteDate>(json!(bad)).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[tokio::test]

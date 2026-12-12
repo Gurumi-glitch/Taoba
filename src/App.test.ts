@@ -489,6 +489,36 @@ test("系統 follows the OS again, live", async () => {
   );
 });
 
+test("arrow keys move the 外觀 choice and its focus, wrapping around", async () => {
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  const tabbable = () =>
+    screen.getAllByRole("radio").filter((r) => r.tabIndex === 0);
+  expect(tabbable()).toEqual([system]);
+
+  await fireEvent.keyDown(system, { key: "ArrowRight" });
+  const light = screen.getByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+  expect(document.activeElement).toBe(light);
+  expect(document.documentElement.dataset.theme).toBe("light");
+
+  await fireEvent.keyDown(light, { key: "ArrowLeft" });
+  await fireEvent.keyDown(system, { key: "ArrowUp" });
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(tabbable()).toEqual([dark]);
+});
+
+test("the 系統 hint names a computer on the desktop", async () => {
+  render(App);
+  await openSettings();
+
+  expect(
+    await screen.findByText("系統：跟著電腦的深色模式切換。"),
+  ).toBeTruthy();
+});
+
 test("the 外觀 choice is kept across a restart", async () => {
   render(App);
   await openSettings();
@@ -604,6 +634,20 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
+test("a route's Stop rows carry no star", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  const sheet = screen.getByRole("region", { name: "路線 T105" });
+  await within(sheet).findByRole("button", { name: /^桃園火車站/ });
+
+  expect(within(sheet).queryByRole("button", { name: /最愛/ })).toBeNull();
+});
+
 test("picking a Stop from a full sheet lowers it to half", async () => {
   render(App);
   await fireEvent.click(
@@ -623,7 +667,7 @@ test("picking a Stop from a full sheet lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
-test("a Station with Pole letters keeps the sheet at half", async () => {
+test("a Station with Pole letters opens at the Station height", async () => {
   stationAnswer = STATION_WITH_POLES;
   render(App);
 
@@ -633,7 +677,7 @@ test("a Station with Pole letters keeps the sheet at half", async () => {
   await screen.findByText(/2 支站牌柱/);
 
   expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
-    "var(--sheet-half)",
+    "var(--sheet-station)",
   );
 });
 
@@ -949,7 +993,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(1_000);
 
-  expect(screen.getByText("顯示 3 分鐘前的資料")).toBeTruthy();
+  expect(screen.getByText("更新失敗，顯示 3 分鐘前的資料")).toBeTruthy();
   expect(screen.queryByText("資料過舊")).toBeNull();
 });
 

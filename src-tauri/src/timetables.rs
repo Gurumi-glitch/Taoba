@@ -1,6 +1,7 @@
 use crate::{
     domain::{
         RouteGroup,
+        SiteDate,
         Timetable, //
     },
     ebus, //
@@ -16,11 +17,11 @@ use std::{
 
 #[derive(Default)]
 pub struct Timetables {
-    kept: Mutex<HashMap<String, Kept>>,
+    kept: Mutex<HashMap<RouteGroup, Kept>>,
 }
 
 struct Kept {
-    date: String,
+    date: SiteDate,
     timetable: Timetable,
 }
 
@@ -29,23 +30,23 @@ impl Timetables {
         &self,
         ebus: &ebus::Client,
         group: &RouteGroup,
-        date: &str,
+        date: &SiteDate,
     ) -> Result<Timetable, ebus::Error> {
-        if let Some(kept) = self.kept().get(&group.0).filter(|k| k.date == date) {
+        if let Some(kept) = self.kept().get(group).filter(|k| k.date == *date) {
             return Ok(kept.timetable.clone());
         }
         let timetable = ebus.timetable(group, date).await?;
         let mut kept = self.kept();
-        kept.retain(|_, k| k.date == date);
+        kept.retain(|_, k| k.date == *date);
         let entry = Kept {
-            date: date.to_owned(),
+            date: date.clone(),
             timetable: timetable.clone(),
         };
-        kept.insert(group.0.clone(), entry);
+        kept.insert(group.clone(), entry);
         Ok(timetable)
     }
 
-    fn kept(&self) -> MutexGuard<'_, HashMap<String, Kept>> {
+    fn kept(&self) -> MutexGuard<'_, HashMap<RouteGroup, Kept>> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }

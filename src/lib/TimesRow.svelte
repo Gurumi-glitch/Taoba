@@ -11,6 +11,7 @@
 
 <script lang="ts">
   import { clockText } from "./EtaCell.svelte";
+  import { noDepartures } from "./timetable";
 
   let {
     times,
@@ -27,8 +28,9 @@
     const last = today.at(-1);
     return first && last
       ? `今天 首班 ${clockText(first)} · 末班 ${clockText(last)}`
-      : "今天沒有班次";
+      : noDepartures("今天");
   });
+  const from = $derived(`${origin}發車時間`);
 </script>
 
 {#if times.kind === "failed"}
@@ -63,7 +65,7 @@
     </span>
     <span class="tb-row-main">
       <span class="body">{summary}</span>
-      <span class="tb-dest">{origin}發車時間</span>
+      <span class="tb-dest">{from}</span>
     </span>
     <span class="open">
       時刻表

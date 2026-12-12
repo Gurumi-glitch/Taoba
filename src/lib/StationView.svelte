@@ -5,7 +5,7 @@
   import { freshnessOf, TIMES_HIDDEN } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
-  import type { RouteMap } from "./routeMap";
+  import { rowKey, type RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -37,7 +37,6 @@
   } = $props();
 
   type Known = { check: Check; atMs: number };
-  type RowKey = Pick<Row, "routeId" | "stopId">;
 
   const kept = () => ({ answer: shown, answeredAtMs: updatedAt });
   let live = $state(new LiveAnswer<Station>(kept()));
@@ -70,17 +69,13 @@
     const opened = openRow.opened;
     const evidence = openRow.evidence;
     if (opened && evidence)
-      known[keyOf(opened)] = { check: evidence.check, atMs: Date.now() };
+      known[rowKey(opened)] = { check: evidence.check, atMs: Date.now() };
   });
-
-  function keyOf(row: RowKey): string {
-    return `${row.routeId} ${row.stopId}`;
-  }
 
   function checkOf(row: Row): Check {
     const fetched = openRow.isOpen(row) ? openRow.evidence?.check : undefined;
     if (fetched) return fetched;
-    const remembered = known[keyOf(row)];
+    const remembered = known[rowKey(row)];
     const fresh =
       remembered && freshnessOf(now() - remembered.atMs) === "fresh";
     return fresh ? remembered.check : UNCHECKED;

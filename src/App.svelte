@@ -54,7 +54,7 @@
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
-  import type { RouteMap } from "./lib/routeMap";
+  import { rowKey, type RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import SkeletonRows from "./lib/SkeletonRows.svelte";
   import Settings from "./lib/Settings.svelte";
@@ -62,6 +62,7 @@
   import type { StarTarget } from "./lib/Star.svelte";
   import StationHead from "./lib/StationHead.svelte";
   import StationView from "./lib/StationView.svelte";
+  import ViewHead from "./lib/ViewHead.svelte";
 
   const DESKTOP_PANEL_PX = 400;
   const DESKTOP_MAP_MIN_PX = 560;
@@ -187,11 +188,23 @@
   }
 
   type Under = { sheet: Stop; scrollTop: number };
-  let underStation: Under | null = null;
-  let underRoute: Under | null = null;
-  let underSearch: Under | null = null;
-  let underSettings: Under | null = null;
-  let underTimetable: Under | null = null;
+  const SCREEN_NAMES = [
+    "station",
+    "route",
+    "timetable",
+    "search",
+    "settings",
+  ] as const;
+  type Screen = (typeof SCREEN_NAMES)[number];
+  const SCREENS: Record<Screen, { isOpen: () => boolean; clear: () => void }> =
+    {
+      station: { isOpen: () => openStation !== null, clear: clearStation },
+      route: { isOpen: () => route !== null, clear: clearRoute },
+      timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
+      search: { isOpen: () => searchOpen, clear: clearSearch },
+      settings: { isOpen: () => settingsOpen, clear: clearSettings },
+    };
+  let unders: { screen: Screen; under: Under }[] = [];
 
   function scroller(): HTMLElement | undefined {
     return layout === "desktop" ? panel : sheetList;
@@ -208,8 +221,32 @@
     if (list) list.scrollTop = under.scrollTop;
   }
 
+  function cover(screen: Screen, under: Under = snapshot()): void {
+    if (unders.some((u) => u.screen === screen)) return;
+    unders.push({ screen, under });
+  }
+
+  function leave(screen: Screen): Under | null {
+    const found = unders.find((u) => u.screen === screen);
+    unders = unders.filter((u) => u !== found);
+    SCREENS[screen].clear();
+    return found?.under ?? null;
+  }
+
+  function close(screen: Screen): void {
+    const under = leave(screen);
+    if (under) void restore(under);
+  }
+
+  function holdWhileOpen(screen: Screen): void {
+    const isOpen = $derived(SCREENS[screen].isOpen());
+    $effect(() => {
+      if (isOpen) return hold(() => close(screen));
+    });
+  }
+
   function openStationAt(id: StopId): void {
-    if (openStation === null) underStation = snapshot();
+    cover("station");
     openStation = id;
     station = null;
     stationUpdatedAt = 0;
@@ -218,30 +255,16 @@
     sheetStop = "station";
   }
 
-  $effect(() => {
-    if (sheetStop === "station" && station?.poles.some((p) => p.letter)) {
-      sheetStop = "half";
-    }
-  });
-
-  function leaveStation(): Under | null {
-    const under = openStation === null ? null : underStation;
+  function clearStation(): void {
     openStation = null;
-    underStation = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
     rowBus = null;
-    return under;
-  }
-
-  function closeStation(): void {
-    const under = leaveStation();
-    if (under) void restore(under);
   }
 
   function openRoute(target: RouteTarget): void {
-    if (!route) underRoute = snapshot();
+    cover("route");
     route = target;
     routeShown = null;
     pickedStop = null;
@@ -249,37 +272,21 @@
   }
 
   function openTimetable(opened: OpenedTimetable): void {
-    underTimetable = snapshot();
+    cover("timetable");
     timetable = opened;
     void restore({ sheet: "full", scrollTop: 0 });
   }
 
-  function leaveTimetable(): Under | null {
-    const under = timetable ? underTimetable : null;
+  function clearTimetable(): void {
     timetable = null;
-    underTimetable = null;
-    return under;
   }
 
-  function closeTimetable(): void {
-    const under = leaveTimetable();
-    if (under) void restore(under);
-  }
-
-  function leaveRoute(): Under | null {
-    leaveTimetable();
-    const under = route ? underRoute : null;
+  function clearRoute(): void {
+    leave("timetable");
     route = null;
     routeShown = null;
     routeMap = null;
     pickedStop = null;
-    underRoute = null;
-    return under;
-  }
-
-  function closeRoute(): void {
-    const under = leaveRoute();
-    if (under) void restore(under);
   }
 
   function showDirection(id: RouteId): void {
@@ -287,53 +294,38 @@
   }
 
   function openSettings(): void {
-    underSettings = snapshot();
+    cover("settings");
     settingsOpen = true;
     sheetStop = "full";
   }
 
-  function leaveSettings(): Under | null {
-    const under = settingsOpen ? underSettings : null;
+  function clearSettings(): void {
     settingsOpen = false;
-    underSettings = null;
-    return under;
-  }
-
-  function closeSettings(): void {
-    const under = leaveSettings();
-    if (under) void restore(under);
   }
 
   function openSearch(): void {
     if (searchOpen) return;
-    underSearch = leaveSettings() ?? snapshot();
+    cover("search", leave("settings") ?? snapshot());
     searchOpen = true;
     sheetStop = "full";
   }
 
-  function leaveSearch(): Under | null {
+  function clearSearch(): void {
     if (pickedFromSearch) {
-      leaveRoute();
-      leaveStation();
+      leave("route");
+      leave("station");
     }
-    const under = searchOpen ? underSearch : null;
     searchOpen = false;
     pickedFromSearch = false;
     query = "";
-    underSearch = null;
     searchInput?.blur();
-    return under;
-  }
-
-  function closeSearch(): void {
-    const under = leaveSearch();
-    if (under) void restore(under);
   }
 
   async function openFromSearch(open: () => void): Promise<void> {
-    const underRouteLeft = leaveRoute();
-    const underStationLeft = leaveStation();
-    underSearch = underStationLeft ?? underRouteLeft ?? underSearch;
+    const underRoute = leave("route");
+    const underView = leave("station") ?? underRoute;
+    const search = unders.find((u) => u.screen === "search");
+    if (search && underView) search.under = underView;
     pickedFromSearch = true;
     await tick();
     open();
@@ -341,30 +333,10 @@
 
   listenForBack();
 
+  for (const screen of SCREEN_NAMES) holdWhileOpen(screen);
+
   const stationOpen = $derived(openStation !== null);
   const routeOpen = $derived(route !== null);
-
-  $effect(() => {
-    if (stationOpen) return hold(closeStation);
-  });
-
-  $effect(() => {
-    if (routeOpen) return hold(closeRoute);
-  });
-
-  const timetableOpen = $derived(timetable !== null);
-
-  $effect(() => {
-    if (timetableOpen) return hold(closeTimetable);
-  });
-
-  $effect(() => {
-    if (searchOpen) return hold(closeSearch);
-  });
-
-  $effect(() => {
-    if (settingsOpen) return hold(closeSettings);
-  });
 
   const viewOpen = $derived(routeOpen || stationOpen);
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
@@ -377,10 +349,9 @@
   });
 
   function openStationOverSettings(id: StopId): void {
-    const under = leaveSettings();
-    const first = openStation === null;
+    const under = leave("settings");
+    if (under) cover("station", under);
     openStationAt(id);
-    if (first) underStation = under;
   }
 
   function openStationFromMap(id: StopId): void {
@@ -416,7 +387,7 @@
   const starsInFlight = new SvelteMap<string, boolean>();
 
   function starKey(target: StarTarget): string {
-    return `${target.routeGroup} ${target.routeId} ${target.stopId}`;
+    return `${target.routeGroup} ${rowKey(target)}`;
   }
 
   function isStarred(target: StarTarget): boolean {
@@ -467,8 +438,8 @@
 
   function showTab(next: Tab): void {
     tab = next;
-    leaveSearch();
-    leaveStation();
+    leave("search");
+    leave("station");
     if (panel) panel.scrollTop = 0;
   }
 
@@ -603,7 +574,11 @@
       onkeydown={onSearchKey}
     />
     {#if searchOpen}
-      <button class="tb-btn is-text cancel" type="button" onclick={closeSearch}>
+      <button
+        class="tb-btn is-text cancel"
+        type="button"
+        onclick={() => close("search")}
+      >
         取消
       </button>
     {:else}
@@ -612,7 +587,7 @@
         type="button"
         aria-label="設定"
         aria-expanded={settingsOpen}
-        onclick={settingsOpen ? closeSettings : openSettings}
+        onclick={() => (settingsOpen ? close("settings") : openSettings())}
       >
         <svg
           viewBox="0 0 24 24"
@@ -634,27 +609,7 @@
 {/snippet}
 
 {#snippet settingsHead()}
-  <div class="tb-viewhead">
-    <button
-      class="tb-iconbtn"
-      type="button"
-      aria-label="返回"
-      onclick={closeSettings}
-    >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m15 18-6-6 6-6"></path>
-      </svg>
-    </button>
-    <h1 class="title settings-title">設定</h1>
-  </div>
+  <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
 {/snippet}
 
 {#snippet tabs()}
@@ -675,7 +630,7 @@
 {/snippet}
 
 {#snippet stationHead()}
-  <StationHead {station} {rider} {backTo} onback={closeStation} />
+  <StationHead {station} {rider} {backTo} onback={() => close("station")} />
 {/snippet}
 
 {#snippet routeHead()}
@@ -684,7 +639,7 @@
       route={routeShown}
       target={route}
       onselect={showDirection}
-      onback={closeRoute}
+      onback={() => close("route")}
     />
   {/if}
 {/snippet}
@@ -694,7 +649,7 @@
     <TimetableHead
       routeNo={route.routeNo}
       {timetable}
-      onback={closeTimetable}
+      onback={() => close("timetable")}
     />
   {/if}
 {/snippet}
@@ -728,8 +683,6 @@
       target={route}
       bind:shown={routeShown}
       bind:map={routeMap}
-      {isStarred}
-      onstar={toggleStar}
       onstop={pickStop}
       ontimetable={openTimetable}
     />
@@ -868,17 +821,14 @@
   .tb-search input:focus-visible {
     outline: none;
   }
+  .tb-search:has(.tb-iconbtn:focus) {
+    outline: none;
+  }
   .tb-search input::-webkit-search-cancel-button {
     appearance: none;
   }
   .tb-search .tb-btn.cancel {
     min-height: var(--target-min);
-  }
-  .settings-title {
-    flex: 1;
-    min-width: 0;
-    margin: 0;
-    padding-left: var(--space-1);
   }
   .search-over-map {
     position: absolute;

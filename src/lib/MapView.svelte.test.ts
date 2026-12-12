@@ -290,6 +290,27 @@ test("an open Station hides the other Stations and marks its own place", () => {
   expect(screen.getByRole("img", { name: "東山里" })).toBeTruthy();
 });
 
+test("an open Station with lettered Poles draws its name pill beside them", () => {
+  showMap(
+    "light",
+    { kind: "none" },
+    {
+      poles: POLES_25_M_APART,
+      open: {
+        kind: "station",
+        station: { name: "東山里", position: { lat: 24.9893, lon: 121.3136 } },
+      },
+    },
+  );
+
+  const pill = screen.getByRole("img", { name: "東山里" });
+  expect(pill.classList).toContain("tb-station");
+  expect(pill.textContent?.trim()).toBe("東山里");
+  expect(
+    screen.getByRole("button", { name: "只看站牌柱 A 的車" }),
+  ).toBeTruthy();
+});
+
 test("an open route hides the Stations", () => {
   showMap(
     "dark",
@@ -334,7 +355,7 @@ function stopBubbles(container: HTMLElement): string[][] {
   );
 }
 
-test("Stops whose names would overlap merge into one dot and a bubble, nearest first", async () => {
+test("Stops whose names would overlap merge into one dot and a bubble naming the nearest", async () => {
   const { view } = showStations([
     stationAt("中壢公車站", 121.3),
     stationAt("中壢火車站", 121.3002),
@@ -343,7 +364,7 @@ test("Stops whose names would overlap merge into one dot and a bubble, nearest f
   await tick();
 
   expect(singleStops(view.container)).toEqual(["中原大學"]);
-  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "中壢公車站"]]);
+  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "另 1 站"]]);
   expect(view.container.querySelectorAll(".tb-stopdot.is-merged").length).toBe(
     1,
   );
@@ -353,13 +374,11 @@ const CROWD = ["A", "B", "C", "D", "E", "F"].map((name, i) =>
   stationAt(name, 121.3 - i * 0.0001),
 );
 
-test("a bubble lists the four nearest Stops and counts the rest", async () => {
+test("a bubble names the nearest Stop and counts the rest", async () => {
   const { view } = showStations(CROWD);
   await tick();
 
-  expect(stopBubbles(view.container)).toEqual([
-    ["A", "B", "C", "D", "另 2 站"],
-  ]);
+  expect(stopBubbles(view.container)).toEqual([["A", "另 5 站"]]);
 });
 
 test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async () => {
@@ -367,7 +386,7 @@ test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async 
   if (map) map.camera.zoom = 13;
   await tick();
 
-  screen.getByRole("button", { name: "另 2 站" }).click();
+  screen.getByRole("button", { name: "另 5 站" }).click();
   const zoom = Number(map?.getZoom());
   if (map) {
     map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 * 2 ** (zoom - 13);
@@ -645,7 +664,10 @@ function showRoute(
   );
   const view = render(MapView, props);
   const map = maps.at(-1);
-  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+    map.origin = { lon: 121.299, lat: 24.995 };
+  }
   map?.load();
   return { view, map, props };
 }
@@ -674,6 +696,17 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("buses off the map merge into no bubble on it", async () => {
+  const { view, map } = showRoute({
+    buses: [busAt("EAL-0565", 121.29), busAt("698-U7", 121.2902)],
+  });
+  if (map) map.origin = { lon: 121.3, lat: 24.995 };
+  map?.fire("move");
+  await tick();
+
+  expect(bubbles(view.container)).toEqual([]);
 });
 
 test("zooming in splits merged buses back into their own chips", async () => {
@@ -1197,4 +1230,41 @@ test("after the rider zooms with 放大, an open row keeps the Map where the rid
   await tick();
 
   expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("back from a route, the Station's map is where the rider panned it", async () => {
+  const station = { poles: POLES_25_M_APART, open: STATION_OPEN };
+  const { map, props } = showRoute({}, station);
+  const shape = props.route;
+  props.route = null;
+  await tick();
+  riderPans(map);
+
+  Object.assign(props, {
+    poles: [],
+    open: { kind: "route" },
+    route: shape && { ...shape, bounds: ROW_FRAME },
+  });
+  await tick();
+  expect(map?.camera.center).toEqual(ROW_FRAME);
+
+  Object.assign(props, { ...station, route: null });
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+});
+
+test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 764 }));
+  render(MapView, props);
+  await tick();
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
 });

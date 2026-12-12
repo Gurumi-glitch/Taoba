@@ -87,8 +87,8 @@ fact the data shows.
 - Phone, 390 wide: a full-screen map with the search field on top, `space-4`
   from the edges. A round locate button sits bottom right, above the sheet.
   The bottom sheet sits at `sheet-half` by default. A stop opens it to
-  `sheet-station`, or keeps `sheet-half` when the map shows its pole letters.
-  A route opens at `sheet-half`. The rider drags the sheet down to `sheet-peek`
+  `sheet-station`, with its pole letters in the map strip above it. A route
+  opens at `sheet-half`. The rider drags the sheet down to `sheet-peek`
   or up to full. Tabs 附近 · 最愛 sit at the top of the sheet. Choosing a stop
   or route never leaves the map. The sheet changes, and the map shows the
   route line and buses.

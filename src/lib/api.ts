@@ -123,6 +123,9 @@ export function isCommandError(err: unknown): err is CommandError {
   );
 }
 
-export function timetable(group: RouteGroup, date: string): Promise<Timetable> {
-  return invoke<Timetable>("timetable", { group, date });
+export function timetable(asked: {
+  group: RouteGroup;
+  date: string;
+}): Promise<Timetable> {
+  return invoke<Timetable>("timetable", asked);
 }

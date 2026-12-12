@@ -17,6 +17,10 @@ const timeInTaipei = new Intl.DateTimeFormat("en-GB", {
   hourCycle: "h23",
 });
 
+export function noDepartures(day: string): string {
+  return `${day}沒有班次`;
+}
+
 export function taipeiDate(ms: number): string {
   return dateInTaipei.format(ms);
 }

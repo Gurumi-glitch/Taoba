@@ -25,7 +25,7 @@ pub struct PoleId(pub String);
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteId(pub String);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteGroup(pub String);
 
@@ -215,6 +215,39 @@ impl SiteTime {
         let seconds =
             i64::from(clock.hour) * SECONDS_PER_HOUR + i64::from(clock.minute) * SECONDS_PER_MINUTE;
         SiteTime(self.day() * SECONDS_PER_DAY + seconds)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
+pub struct SiteDate(String);
+
+#[derive(Debug, thiserror::Error)]
+#[error("not a YYYY-MM-DD date: {0}")]
+pub struct NotADate(String);
+
+const SITE_DATE_LEN: usize = "2026-12-12".len();
+const MONTHS: std::ops::RangeInclusive<i64> = 1..=12;
+const DAYS_OF_MONTH: std::ops::RangeInclusive<i64> = 1..=31;
+
+impl TryFrom<String> for SiteDate {
+    type Error = NotADate;
+
+    fn try_from(text: String) -> Result<Self, NotADate> {
+        let valid = text.len() == SITE_DATE_LEN
+            && numbers(&text, '-')
+                .is_some_and(|[_, m, d]| MONTHS.contains(&m) && DAYS_OF_MONTH.contains(&d));
+        if valid {
+            Ok(SiteDate(text))
+        } else {
+            Err(NotADate(text))
+        }
+    }
+}
+
+impl SiteDate {
+    pub fn is(&self, text: &str) -> bool {
+        self.0 == text
     }
 }
 

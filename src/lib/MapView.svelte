@@ -37,6 +37,7 @@
   import type { Rider } from "./location";
   import {
     MAP_MAX_ZOOM,
+    NLSC_CREDIT,
     NLSC_DETAIL_LAYER_MIN_ZOOM,
     nlscDetailSource,
     nlscSource,
@@ -120,14 +121,18 @@
     phone: 64,
     desktop: 0,
   };
+  const LOCATE_BUTTON_PX = 44;
+  const LOCATE_GAP_PX = 12;
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
   let padded: { top: number; bottom: number } | null = null;
-  let framed: { key: string; coveredBottomPx: number } | null = null;
-  let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
+  type Camera = { center: LngLatLike; zoom: number };
+  let framed: { key: string; coveredBottomPx: number | null } | null = null;
+  let beforeFrame: Camera | null = null;
+  let leftFrames: { key: string; camera: Camera }[] = [];
   let riderMovedRow: string | null = null;
   let locating = false;
   let movedTo: {
@@ -241,12 +246,13 @@
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;
       framed = null;
+      leftFrames = [];
       return;
     }
-    if (
-      framed?.key === frameKey &&
-      framed.coveredBottomPx === coveredBottomPx
-    ) {
+    if (framed?.key === frameKey) {
+      const pinned = framed.coveredBottomPx === null;
+      if (pinned || framed.coveredBottomPx === coveredBottomPx) return;
+    } else if (returnToLeftFrame(map)) {
       return;
     }
     const options = {
@@ -255,10 +261,27 @@
       animate: false,
     };
     if (!map.cameraForBounds(frameBox, options)) return;
-    beforeFrame ??= { center: map.getCenter(), zoom: map.getZoom() };
+    beforeFrame ??= cameraOf(map);
+    if (framed && framed.key !== frameKey) {
+      leftFrames.push({ key: framed.key, camera: cameraOf(map) });
+    }
     framed = { key: frameKey, coveredBottomPx };
     map.fitBounds(frameBox, options);
   });
+
+  function cameraOf(at: Map): Camera {
+    return { center: at.getCenter(), zoom: at.getZoom() };
+  }
+
+  function returnToLeftFrame(at: Map): boolean {
+    const i = leftFrames.map((f) => f.key).lastIndexOf(frameKey);
+    const left = leftFrames[i];
+    if (!left) return false;
+    leftFrames = leftFrames.slice(0, i);
+    framed = { key: frameKey, coveredBottomPx: null };
+    at.jumpTo(left.camera);
+    return true;
+  }
 
   $effect(() => {
     if (!map || !picked || !hasRoomForMark()) return;
@@ -295,6 +318,12 @@
     await tick();
     locating = false;
   }
+
+  let innerHeight = $state(window.innerHeight);
+  const locateFits = $derived(
+    innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx >=
+      LOCATE_BUTTON_PX + LOCATE_GAP_PX,
+  );
 
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
@@ -336,13 +365,19 @@
     };
   }
 
-  function pin(node: HTMLElement, at: Point) {
+  type Pinned = { at: Point; besideLetters?: boolean };
+
+  function pin(node: HTMLElement, { at, besideLetters = false }: Pinned) {
     if (!map) return;
-    const marker = new Marker({ element: node })
+    const marker = new Marker({
+      element: node,
+      anchor: besideLetters ? "right" : "center",
+      offset: [besideLetters ? -POLE_MARKER_PX : 0, 0],
+    })
       .setLngLat([at.lon, at.lat])
       .addTo(map);
     return {
-      update: (next: Point) => marker.setLngLat([next.lon, next.lat]),
+      update: (next: Pinned) => marker.setLngLat([next.at.lon, next.at.lat]),
       destroy: () => marker.remove(),
     };
   }
@@ -389,21 +424,38 @@
   }
 </script>
 
+<svelte:window bind:innerHeight />
+
 <div class="map" bind:this={container}>
   {#if failed}
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
   {#if map}
-    {#if open.kind === "station" && open.station && lettered.length === 0}
+    {#if open.kind === "station" && open.station}
       <div
-        class="tb-stopdot is-here station"
+        class="tb-station station"
         role="img"
         aria-label={open.station.name}
-        use:pin={open.station.position}
+        use:pin={{
+          at: open.station.position,
+          besideLetters: lettered.length > 0,
+        }}
       >
-        {#if layout === "desktop"}
-          <span class="caption name">{open.station.name}</span>
-        {/if}
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+          ></path>
+          <circle cx="12" cy="10" r="3"></circle>
+        </svg>
+        {open.station.name}
       </div>
     {/if}
     <MapStations
@@ -418,7 +470,7 @@
         class="tb-userdot"
         role="img"
         aria-label="你的位置"
-        use:pin={rider.at}
+        use:pin={{ at: rider.at }}
       ></div>
     {/if}
   {/if}
@@ -476,9 +528,9 @@
       </svg>
     </button>
   </div>
-  <span class="tb-attrib attrib at-corner">© 內政部國土測繪中心</span>
+  <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
-  {#if rider.kind === "found"}
+  {#if rider.kind === "found" && locateFits}
     <button
       class="tb-mapbtn locate"
       type="button"
@@ -504,7 +556,7 @@
     </button>
   {/if}
   <span class="tb-attrib attrib" style:bottom="{coveredBottomPx}px">
-    © 內政部國土測繪中心
+    {NLSC_CREDIT}
   </span>
 {/if}
 
@@ -517,6 +569,7 @@
   .map {
     position: absolute;
     inset: 0;
+    isolation: isolate;
     background: var(--map-ground);
   }
   .zoom {
@@ -537,20 +590,7 @@
     bottom: 0;
   }
   .station {
-    position: relative;
-    padding: 0;
-    cursor: pointer;
-  }
-  .name {
-    position: absolute;
-    top: 50%;
-    left: calc(100% + var(--space-1));
-    transform: translateY(-50%);
-    padding: 0 var(--space-1);
-    border-radius: var(--radius-sm);
-    background: var(--surface);
-    color: var(--ink);
-    white-space: nowrap;
+    font-family: var(--font-sans);
   }
   .search-area {
     position: absolute;

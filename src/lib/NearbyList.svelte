@@ -9,6 +9,7 @@
   } from "./EtaCell.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
+  import { secondsSince } from "./liveAnswer.svelte";
   import { MS_PER_SECOND } from "./units";
 
   let {
@@ -44,9 +45,7 @@
       : null,
   );
   const empty = $derived(found ? `${found.radiusM} 公尺內沒有站牌` : "");
-  const ageS = $derived(
-    Math.floor(Math.max(0, now - updatedAt) / MS_PER_SECOND),
-  );
+  const ageS = $derived(secondsSince({ at: updatedAt, now }));
   const stale = $derived(freshnessOf(ageS * MS_PER_SECOND) === "stale");
 </script>
 

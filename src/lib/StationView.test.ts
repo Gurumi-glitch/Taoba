@@ -279,7 +279,7 @@ describe("when updates fail", () => {
 
   function barTexts(container: HTMLElement): string[] {
     const bar = failedBar(container);
-    const parts = bar?.querySelectorAll(":scope > span > span, button") ?? [];
+    const parts = bar?.querySelectorAll(":scope > span") ?? [];
     return [...parts].map((p) => p.textContent.trim());
   }
 
@@ -315,8 +315,7 @@ describe("when updates fail", () => {
     await advance(61);
 
     expect(barTexts(container)).toEqual([
-      "公車網站暫時沒有回應",
-      "顯示 61 秒前的資料",
+      "更新失敗，顯示 61 秒前的資料",
       "立即更新",
     ]);
     expect(etaOf(container, "1")?.classList.contains("is-stale")).toBe(true);
@@ -332,8 +331,7 @@ describe("when updates fail", () => {
 
     await advance(1);
     expect(barTexts(container)).toEqual([
-      "沒有網路連線",
-      "顯示 5 分鐘前的資料",
+      "更新失敗，顯示 5 分鐘前的資料",
       "立即更新",
     ]);
     expect(container.querySelector(".tb-row")).toBeNull();
@@ -373,14 +371,13 @@ describe("when updates fail", () => {
     expect(screen.getByLabelText("載入中")).toBeTruthy();
   });
 
-  test("says a format change is not retried", async () => {
+  test("names a format change instead of the data age", async () => {
     const container = await openThenFail(FORMAT_CHANGED);
 
     await advance(20 + 180);
 
     expect(barTexts(container)).toEqual([
       "公車網站改版了，這個 app 需要更新",
-      "顯示 3 分鐘前的資料 · 不會自動重試",
       "立即更新",
     ]);
   });
@@ -390,7 +387,7 @@ describe("when updates fail", () => {
     await advance(90);
     fail = null;
 
-    await fireEvent.click(screen.getByRole("button", { name: "立即更新" }));
+    await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
     await advance(0);
 
     expect(failedBar(container)).toBeNull();

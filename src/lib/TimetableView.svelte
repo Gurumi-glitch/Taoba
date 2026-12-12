@@ -11,7 +11,13 @@
 <script lang="ts">
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
-  import { byHour, nextDeparture, taipeiMinuteOfDay } from "./timetable";
+  import Segmented from "./Segmented.svelte";
+  import {
+    byHour,
+    nextDeparture,
+    noDepartures,
+    taipeiMinuteOfDay,
+  } from "./timetable";
 
   const DAY_NAMES = ["今天", "明天"];
   const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
@@ -20,10 +26,11 @@
 
   let shown = $state(0);
 
-  const labels = $derived(
-    days.map(
-      (d, i) => `${DAY_NAMES[i]}（週${WEEKDAY_NAMES[d.weekday - 1] ?? ""}）`,
-    ),
+  const options = $derived(
+    days.map((d, i) => ({
+      id: i,
+      name: `${DAY_NAMES[i]}（週${WEEKDAY_NAMES[d.weekday - 1] ?? ""}）`,
+    })),
   );
   const departures = $derived(days[shown]?.departures ?? []);
   const hours = $derived(byHour(departures));
@@ -33,7 +40,7 @@
   const hint = $derived(
     departures.length > 0
       ? `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`
-      : `${DAY_NAMES[shown]}沒有班次。`,
+      : `${noDepartures(DAY_NAMES[shown] ?? "")}。`,
   );
 
   function isGone(index: number): boolean {
@@ -42,23 +49,16 @@
 </script>
 
 <div class="intro">
-  <div class="tb-seg" role="radiogroup" aria-label="日期">
-    {#each labels as label, i (label)}
-      <button
-        class="tb-seg-opt"
-        type="button"
-        role="radio"
-        aria-checked={i === shown}
-        onclick={() => (shown = i)}
-      >
-        {label}
-      </button>
-    {/each}
-  </div>
+  <Segmented
+    label="日期"
+    {options}
+    chosen={shown}
+    onchoose={(i) => (shown = i)}
+  />
   <p class="tb-hint">{hint}</p>
 </div>
 {#each hours as row (row.hour)}
-  <div class="hour">
+  <div class="hour body">
     <span class="hour-label">{twoDigits(row.hour)}</span>
     <span class="minutes">
       {#each row.departures as d (d.index)}
@@ -85,8 +85,6 @@
     min-height: var(--target-min);
     padding: 0 var(--space-4);
     border-bottom: 1px solid var(--line);
-    font-size: 17px;
-    line-height: 24px;
     font-variant-numeric: tabular-nums;
   }
   .hour-label {

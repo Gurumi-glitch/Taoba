@@ -1,6 +1,7 @@
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import type { PluginListener } from "@tauri-apps/api/core";
 import { logWarning } from "./api";
+import { isAndroid } from "./platform";
 
 const MOUSE_BACK_BUTTON = 3;
 
@@ -34,10 +35,6 @@ function onkeydown(e: KeyboardEvent): void {
 
 function onmouseup(e: MouseEvent): void {
   if (e.button === MOUSE_BACK_BUTTON) back();
-}
-
-function isAndroid(): boolean {
-  return navigator.userAgent.includes("Android");
 }
 
 function takeSystemBack(): () => void {

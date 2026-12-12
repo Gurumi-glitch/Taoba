@@ -11,6 +11,7 @@ import type {
   RouteGroup,
   RouteId,
   RouteLine,
+  Row,
   RouteStop,
   StopId,
   Vehicle,
@@ -123,7 +124,7 @@ export function approachingBuses({
       freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
       bounds: null,
     });
-    return bus ? [{ ...bus, colour }] : [];
+    return bus ? [{ ...bus, colour: bus.old ? null : colour }] : [];
   });
   return shown.slice(0, APPROACHING_SHOWN);
 }
@@ -166,8 +167,15 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
-    row: `${routeId} ${stopId}`,
+    row: rowKey({ routeId, stopId }),
   };
+}
+
+export function rowKey({
+  routeId,
+  stopId,
+}: Pick<Row, "routeId" | "stopId">): string {
+  return `${routeId} ${stopId}`;
 }
 
 type RouteShape = Omit<RouteMap, "buses">;
@@ -224,7 +232,10 @@ export function routeBuses({
   );
 }
 
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+export const EMPTY: FeatureCollection<never, never> = {
+  type: "FeatureCollection",
+  features: [],
+};
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
@@ -366,7 +377,14 @@ export function bubbleRows({
 type Spacing = { gap: number; padding: number };
 export type PlacedChip = { box: Box; x: number; y: number };
 export type Bubble<T> = { chips: T[]; icon: Box; box: Box; rows: number };
-type Fit<T> = { area: Box; spacing: Spacing; listed: (chips: T[]) => Box[] };
+type Mark = { across: number; gap: number };
+type Fit<T> = {
+  area: Box;
+  spacing: Spacing;
+  listed: (chips: T[]) => Box[];
+  oneRow: boolean;
+  mark: Mark | null;
+};
 
 function widthOf(box: Box): number {
   return box.right - box.left;
@@ -418,17 +436,22 @@ function keptInside(box: Box, area: Box): Box {
 
 function placeBubble<T extends PlacedChip>(
   chips: T[],
-  { area, spacing, listed }: Fit<T>,
+  { area, spacing, listed, oneRow, mark }: Fit<T>,
 ): Bubble<T> {
-  const { gap, padding } = spacing;
+  const { padding } = spacing;
   const shown = listed(chips);
   const chip = Math.max(...shown.map(heightOf));
   const y = mean(chips.map((c) => c.y));
-  const icon = squareAround(mean(chips.map((c) => c.x)), y, chip);
-  const rows = Math.min(
-    shown.length,
-    bubbleRows({ room: heightOf(area), chip, gap, padding }),
-  );
+  const x = mean(chips.map((c) => c.x));
+  const icon = squareAround(x, y, mark?.across ?? chip);
+  const gap = mark?.gap ?? spacing.gap;
+  const room = bubbleRows({
+    room: heightOf(area),
+    chip,
+    gap: spacing.gap,
+    padding,
+  });
+  const rows = oneRow ? 1 : Math.min(shown.length, room);
   const { across, down } = bubbleSize(shown, rows, spacing);
   const fitsRight = icon.right + gap + across <= area.right;
   const left = fitsRight ? icon.right + gap : icon.left - gap - across;
@@ -442,7 +465,7 @@ function footprint<T extends PlacedChip>(
   fit: Fit<T>,
 ): { chips: T[]; box: Box; bubble: Bubble<T> | null } {
   const bubble = chips.length > 1 ? placeBubble(chips, fit) : null;
-  const all = bubble ? [bubble.icon, bubble.box] : chips.map((c) => c.box);
+  const all = bubble ? [bubble.icon] : chips.map((c) => c.box);
   const box = {
     left: Math.min(...all.map((b) => b.left)),
     top: Math.min(...all.map((b) => b.top)),
@@ -457,13 +480,17 @@ export function mergeChips<T extends PlacedChip>({
   area,
   spacing,
   listed = (all) => all.map((c) => c.box),
+  oneRow = false,
+  mark = null,
 }: {
   chips: T[];
   area: Box;
   spacing: Spacing;
   listed?: (chips: T[]) => Box[];
+  oneRow?: boolean;
+  mark?: Mark | null;
 }): Bubble<T>[] {
-  const fit = { area, spacing, listed };
+  const fit = { area, spacing, listed, oneRow, mark };
   let marks = chips.map((c) => footprint([c], fit));
   for (;;) {
     const joined = overlapGroups(marks);

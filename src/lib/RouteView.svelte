@@ -14,6 +14,10 @@
       route.directions.find((d) => d.routeId === id) ?? route.directions[0]
     );
   }
+
+  export function toward(destination: string): string {
+    return `往 ${destination}`;
+  }
 </script>
 
 <script lang="ts">
@@ -34,7 +38,6 @@
     type MapBus,
     type RouteMap,
   } from "./routeMap";
-  import Star, { type StarTarget } from "./Star.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -48,16 +51,12 @@
     target,
     shown = $bindable(null),
     map = $bindable(null),
-    isStarred = () => false,
-    onstar,
     onstop = () => {},
     ontimetable = () => {},
   }: {
     target: Omit<RouteTarget, "backTo">;
     shown?: Route | null;
     map?: RouteMap | null;
-    isStarred?: (stop: StarTarget) => boolean;
-    onstar?: (stop: StarTarget) => void;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
   } = $props();
@@ -90,7 +89,7 @@
   $effect(() => {
     let current = true;
     week = { kind: "loading" };
-    timetable(group, taipeiDate(Date.now())).then(
+    timetable({ group, date: taipeiDate(Date.now()) }).then(
       (found) => {
         if (current) week = { kind: "found", timetable: found };
       },
@@ -151,7 +150,6 @@
         key: string;
         stop: RouteStop;
         aging: string | null;
-        star: StarTarget;
       }
     | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
 
@@ -172,12 +170,7 @@
           const ageS = vehicle.positionAgeS + live.elapsedS;
           return { kind: "bus", key: `bus:${vehicle.plate}`, vehicle, ageS };
         });
-      const star = {
-        routeGroup: target.routeGroup,
-        routeId: direction.routeId,
-        stopId: stop.stopId,
-      };
-      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging, star };
+      const item: Item = { kind: "stop", key: `stop:${i}`, stop, aging };
       return [item, ...buses];
     });
   });
@@ -200,7 +193,7 @@
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
         {@const here = item.stop.stopId === target.fromStop}
-        <div class="tb-row stop" class:with-star={onstar} class:is-here={here}>
+        <div class="tb-row stop" class:is-here={here}>
           <button class="pick" type="button" onclick={() => onstop(item.stop)}>
             <span class="dot">
               <span
@@ -223,13 +216,6 @@
               aging={item.aging}
             />
           </button>
-          {#if onstar}
-            <Star
-              routeNo={target.routeNo}
-              starred={isStarred(item.star)}
-              onclick={() => onstar(item.star)}
-            />
-          {/if}
         </div>
       {:else}
         <div class="tb-busline busline">
@@ -251,9 +237,6 @@
   .stop {
     grid-template-columns: minmax(0, 1fr);
     align-items: center;
-  }
-  .with-star {
-    grid-template-columns: minmax(0, 1fr) auto;
   }
   .route {
     --dot-col: 24px;
