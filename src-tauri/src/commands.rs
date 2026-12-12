@@ -1489,6 +1489,10 @@ mod tests {
     }
 
     #[tokio::test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a known wall-clock test: wiremock answers on one thread and cannot show overlap any other way"
+    )]
     async fn trip_change_batches_are_asked_at_the_same_time() {
         const SCH_CHANGE_DELAY: Duration = Duration::from_secs(1);
         let site = fake_site().await;
@@ -2928,6 +2932,10 @@ mod tests {
             b.await;
             running.set(running.get() - 1);
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a hang guard bounds real time, which the fake clock cannot"
+        )]
         let drive = async {
             let give_up = std::time::Instant::now() + Duration::from_secs(30);
             while running.get() > 0 {

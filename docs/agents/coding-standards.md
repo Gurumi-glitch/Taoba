@@ -275,14 +275,9 @@ the reviewer checks the diff against it.
 - A failed request that keeps nothing, so every refresh asks again and spends
   the budget the screen's own refresh needs. Keep the failure with a retry
   time, and keep the last known answer until then.
-- An age or a rate window measured with `std::time::Instant` or
-  `tokio::time::Instant`, which stop in deep sleep on Linux and Android. Read
-  the client's `SystemClock` (`ebus/schedule.rs`), which counts sleep.
 - A `catch` that rethrows rejections it does not recognise, leaving a loading
   state on screen forever. Every rejection ends the loading state; turn
   unknown ones into the app-failure message with `commandErrorOf`.
-- A test that asserts on wall-clock time (`elapsed < 2 s`); it fails on a
-  loaded machine. Drive the fake clock instead.
 - A ticket line that changes behaviour an earlier owner decision set, written
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
