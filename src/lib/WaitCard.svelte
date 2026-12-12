@@ -8,10 +8,12 @@
   let {
     wait,
     live,
+    onstops,
     onend,
   }: {
     wait: Wait;
     live: LiveAnswer<Route>;
+    onstops: () => void;
     onend: () => void;
   } = $props();
 
@@ -41,6 +43,9 @@
       <span class="tb-skel skel" aria-hidden="true"></span>
     </div>
   {/if}
+  <button class="tb-btn is-text stops" type="button" onclick={onstops}>
+    查看沿途站牌 ›
+  </button>
   <button class="tb-btn end" type="button" onclick={onend}>停止等候</button>
 </div>
 
@@ -64,6 +69,10 @@
   .skel {
     width: calc(4 * var(--space-8));
     height: 60px;
+  }
+  .stops {
+    align-self: flex-start;
+    padding: 0;
   }
   .end {
     width: 100%;
