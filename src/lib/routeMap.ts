@@ -124,7 +124,7 @@ export function approachingBuses({
       freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
       bounds: null,
     });
-    return bus ? [{ ...bus, colour }] : [];
+    return bus ? [{ ...bus, colour: bus.old ? null : colour }] : [];
   });
   return shown.slice(0, APPROACHING_SHOWN);
 }

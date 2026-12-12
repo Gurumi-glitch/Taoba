@@ -502,6 +502,20 @@ test("the Map shows the two buses nearest before a Favorite, in its colour", () 
   ]);
 });
 
+test("a bus whose position is over 60 s old is drawn grey, not in its colour", () => {
+  const aging: Direction = { ...line, vehicles: [on("near", 2, 61)] };
+
+  const [bus] = approachingBuses({
+    direction: aging,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r2",
+    elapsedS: 0,
+  });
+
+  expect([bus?.old, bus?.colour]).toEqual([true, null]);
+});
+
 test("a bus already past the Favorite or with a stale position is left off", () => {
   const stale: Direction = {
     ...line,
