@@ -72,8 +72,10 @@
   import StationView from "./lib/StationView.svelte";
   import ViewHead from "./lib/ViewHead.svelte";
   import {
+    follow,
     forgetWait,
     isWaitingAt,
+    NOT_FOLLOWING,
     rememberWait,
     savedWait,
     type Wait,
@@ -149,6 +151,15 @@
   let waitLive = $state.raw(new LiveAnswer<Route>());
   let waitMap = $state.raw<RouteMap | null>(null);
   let tab = $state<Tab | null>(launchWait ? "wait" : null);
+  let followedBefore = NOT_FOLLOWING;
+  const following = $derived.by(() => {
+    const route = waitLive.answer;
+    followedBefore =
+      wait && route
+        ? follow({ route, wait, before: followedBefore })
+        : NOT_FOLLOWING;
+    return followedBefore;
+  });
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
@@ -819,11 +830,12 @@
         {@render (waitStopsOpen ? waitStopsHead : waitHead)()}
       {/if}
       {#if waitStopsOpen}
-        <WaitStops {wait} live={waitLive} onstop={pickStop} />
+        <WaitStops {wait} live={waitLive} {following} onstop={pickStop} />
       {:else}
         <WaitCard
           {wait}
           live={waitLive}
+          {following}
           onstops={openWaitStops}
           onend={endWait}
           bind:map={waitMap}

@@ -1,4 +1,4 @@
-import type { Direction, Row, RouteStop, Vehicle } from "./bindings/ipc";
+import type { Direction, Route, Row, RouteStop, Vehicle } from "./bindings/ipc";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
@@ -56,12 +56,40 @@ export function isWaitingAt(
 
 export type Progress = { passed: string; left: number };
 
-export function followedBus(
-  direction: Direction,
-  stop: RouteStop,
-): Vehicle | null {
+function followedBus(direction: Direction, stop: RouteStop): Vehicle | null {
   if (stop.check.kind !== "backed") return null;
   return direction.vehicles.find((v) => v.plate === stop.vehiclePlate) ?? null;
+}
+
+export type Following = { bus: Vehicle | null; departed: Vehicle | null };
+
+export const NOT_FOLLOWING: Following = { bus: null, departed: null };
+
+export function follow({
+  route,
+  wait,
+  before,
+}: {
+  route: Route;
+  wait: Wait;
+  before: Following;
+}): Following {
+  const direction = route.directions.find((d) => d.routeId === wait.routeId);
+  const index =
+    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1;
+  const stop = direction?.stops[index];
+  if (!direction || !stop) return NOT_FOLLOWING;
+  const terminus = direction.stops.length - 1;
+  const leftBoarding = (bus: Vehicle | null) =>
+    direction.vehicles.find(
+      (v) =>
+        v.plate === bus?.plate &&
+        v.afterStop !== null &&
+        v.afterStop >= index &&
+        v.afterStop < terminus,
+    );
+  const departed = leftBoarding(before.bus) ?? leftBoarding(before.departed);
+  return { bus: followedBus(direction, stop), departed: departed ?? null };
 }
 
 export function progressOf({

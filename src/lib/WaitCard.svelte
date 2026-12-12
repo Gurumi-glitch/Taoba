@@ -10,19 +10,21 @@
     type RouteMap,
   } from "./routeMap";
   import UpdateStatus from "./UpdateStatus.svelte";
-  import { followedBus, nextBehind, progressOf, type Wait } from "./wait";
+  import { nextBehind, progressOf, type Following, type Wait } from "./wait";
   import WaitEta from "./WaitEta.svelte";
   import WaitTrack, { type Track } from "./WaitTrack.svelte";
 
   let {
     wait,
     live,
+    following,
     onstops,
     onend,
     map = $bindable(null),
   }: {
     wait: Wait;
     live: LiveAnswer<Route>;
+    following: Following;
     onstops: () => void;
     onend: () => void;
     map?: RouteMap | null;
@@ -45,7 +47,11 @@
     direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
   );
   const stop = $derived(direction?.stops[index]);
-  const bus = $derived(direction && stop ? followedBus(direction, stop) : null);
+  const bus = $derived(following.bus);
+  const departedLine = $derived(
+    following.departed &&
+      `${following.departed.plate} 剛離開 ${wait.stopName}・`,
+  );
   const old = $derived(live.freshness !== "fresh");
   const busAgeS = $derived(bus ? bus.positionAgeS + live.elapsedS : 0);
   const plateLine = $derived(
@@ -160,9 +166,14 @@
       <span class="label plate">{nextLine}</span>
     </div>
   {/if}
-  <button class="tb-btn is-text stops" type="button" onclick={onstops}>
-    查看沿途站牌 ›
-  </button>
+  <div class="follow">
+    {#if departedLine}
+      <span class="body-sm muted">{departedLine}</span>
+    {/if}
+    <button class="tb-btn is-text stops" type="button" onclick={onstops}>
+      查看沿途站牌 ›
+    </button>
+  </div>
   <button class="tb-btn end" type="button" onclick={onend}>停止等候</button>
 </div>
 
@@ -213,8 +224,13 @@
     height: 60px;
   }
   .stops {
-    align-self: flex-start;
     padding: 0;
+  }
+  .follow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-1);
   }
   .end {
     width: 100%;
