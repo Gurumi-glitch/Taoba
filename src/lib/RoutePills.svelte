@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isCommandError, routes } from "./api";
+  import { commandErrorOf, routes } from "./api";
   import type { Favorite, ListedRoute } from "./bindings/ipc";
   import { recentRoutes } from "./recent";
   import { byNumber, folded } from "./routeNumbers";
@@ -23,10 +23,7 @@
   $effect(() => {
     routes("tap").then(
       (r) => (allRoutes = r),
-      (err: unknown) => {
-        if (!isCommandError(err)) throw err;
-        error = err.message;
-      },
+      (err: unknown) => (error = commandErrorOf(err).message),
     );
   });
 
