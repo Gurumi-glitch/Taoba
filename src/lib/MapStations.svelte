@@ -30,7 +30,7 @@
   type Placed = PlacedChip & { station: ListedStation; at: number; name: Box };
   type Size = { width: number; height: number };
 
-  const LISTED_MAX = 4;
+  const LISTED_MAX = 2;
 
   const names: HTMLElement[] = $state([]);
   let probe: HTMLElement;
@@ -41,6 +41,7 @@
   let sizes: Size[] = [];
   let spacing = { gap: 0, padding: 0 };
   let nameGap = 0;
+  let markGap = 0;
 
   function nearestFirst(list: ListedStation[], from: Point): ListedStation[] {
     const across = Math.cos(from.lat * RADIANS_PER_DEGREE);
@@ -73,6 +74,7 @@
       right: moreProbe.offsetWidth,
       bottom: moreProbe.offsetHeight,
     };
+    markGap = parseFloat(style.getPropertyValue("--space-3")) || 0;
     const first = names[0]?.parentElement;
     nameGap = first ? parseFloat(getComputedStyle(first).columnGap) || 0 : 0;
   }
@@ -103,7 +105,14 @@
     const marks = list.map(place);
     const inView = marks.filter((m) => overlaps(m.box, area));
     placed = marks;
-    bubbles = mergeChips({ chips: inView, area, spacing, listed });
+    bubbles = mergeChips({
+      chips: inView,
+      area,
+      spacing,
+      listed,
+      oneRow: true,
+      mark: { across: STOP_DOT_ACROSS_PX, gap: markGap },
+    });
   }
 
   function byNearest(chips: Placed[]): Placed[] {
@@ -188,7 +197,6 @@
       <div
         class="tb-stopbubble bubble at"
         style:transform="translate({bubble.box.left}px, {bubble.box.top}px)"
-        style:grid-template-rows="repeat({bubble.rows}, auto)"
       >
         {#each bubble.named as { station } (station.stopId)}
           <button
@@ -224,6 +232,7 @@
   }
   .stations {
     position: absolute;
+    z-index: 1;
     font-family: var(--font-sans);
     inset: 0;
     overflow: hidden;

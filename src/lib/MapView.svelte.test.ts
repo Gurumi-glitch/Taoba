@@ -353,13 +353,11 @@ const CROWD = ["A", "B", "C", "D", "E", "F"].map((name, i) =>
   stationAt(name, 121.3 - i * 0.0001),
 );
 
-test("a bubble lists the four nearest Stops and counts the rest", async () => {
+test("a bubble lists the two nearest Stops and counts the rest", async () => {
   const { view } = showStations(CROWD);
   await tick();
 
-  expect(stopBubbles(view.container)).toEqual([
-    ["A", "B", "C", "D", "另 2 站"],
-  ]);
+  expect(stopBubbles(view.container)).toEqual([["A", "B", "另 4 站"]]);
 });
 
 test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async () => {
@@ -367,7 +365,7 @@ test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async 
   if (map) map.camera.zoom = 13;
   await tick();
 
-  screen.getByRole("button", { name: "另 2 站" }).click();
+  screen.getByRole("button", { name: "另 4 站" }).click();
   const zoom = Number(map?.getZoom());
   if (map) {
     map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 * 2 ** (zoom - 13);

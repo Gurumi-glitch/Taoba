@@ -361,6 +361,20 @@ test("two overlapping chips become one icon at their middle and a bubble to its 
   expect(bubble?.rows).toBe(2);
 });
 
+test("a one-row bubble lines its chips up beside a mark of its own size and gap", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 120, 110)],
+    area: MAP_AREA,
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toEqual({ left: 103, top: 98, right: 117, bottom: 112 });
+  expect(bubble?.box).toEqual({ left: 129, top: 84, right: 309, bottom: 126 });
+  expect(bubble?.rows).toBe(1);
+});
+
 test("a chip under a bubble joins that bubble", () => {
   const bubbles = mergeChips({
     chips: [
