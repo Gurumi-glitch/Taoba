@@ -306,7 +306,9 @@ test("an open Station with lettered Poles draws its name pill beside them", () =
   const pill = screen.getByRole("img", { name: "東山里" });
   expect(pill.classList).toContain("tb-station");
   expect(pill.textContent?.trim()).toBe("東山里");
-  expect(screen.getByRole("button", { name: "只看站牌柱 A 的車" })).toBeTruthy();
+  expect(
+    screen.getByRole("button", { name: "只看站牌柱 A 的車" }),
+  ).toBeTruthy();
 });
 
 test("an open route hides the Stations", () => {
@@ -662,7 +664,10 @@ function showRoute(
   );
   const view = render(MapView, props);
   const map = maps.at(-1);
-  if (map) map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+    map.origin = { lon: 121.299, lat: 24.995 };
+  }
   map?.load();
   return { view, map, props };
 }
@@ -691,6 +696,17 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("buses off the map merge into no bubble on it", async () => {
+  const { view, map } = showRoute({
+    buses: [busAt("EAL-0565", 121.29), busAt("698-U7", 121.2902)],
+  });
+  if (map) map.origin = { lon: 121.3, lat: 24.995 };
+  map?.fire("move");
+  await tick();
+
+  expect(bubbles(view.container)).toEqual([]);
 });
 
 test("zooming in splits merged buses back into their own chips", async () => {

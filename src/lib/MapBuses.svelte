@@ -3,6 +3,7 @@
   import BusIcon from "./BusIcon.svelte";
   import {
     mergeChips,
+    overlaps,
     type Box,
     type Bubble,
     type MapBus,
@@ -56,9 +57,11 @@
   }
 
   function layout(shown: MapBus[]): void {
+    const area = freeArea();
     const chipsNow = shown.map(place);
+    const inView = chipsNow.filter((c) => overlaps(c.box, area));
     placed = chipsNow;
-    bubbles = mergeChips({ chips: chipsNow, area: freeArea(), spacing });
+    bubbles = mergeChips({ chips: inView, area, spacing });
   }
 
   const inRouteOrder = $derived(
