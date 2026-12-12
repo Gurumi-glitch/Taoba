@@ -19,6 +19,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     paint: Record<string, Record<string, unknown>> = {};
     layers: Record<string, Record<string, unknown>> = {};
     sources: Record<string, { setData: () => void }> = {};
+    images: Record<
+      string,
+      { data: Uint8ClampedArray; width: number; sdf: boolean }
+    > = {};
     tiles: Record<string, unknown> = {};
     zooms: Pick<LayerSpecification, "id" | "minzoom" | "maxzoom">[] = [];
     container: HTMLElement | undefined;
@@ -151,7 +155,16 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     addLayer(layer: LayerSpecification) {
       const paint = "paint" in layer ? layer.paint : {};
       const layout = "layout" in layer ? layer.layout : {};
-      this.layers[layer.id] = { ...paint, ...layout };
+      const { source, filter } = { source: null, filter: null, ...layer };
+      this.layers[layer.id] = { source, filter, ...paint, ...layout };
+    }
+
+    addImage(
+      id: string,
+      image: { width: number; data: Uint8ClampedArray },
+      { sdf = false } = {},
+    ) {
+      this.images[id] = { data: image.data, width: image.width, sdf };
     }
 
     getLayer(id: string) {
@@ -479,8 +492,8 @@ test("the open basemap loads no tiles under the detail one at zoom 16", () => {
 test("the map's own layers take the theme's colours when it changes", async () => {
   const tokens = document.createElement("style");
   tokens.textContent = `
-    :root { --accuracy: rgb(1, 1, 1); --brand: rgb(2, 2, 2); }
-    :root[data-theme="light"] { --accuracy: rgb(3, 3, 3); --brand: rgb(4, 4, 4); }
+    :root { --accuracy: rgb(1, 1, 1); --brand: rgb(2, 2, 2); --on-brand: rgb(5, 5, 5); }
+    :root[data-theme="light"] { --accuracy: rgb(3, 3, 3); --brand: rgb(4, 4, 4); --on-brand: rgb(6, 6, 6); }
   `;
   document.head.append(tokens);
   onTestFinished(() => {
@@ -499,12 +512,70 @@ test("the map's own layers take the theme's colours when it changes", async () =
   const layers = maps.at(-1)?.layers ?? {};
   expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(1, 1, 1)");
   expect(layers["route-line-selected"]?.["line-color"]).toBe("rgb(2, 2, 2)");
+  expect(layers["route-arrows"]?.["icon-color"]).toBe("rgb(5, 5, 5)");
 
   document.documentElement.dataset.theme = "light";
   await view.rerender({ theme: "light" });
 
   expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(3, 3, 3)");
   expect(layers["route-line-selected"]?.["line-color"]).toBe("rgb(4, 4, 4)");
+  expect(layers["route-arrows"]?.["icon-color"]).toBe("rgb(6, 6, 6)");
+});
+
+test("the selected Direction's line widens and carries arrows every 55 px, the other has none", async () => {
+  showMap("dark");
+  maps.at(-1)?.load();
+  await tick();
+
+  const layers = maps.at(-1)?.layers ?? {};
+  expect(layers["route-arrows"]).toMatchObject({
+    source: "route-lines",
+    filter: ["get", "selected"],
+    "symbol-placement": "line",
+    "symbol-spacing": 55,
+  });
+  expect(layers["route-line-selected"]?.["line-width"]).toBe(9);
+  expect(Object.keys(layers).filter((id) => id.startsWith("route-"))).toEqual([
+    "route-line-other",
+    "route-line-selected",
+    "route-arrows",
+    "route-stops",
+  ]);
+});
+
+const SDF_EDGE = 192;
+
+function insideAt(
+  { data, width }: { data: Uint8ClampedArray; width: number },
+  row: number,
+): number[] {
+  const columns = Array.from({ length: width }, (_, x) => x);
+  return columns.filter(
+    (x) => (data[(row * width + x) * 4 + 3] ?? 0) >= SDF_EDGE,
+  );
+}
+
+function meanOf(values: number[]): number {
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+test("the arrow is a tintable chevron that points along the line", async () => {
+  showMap("dark");
+  maps.at(-1)?.load();
+  await tick();
+
+  const name = maps.at(-1)?.layers["route-arrows"]?.["icon-image"];
+  const image = maps.at(-1)?.images[String(name)];
+  expect(image?.sdf).toBe(true);
+  if (!image) return;
+  const middle = image.width / 2;
+  const tip = insideAt(image, middle);
+  const arm = insideAt(image, middle / 2);
+  expect(tip.length).toBeGreaterThan(0);
+  expect(arm.length).toBeGreaterThan(0);
+  expect(meanOf(tip)).toBeGreaterThan(middle);
+  expect(meanOf(arm)).toBeLessThan(middle);
+  expect(insideAt(image, 0)).toEqual([]);
 });
 
 const POLES_25_M_APART = [

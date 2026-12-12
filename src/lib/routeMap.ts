@@ -301,7 +301,22 @@ export const EMPTY: FeatureCollection<never, never> = {
 };
 
 const ROUTE_LINE_PX = 3;
-const SELECTED_ROUTE_LINE_PX = 5;
+const SELECTED_ROUTE_LINE_PX = 9;
+const ARROW_SPACING_PX = 55;
+const ARROW_IMAGE = "route-arrow";
+const ARROW_BOX_PX = 12;
+const ARROW_PIXEL_RATIO = 2;
+const ARROW_STROKE_PX = 2.25;
+const ARROW_TIP = { x: 1.5, y: 0 };
+const ARROW_ARMS = [
+  { x: -3.5, y: -3 },
+  { x: -3.5, y: 3 },
+];
+const SDF_EDGE = 192;
+const RGBA_BYTES = 4;
+const ALPHA_BYTE = 3;
+const PIXEL_MIDDLE = 0.5;
+const SDF_STEP_PER_PX = 32;
 export const STOP_DOT_ACROSS_PX = 14;
 export const ROUTE_DOT_ACROSS_PX = 12;
 const ROUTE_DOT_RING_PX = 3;
@@ -315,11 +330,48 @@ export function token(map: Map, name: string): string {
 const COLOURS = [
   ["route-line-other", "line-color", "--line-strong"],
   ["route-line-selected", "line-color", "--brand"],
+  ["route-arrows", "icon-color", "--on-brand"],
   ["route-stops", "circle-color", "--surface"],
   ["route-stops", "circle-stroke-color", "--brand"],
 ] as const;
 
+type Px = { x: number; y: number };
+
+function distanceToSegment(p: Px, a: Px, b: Px): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const along = ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy);
+  const t = Math.max(0, Math.min(1, along));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
+}
+
+function chevronDistanceField(): {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+} {
+  const size = ARROW_BOX_PX * ARROW_PIXEL_RATIO;
+  const data = new Uint8ClampedArray(size * size * RGBA_BYTES);
+  const centre = ARROW_BOX_PX / 2;
+  for (let i = 0; i < size * size; i++) {
+    const p = {
+      x: ((i % size) + PIXEL_MIDDLE) / ARROW_PIXEL_RATIO - centre,
+      y: (Math.floor(i / size) + PIXEL_MIDDLE) / ARROW_PIXEL_RATIO - centre,
+    };
+    const near = Math.min(
+      ...ARROW_ARMS.map((arm) => distanceToSegment(p, arm, ARROW_TIP)),
+    );
+    const outside = (near - ARROW_STROKE_PX / 2) * ARROW_PIXEL_RATIO;
+    data[i * RGBA_BYTES + ALPHA_BYTE] = SDF_EDGE - outside * SDF_STEP_PER_PX;
+  }
+  return { width: size, height: size, data };
+}
+
 function addLayers(map: Map): void {
+  map.addImage(ARROW_IMAGE, chevronDistanceField(), {
+    pixelRatio: ARROW_PIXEL_RATIO,
+    sdf: true,
+  });
   for (const id of ["route-lines", "route-stops"]) {
     map.addSource(id, { type: "geojson", data: EMPTY });
   }
@@ -338,6 +390,17 @@ function addLayers(map: Map): void {
     filter: ["get", "selected"],
     layout: { "line-join": "round", "line-cap": "round" },
     paint: { "line-width": SELECTED_ROUTE_LINE_PX },
+  });
+  map.addLayer({
+    id: "route-arrows",
+    type: "symbol",
+    source: "route-lines",
+    filter: ["get", "selected"],
+    layout: {
+      "symbol-placement": "line",
+      "symbol-spacing": ARROW_SPACING_PX,
+      "icon-image": ARROW_IMAGE,
+    },
   });
   map.addLayer({
     id: "route-stops",
