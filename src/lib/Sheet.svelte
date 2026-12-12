@@ -9,11 +9,13 @@
     label,
     stop = $bindable("half"),
     height = $bindable(0),
+    scroller = $bindable(),
     children,
   }: {
     label: string;
     stop?: Stop;
     height?: number;
+    scroller?: HTMLElement;
     children?: Snippet;
   } = $props();
 
@@ -64,7 +66,7 @@
   >
     <span class="tb-handle"></span>
   </button>
-  <div class="content">
+  <div class="content" bind:this={scroller}>
     {@render children?.()}
   </div>
 </section>
