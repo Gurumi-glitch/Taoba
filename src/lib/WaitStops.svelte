@@ -4,16 +4,22 @@
   import EtaCell, { positionAge } from "./EtaCell.svelte";
   import type { LiveAnswer } from "./liveAnswer.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
-  import type { Following, Wait } from "./wait";
+  import {
+    busAgeS,
+    followedBus,
+    stopsLeftTo,
+    type Boarding,
+    type Following,
+  } from "./wait";
 
   let {
-    wait,
     live,
+    boarding,
     following,
     onstop,
   }: {
-    wait: Wait;
     live: LiveAnswer<Route>;
+    boarding: Boarding | null;
     following: Following;
     onstop: (stop: RouteStop) => void;
   } = $props();
@@ -25,13 +31,9 @@
     | { kind: "stop"; key: string; stop: RouteStop; place: Place }
     | { kind: "bus"; key: string; line: string; sub: string };
 
-  const direction = $derived(
-    live.answer?.directions.find((d) => d.routeId === wait.routeId),
-  );
-  const here = $derived(
-    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
-  );
-  const followed = $derived(following.departed ?? following.bus);
+  const direction = $derived(boarding?.direction);
+  const here = $derived(boarding?.index ?? -1);
+  const followed = $derived(followedBus(following));
   const after = $derived(followed?.afterStop ?? null);
 
   const bus: Item | null = $derived.by(() => {
@@ -40,11 +42,12 @@
     const end = after < here ? here : direction.stops.length - 1;
     const toward = direction.stops[end];
     if (!passed || !toward) return null;
-    const ageS = followed.positionAgeS + live.elapsedS;
+    const ageS = busAgeS(followed, live.elapsedS);
+    const left = stopsLeftTo({ left: end - after, name: toward.name });
     return {
       kind: "bus",
       key: `bus:${followed.plate}`,
-      line: `${followed.plate} · 還有 ${end - after} 站到 ${toward.name}`,
+      line: `${followed.plate} · ${left}`,
       sub: `已過 ${passed.name} · ${positionAge(ageS)}`,
     };
   });
@@ -55,7 +58,7 @@
   }
 
   const items: Item[] = $derived.by(() => {
-    if (!direction || here < 0) return [];
+    if (!direction) return [];
     const next = after === null ? here : after + 1;
     const first = Math.max(0, next - STOPS_BEHIND);
     return direction.stops.slice(first).flatMap((stop, j): Item[] => {

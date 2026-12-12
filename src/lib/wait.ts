@@ -1,4 +1,5 @@
 import type { Direction, Route, Row, RouteStop, Vehicle } from "./bindings/ipc";
+import { positionAge } from "./EtaCell.svelte";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
@@ -52,9 +53,23 @@ export function isWaitingAt(
   return wait?.routeId === at.routeId && wait.stopId === at.stopId;
 }
 
-type Progress = { passed: string; left: number };
+export type Boarding = {
+  direction: Direction;
+  index: number;
+  stop: RouteStop;
+};
 
-function followedBus(direction: Direction, stop: RouteStop): Vehicle | null {
+export function boardingOf(
+  route: Route,
+  at: Pick<Wait, "routeId" | "stopId">,
+): Boarding | null {
+  const direction = route.directions.find((d) => d.routeId === at.routeId);
+  const index = direction?.stops.findIndex((s) => s.stopId === at.stopId) ?? -1;
+  const stop = direction?.stops[index];
+  return direction && stop ? { direction, index, stop } : null;
+}
+
+export function backingBus({ direction, stop }: Boarding): Vehicle | null {
   if (stop.check.kind !== "backed") return null;
   return direction.vehicles.find((v) => v.plate === stop.vehiclePlate) ?? null;
 }
@@ -64,19 +79,13 @@ export type Following = { bus: Vehicle | null; departed: Vehicle | null };
 export const NOT_FOLLOWING: Following = { bus: null, departed: null };
 
 export function follow({
-  route,
-  wait,
+  boarding,
   before,
 }: {
-  route: Route;
-  wait: Wait;
+  boarding: Boarding;
   before: Following;
 }): Following {
-  const direction = route.directions.find((d) => d.routeId === wait.routeId);
-  const index =
-    direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1;
-  const stop = direction?.stops[index];
-  if (!direction || !stop) return NOT_FOLLOWING;
+  const { direction, index } = boarding;
   const terminus = direction.stops.length - 1;
   const leftBoarding = (bus: Vehicle | null) =>
     direction.vehicles.find(
@@ -87,34 +96,78 @@ export function follow({
         v.afterStop < terminus,
     );
   const departed = leftBoarding(before.bus) ?? leftBoarding(before.departed);
-  return { bus: followedBus(direction, stop), departed: departed ?? null };
+  return { bus: backingBus(boarding), departed: departed ?? null };
 }
 
+export function followedBus(following: Following): Vehicle | null {
+  return following.departed ?? following.bus;
+}
+
+export function busAgeS(bus: Vehicle, elapsedS: number): number {
+  return bus.positionAgeS + elapsedS;
+}
+
+export function plateLine({
+  bus,
+  elapsedS,
+}: {
+  bus: Vehicle;
+  elapsedS: number;
+}): string {
+  return `車牌 ${bus.plate} · ${positionAge(busAgeS(bus, elapsedS))}`;
+}
+
+function stopsLeft(left: number): string {
+  return `還有 ${left} 站`;
+}
+
+export function stopsLeftTo({
+  left,
+  name,
+}: {
+  left: number;
+  name: string;
+}): string {
+  return `${stopsLeft(left)}到 ${name}`;
+}
+
+type Progress = { passed: string; left: number };
+
 export function progressOf({
-  direction,
-  index,
+  boarding,
   bus,
 }: {
-  direction: Direction;
-  index: number;
+  boarding: Boarding;
   bus: Vehicle;
 }): Progress | null {
+  const { direction, index } = boarding;
   if (bus.afterStop === null || bus.afterStop >= index) return null;
   const passed = direction.stops[bus.afterStop];
   return passed ? { passed: passed.name, left: index - bus.afterStop } : null;
 }
 
-type Behind = { plate: string; left: number };
-
-export function nextBehind({
-  direction,
-  index,
+export function passedLine({
+  boarding,
   bus,
 }: {
-  direction: Direction;
-  index: number;
+  boarding: Boarding;
+  bus: Vehicle;
+}): string | null {
+  if (boarding.stop.eta.kind === "atStop") return null;
+  const progress = progressOf({ boarding, bus });
+  return progress && `已過 ${progress.passed} · ${stopsLeft(progress.left)}`;
+}
+
+type Behind = { plate: string; left: number };
+
+function nextBehind({
+  boarding,
+  bus,
+}: {
+  boarding: Boarding;
   bus: Vehicle;
 }): Behind | null {
+  const { direction, index } = boarding;
   const after = bus.afterStop;
   if (after === null || after >= index) return null;
   const behind = direction.vehicles.flatMap((v) =>
@@ -126,4 +179,15 @@ export function nextBehind({
     (nearest, b) => (nearest && nearest.left <= b.left ? nearest : b),
     null,
   );
+}
+
+export function nextLine({
+  boarding,
+  bus,
+}: {
+  boarding: Boarding;
+  bus: Vehicle;
+}): string | null {
+  const next = nextBehind({ boarding, bus });
+  return next && `${next.plate}・${stopsLeft(next.left)}`;
 }

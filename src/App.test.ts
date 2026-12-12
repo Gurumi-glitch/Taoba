@@ -2350,7 +2350,7 @@ test("a backed answer shows the plate, its position age, the Stops left and a do
   expect(within(card).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
   expect(
     within(card).getByRole("img", {
-      name: "車在新名人賞之後，還有 5 站到桃園市政府",
+      name: "車在新名人賞之後，還有 5 站到 桃園市政府",
     }),
   ).toBeTruthy();
 });
@@ -2520,7 +2520,7 @@ test("stale data shows idle with its Data age and no countdown, then a skeleton 
   expect(plate.classList.contains("old")).toBe(true);
   expect(
     within(card).getByRole("img", {
-      name: "83 秒前，車在新名人賞之後，還有 5 站到桃園市政府",
+      name: "83 秒前，車在新名人賞之後，還有 5 站到 桃園市政府",
     }),
   ).toBeTruthy();
 
