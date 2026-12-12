@@ -161,7 +161,7 @@ impl Memory {
         let still = self.standing.get_mut(&vehicle.plate).filter(|s| {
             s.after_stop == after_stop
                 && s.position.metres_to(vehicle.position) < STILL_M
-                && at.since(s.seen) <= UNWATCHED_AFTER_S
+                && !unwatched(s.seen, at)
         });
         let Some(still) = still else {
             let start = Standstill {
@@ -195,8 +195,10 @@ impl Memory {
             seen: at,
             reads: Vec::new(),
         });
-        let unwatched = at.since(trip.seen) > UNWATCHED_AFTER_S;
-        if unwatched || trip.plate != stop.vehicle_plate || trip.starts_new_trip(&stop.eta) {
+        if unwatched(trip.seen, at)
+            || trip.plate != stop.vehicle_plate
+            || trip.starts_new_trip(&stop.eta)
+        {
             trip.plate.clone_from(&stop.vehicle_plate);
             trip.reads.clear();
         }
@@ -207,6 +209,10 @@ impl Memory {
         });
         Some(trip)
     }
+}
+
+fn unwatched(seen: SiteTime, at: SiteTime) -> bool {
+    at.since(seen) > UNWATCHED_AFTER_S
 }
 
 impl Trip {
