@@ -164,7 +164,7 @@ fn report_path() -> PathBuf {
 #[ignore = "calls the live site: run it with scripts/bench.sh"]
 async fn network_and_own_code_apart() {
     let home = reqwest::Url::parse(HOME).unwrap();
-    let client = Client::new(home, Arc::new(SystemClock::default())).unwrap();
+    let client = Client::new(home, Arc::new(SystemClock)).unwrap();
     client.open_session(Purpose::Tap).await.unwrap();
     let stop_id = StopId(STATION.to_owned());
     let station = StopArrivalsRequest {

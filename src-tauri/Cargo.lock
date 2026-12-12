@@ -3805,6 +3805,7 @@ dependencies = [
  "futures-util",
  "paranoid-android",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "strum",

@@ -25,26 +25,29 @@ pub trait Timer: Send + Sync {
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
-pub struct SystemClock {
-    start: tokio::time::Instant,
-}
-
-impl Default for SystemClock {
-    fn default() -> Self {
-        SystemClock {
-            start: tokio::time::Instant::now(),
-        }
-    }
-}
+pub struct SystemClock;
 
 impl Timer for SystemClock {
     fn now(&self) -> Duration {
-        self.start.elapsed()
+        clock_reading()
     }
 
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(tokio::time::sleep_until(self.start + at))
+        Box::pin(tokio::time::sleep(at.saturating_sub(self.now())))
     }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn clock_reading() -> Duration {
+    let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
+    Duration::try_from(now).unwrap_or_default()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
+fn clock_reading() -> Duration {
+    static FIRST: std::sync::LazyLock<std::time::Instant> =
+        std::sync::LazyLock::new(std::time::Instant::now);
+    FIRST.elapsed()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -132,5 +135,42 @@ impl Schedule {
             return None;
         }
         Some(sent[sent.len() - limit] + WINDOW)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        SystemClock,
+        Timer, //
+    };
+    use std::time::Duration;
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    fn boottime() -> Duration {
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
+        Duration::try_from(now).unwrap()
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[test]
+    fn system_clock_reads_the_clock_that_counts_device_sleep() {
+        let before = boottime();
+        let now = SystemClock.now();
+        let after = boottime();
+        assert!(
+            before <= now && now <= after,
+            "{before:?} {now:?} {after:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn system_clock_sleeps_until_its_own_reading() {
+        let at = SystemClock.now() + Duration::from_millis(20);
+        let limit = Duration::from_secs(5);
+        tokio::time::timeout(limit, SystemClock.sleep_until(at))
+            .await
+            .unwrap();
+        assert!(SystemClock.now() >= at);
     }
 }
