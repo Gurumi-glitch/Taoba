@@ -17,6 +17,9 @@ site sends them.
   and shows today's first and last bus. Its timetable lists today's and
   tomorrow's departures from the first Stop.
 - 最愛 keeps the routes you save at a Station, and the app opens on them.
+- 候車 watches one Stop: pick a route, pick your Stop on its route view and
+  tap 在這等車. The Wait outlasts a restart on the same Taipei date, and the
+  app then opens on 候車.
 - Search finds routes by number or name and Stations by name, treats 台 and
   臺 as the same character, and keeps the searches a rider opened.
 - The app compares each ETA with the bus positions the site reports. A row

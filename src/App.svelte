@@ -16,6 +16,7 @@
     isCommandError,
     nearby,
     removeFavorite,
+    route as fetchRoute,
     stations,
   } from "./lib/api";
   import type {
@@ -47,6 +48,7 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
+  import { LiveAnswer } from "./lib/liveAnswer.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
@@ -54,7 +56,10 @@
   import TimetableView, {
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
-  import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import RouteView, {
+    ROUTE_REFRESH_MS,
+    type RouteTarget,
+  } from "./lib/RouteView.svelte";
   import { rememberRoute } from "./lib/recent";
   import RoutePills from "./lib/RoutePills.svelte";
   import { rowKey, type RouteMap } from "./lib/routeMap";
@@ -66,6 +71,15 @@
   import StationHead from "./lib/StationHead.svelte";
   import StationView from "./lib/StationView.svelte";
   import ViewHead from "./lib/ViewHead.svelte";
+  import {
+    forgetWait,
+    isWaitingAt,
+    rememberWait,
+    savedWait,
+    type Wait,
+  } from "./lib/wait";
+  import WaitCard from "./lib/WaitCard.svelte";
+  import WaitHead from "./lib/WaitHead.svelte";
 
   const DESKTOP_PANEL_PX = 400;
   const DESKTOP_MAP_MIN_PX = 560;
@@ -128,7 +142,10 @@
     return tabName;
   });
 
-  let tab = $state<Tab | null>(null);
+  const launchWait = savedWait();
+  let wait = $state<Wait | null>(launchWait);
+  let waitLive = $state.raw(new LiveAnswer<Route>());
+  let tab = $state<Tab | null>(launchWait ? "wait" : null);
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
@@ -360,7 +377,8 @@
     if (showSearch) return undefined;
     if (timetable) return timetableHead;
     if (route) return routeHead;
-    return stationOpen ? stationHead : tabHead;
+    if (stationOpen) return stationHead;
+    return tab === "wait" && wait ? waitHead : tabHead;
   });
 
   function openStationOverSettings(id: StopId): void {
@@ -459,6 +477,20 @@
     if (list) list.scrollTop = 0;
   }
 
+  function waitAt(next: Wait): void {
+    if (!isWaitingAt(wait, next)) {
+      wait = next;
+      waitLive = new LiveAnswer<Route>();
+      rememberWait(next);
+    }
+    showTab("wait");
+  }
+
+  function endWait(): void {
+    forgetWait();
+    wait = null;
+  }
+
   function onmove(centre: Point): void {
     mapCentre = centre;
     rememberCentre(centre);
@@ -476,16 +508,26 @@
   });
 
   $effect(() => {
+    if (!wait || tab !== "wait" || viewOpen || showSearch || settingsOpen)
+      return;
+    const { routeGroup } = wait;
+    return waitLive.start(
+      (priority) => fetchRoute(routeGroup, priority),
+      ROUTE_REFRESH_MS,
+    );
+  });
+
+  $effect(() => {
     let current = true;
     favorites().then(
       async (list) => {
         if (!current) return;
         saved = list;
         if (list.length === 0) {
-          tab = "nearby";
+          tab ??= "nearby";
           return;
         }
-        tab = "favorites";
+        tab ??= "favorites";
         pendingLocate = null;
         const found = await locate("ifNew");
         if (current) placeFix(found);
@@ -494,7 +536,7 @@
         if (!isCommandError(err)) throw err;
         if (!current) return;
         favoritesError = err.message;
-        tab = "nearby";
+        tab ??= "nearby";
       },
     );
     return () => {
@@ -634,6 +676,12 @@
   </div>
 {/snippet}
 
+{#snippet waitHead()}
+  {#if wait}
+    <WaitHead {wait} {layout} />
+  {/if}
+{/snippet}
+
 {#snippet stationHead()}
   <StationHead
     {station}
@@ -697,6 +745,8 @@
       bind:map={routeMap}
       onstop={pickStop}
       ontimetable={openTimetable}
+      {wait}
+      onwait={waitAt}
     />
   {:else}
     {#if favoritesError}
@@ -726,6 +776,11 @@
         onlocate={locateAgain}
         onretry={() => nearbyPoller?.now()}
       />
+    {:else if openStation === null && tab === "wait" && wait}
+      {#if layout === "desktop"}
+        {@render waitHead()}
+      {/if}
+      <WaitCard {wait} live={waitLive} onend={endWait} />
     {:else if openStation === null && tab === "wait"}
       <RoutePills
         favorites={saved}
@@ -763,7 +818,7 @@
   {#if layout === "desktop"}
     <aside class="tb-panel panel" aria-label="站牌與路線" bind:this={panel}>
       <div class="search-slot">{@render searchBox()}</div>
-      <MainNav {tab} {layout} onshow={showTab} />
+      <MainNav {tab} {layout} waiting={wait !== null} onshow={showTab} />
       {@render content()}
     </aside>
   {/if}
@@ -805,7 +860,7 @@
     {/if}
   </div>
   {#if layout === "phone"}
-    <MainNav {tab} {layout} onshow={showTab} />
+    <MainNav {tab} {layout} waiting={wait !== null} onshow={showTab} />
   {/if}
 </main>
 

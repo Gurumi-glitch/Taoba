@@ -204,7 +204,7 @@ test("hands the loaded route up for the title row", async () => {
 
 test("the Stop the rider came from is marked in the list", async () => {
   const { container } = show({ ...target, fromStop: "內壢國中" });
-  await screen.findByText("內壢國中");
+  await screen.findByRole("button", { name: /^內壢國中/ });
 
   const here = [...container.querySelectorAll(".tb-row.is-here")];
   expect(here.map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([

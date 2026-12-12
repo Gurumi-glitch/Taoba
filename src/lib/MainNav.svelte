@@ -14,15 +14,22 @@
   let {
     tab,
     layout,
+    waiting,
     onshow,
   }: {
     tab: Tab | null;
     layout: Layout;
+    waiting: boolean;
     onshow: (tab: Tab) => void;
   } = $props();
 
   const TABS: Tab[] = ["nearby", "wait", "favorites"];
   const NAV_LABEL = "主選單";
+  const WAITING_NAME = `${TAB_NAMES.wait}，等候中`;
+
+  function hasDot(id: Tab): boolean {
+    return waiting && id === "wait" && tab !== "wait";
+  }
 </script>
 
 {#snippet icon(id: Tab)}
@@ -67,9 +74,15 @@
         type="button"
         role="tab"
         aria-selected={tab === id}
+        aria-label={hasDot(id) ? WAITING_NAME : undefined}
         onclick={() => onshow(id)}
       >
-        {TAB_NAMES[id]}
+        <span class="named">
+          {TAB_NAMES[id]}
+          {#if hasDot(id)}
+            <span class="dot"></span>
+          {/if}
+        </span>
       </button>
     {/each}
   </div>
@@ -81,9 +94,17 @@
         class:active={tab === id}
         type="button"
         aria-current={tab === id ? "page" : undefined}
+        aria-label={hasDot(id) ? WAITING_NAME : undefined}
         onclick={() => onshow(id)}
       >
-        <span class="pill">{@render icon(id)}</span>
+        <span class="pill">
+          <span class="named">
+            {@render icon(id)}
+            {#if hasDot(id)}
+              <span class="dot"></span>
+            {/if}
+          </span>
+        </span>
         {TAB_NAMES[id]}
       </button>
     {/each}
@@ -135,5 +156,19 @@
   .pill svg {
     width: 22px;
     height: 22px;
+  }
+  .named {
+    position: relative;
+    display: inline-flex;
+  }
+  .dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-round);
+    background: var(--brand);
+    box-shadow: 0 0 0 2px var(--surface);
   }
 </style>
