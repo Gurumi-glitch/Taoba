@@ -6,6 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/svelte";
+import { Channel } from "@tauri-apps/api/core";
 import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App.svelte";
@@ -209,6 +210,7 @@ let saved: Favorite[] = [];
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
+let systemBack: Channel<{ canGoBack: boolean }> | null = null;
 
 function favoritesAnswer(cmd: string): unknown {
   switch (cmd) {
@@ -241,6 +243,17 @@ function favoritesAnswer(cmd: string): unknown {
   return undefined;
 }
 
+function hasHandler(
+  args: unknown,
+): args is { handler: Channel<{ canGoBack: boolean }> } {
+  return (
+    typeof args === "object" &&
+    args !== null &&
+    "handler" in args &&
+    args.handler instanceof Channel
+  );
+}
+
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
@@ -271,6 +284,13 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "remove_favorite":
       case "favorite_times":
         return favoritesAnswer(cmd);
+      case "plugin:app|register_listener":
+        if (!hasHandler(args)) throw new Error("no back-button handler");
+        systemBack = args.handler;
+        return undefined;
+      case "plugin:app|remove_listener":
+        systemBack = null;
+        return undefined;
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
     switch (cmd) {
@@ -334,6 +354,7 @@ beforeEach(() => {
   fixGate = Promise.resolve();
   fixAt = RIDER;
   stationsAnswer = STATIONS;
+  systemBack = null;
   backend(null);
   mockConvertFileSrc("linux");
 });
@@ -1016,4 +1037,124 @@ test("a foreground fix that lands after the rider opened 附近 asks again", asy
     { at: RIDER, priority: "tap" },
     { at: FAR_CENTRE, priority: "tap" },
   ]);
+});
+
+async function pressEsc(): Promise<void> {
+  await fireEvent.keyDown(window, { key: "Escape" });
+}
+
+test("Esc walks back Route, then Station, to Home", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  await pressEsc();
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("back restores the sheet and scroll of the screen under it", async () => {
+  render(App);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  const list = sheet.querySelector(".content");
+  if (!list) throw new Error("no sheet content");
+  await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
+  list.scrollTop = 200;
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  list.scrollTop = 80;
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  list.scrollTop = 0;
+
+  await pressEsc();
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  await waitFor(() => expect(list.scrollTop).toBe(80));
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+  await pressEsc();
+
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+test("back closes an open Evidence panel before its Station", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  const opener = document.querySelector("[aria-expanded]");
+  if (!opener) throw new Error("no opener");
+  await fireEvent.click(opener);
+  expect(await screen.findByText("EAL-0573")).toBeTruthy();
+
+  await pressEsc();
+
+  await waitFor(() => expect(screen.queryByText("EAL-0573")).toBeNull());
+  expect(opener.getAttribute("aria-expanded")).toBe("false");
+  expect(
+    screen.getByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+  await pressEsc();
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("the mouse back button closes the Station like Esc", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await fireEvent.mouseUp(window, { button: 3 });
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+function onAndroid(): void {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko)",
+  );
+}
+
+async function androidBack(): Promise<void> {
+  const handler = await waitFor(() => {
+    if (!systemBack) throw new Error("no back-button listener");
+    return systemBack;
+  });
+  handler.onmessage({ canGoBack: false });
+}
+
+test("on Android back walks the stack, and at Home the system takes it", async () => {
+  onAndroid();
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  expect(systemBack).toBeNull();
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  await androidBack();
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+  await androidBack();
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await waitFor(() => expect(systemBack).toBeNull());
 });
