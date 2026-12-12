@@ -416,6 +416,143 @@ test("follows the OS colour scheme while running", async () => {
   );
 });
 
+test("the gear opens 設定 with 關於, and back returns to 附近", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+
+  const sheet = await screen.findByRole("region", { name: "設定" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "設定" })).toBeTruthy();
+  expect(await within(sheet).findByText("1.2.3")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+async function chooseAppearance(name: string): Promise<void> {
+  const group = await screen.findByRole("radiogroup", { name: "外觀" });
+  await fireEvent.click(within(group).getByRole("radio", { name }));
+}
+
+async function openSettings(): Promise<void> {
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+}
+
+test("外觀 starts on 系統; 淺色 and 深色 hold against the OS", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  expect(system.getAttribute("aria-checked")).toBe("true");
+
+  await chooseAppearance("淺色");
+  expect(document.documentElement.dataset.theme).toBe("light");
+  os.flip(false);
+  await chooseAppearance("深色");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(system.getAttribute("aria-checked")).toBe("false");
+});
+
+test("系統 follows the OS again, live", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+
+  await chooseAppearance("系統");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+});
+
+test("the 外觀 choice is kept across a restart", async () => {
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+  cleanup();
+
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+  await openSettings();
+  const light = await screen.findByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+});
+
+test("typing replaces the gear with 取消, and 取消 brings it back", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "火星" } });
+
+  expect(screen.queryByRole("button", { name: "設定" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("button", { name: "設定" })).toBeTruthy();
+});
+
+test("search from 設定 replaces it: back walks to Home", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+
+  screen.getByRole("searchbox", { name: "搜尋路線或站名" }).focus();
+  await screen.findByRole("region", { name: "搜尋" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("設定 over a Station: back returns to the Station", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
+
+test("on a desktop 設定 opens in the panel with its own back", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+
+  await openSettings();
+
+  expect(within(panel).getByRole("heading", { name: "設定" })).toBeTruthy();
+  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  expect(within(panel).queryByRole("heading", { name: "設定" })).toBeNull();
+});
+
 test("credits the basemap on the map", () => {
   render(App);
 
@@ -1012,7 +1149,8 @@ test("tapping a 最愛 row opens it in place on 最愛, and again closes it", as
   const tab = screen.getByRole("tab", { name: "最愛" });
   expect(tab.getAttribute("aria-selected")).toBe("true");
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-  expect(document.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  expect(sheet.querySelectorAll("[aria-expanded]")).toHaveLength(1);
   expect(asked("station")).toBe(false);
   expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
     group: "LHY10501",
@@ -1281,7 +1419,9 @@ test("back closes an open Evidence panel before its Station", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
-  const opener = document.querySelector("[aria-expanded]");
+  const opener = screen
+    .getByRole("region", { name: "附近與最愛" })
+    .querySelector("[aria-expanded]");
   if (!opener) throw new Error("no opener");
   await fireEvent.click(opener);
   expect(await screen.findByText("EAL-0573")).toBeTruthy();

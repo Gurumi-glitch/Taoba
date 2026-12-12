@@ -1,5 +1,6 @@
 <script lang="ts" module>
-  export const SOURCE = "資料來源：桃園市政府公車動態系統";
+  export const SOURCE_NAME = "桃園市政府公車動態系統";
+  export const SOURCE = `資料來源：${SOURCE_NAME}`;
 </script>
 
 <script lang="ts">

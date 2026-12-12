@@ -1,7 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { MediaQuery, SvelteMap } from "svelte/reactivity";
-  import About from "./lib/About.svelte";
+  import {
+    rememberAppearance,
+    savedAppearance,
+    type Appearance,
+  } from "./lib/appearance";
   import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
   import {
@@ -46,6 +50,7 @@
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import SkeletonRows from "./lib/SkeletonRows.svelte";
+  import Settings from "./lib/Settings.svelte";
   import Sheet, { type Stop } from "./lib/Sheet.svelte";
   import type { StarTarget } from "./lib/Star.svelte";
   import StationView from "./lib/StationView.svelte";
@@ -73,7 +78,16 @@
     innerWidth >= DESKTOP_MIN_WIDTH_PX ? "desktop" : "phone",
   );
   const osLight = new MediaQuery("(prefers-color-scheme: light)");
-  const theme: Theme = $derived(osLight.current ? "light" : "dark");
+  let appearance = $state<Appearance>(savedAppearance());
+  const theme: Theme = $derived.by(() => {
+    if (appearance !== "system") return appearance;
+    return osLight.current ? "light" : "dark";
+  });
+
+  function chooseAppearance(choice: Appearance): void {
+    appearance = choice;
+    rememberAppearance(choice);
+  }
 
   $effect.pre(() => {
     document.documentElement.dataset.theme = theme;
@@ -94,6 +108,7 @@
   let searchOpen = $state(false);
   let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
+  let settingsOpen = $state(false);
   const backTo = $derived.by(() => {
     if (searchOpen) return "搜尋結果";
     return tab === "favorites" ? "最愛" : "附近";
@@ -165,6 +180,7 @@
   let underStation: Under | null = null;
   let underRoute: Under | null = null;
   let underSearch: Under | null = null;
+  let underSettings: Under | null = null;
 
   function scroller(): HTMLElement | undefined {
     return layout === "desktop" ? panel : sheetList;
@@ -234,9 +250,27 @@
     if (under) void restore(under);
   }
 
+  function openSettings(): void {
+    underSettings = snapshot();
+    settingsOpen = true;
+    sheetStop = "full";
+  }
+
+  function leaveSettings(): Under | null {
+    const under = settingsOpen ? underSettings : null;
+    settingsOpen = false;
+    underSettings = null;
+    return under;
+  }
+
+  function closeSettings(): void {
+    const under = leaveSettings();
+    if (under) void restore(under);
+  }
+
   function openSearch(): void {
     if (searchOpen) return;
-    underSearch = snapshot();
+    underSearch = leaveSettings() ?? snapshot();
     searchOpen = true;
     sheetStop = "full";
   }
@@ -286,11 +320,23 @@
     if (searchOpen) return hold(closeSearch);
   });
 
+  $effect(() => {
+    if (settingsOpen) return hold(closeSettings);
+  });
+
   const viewOpen = $derived(routeOpen || stationOpen);
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
 
+  function openStationOverSettings(id: StopId): void {
+    const under = leaveSettings();
+    const first = openStation === null;
+    openStationAt(id);
+    if (first) underStation = under;
+  }
+
   function openStationFromMap(id: StopId): void {
     if (showSearch) void openFromSearch(() => openStationAt(id));
+    else if (settingsOpen) openStationOverSettings(id);
     else openStationAt(id);
   }
 
@@ -383,7 +429,8 @@
   }
 
   $effect(() => {
-    if (tab !== "nearby" || openStation !== null || showSearch) return;
+    if (tab !== "nearby" || openStation !== null || showSearch || settingsOpen)
+      return;
     const poller = untrack(() => poll(refresh, NEARBY_REFRESH_MS));
     nearbyPoller = poller;
     return () => {
@@ -463,13 +510,20 @@
 
   const sheetLabel = $derived.by(() => {
     if (showSearch) return "搜尋";
+    if (settingsOpen) return "設定";
     return route ? `路線 ${route.routeNo}` : "附近與最愛";
+  });
+
+  const sheetHead = $derived.by(() => {
+    if (settingsOpen) return settingsHead;
+    return !showSearch && !viewOpen ? tabs : undefined;
   });
 
   const offerSearchArea = $derived(
     tab === "nearby" &&
       !route &&
       !showSearch &&
+      !settingsOpen &&
       openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
@@ -507,7 +561,54 @@
       <button class="tb-btn is-text cancel" type="button" onclick={closeSearch}>
         取消
       </button>
+    {:else}
+      <button
+        class="tb-iconbtn"
+        type="button"
+        aria-label="設定"
+        aria-expanded={settingsOpen}
+        onclick={settingsOpen ? closeSettings : openSettings}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path
+            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+          ></path>
+          <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+      </button>
     {/if}
+  </div>
+{/snippet}
+
+{#snippet settingsHead()}
+  <div class="tb-viewhead">
+    <button
+      class="tb-iconbtn"
+      type="button"
+      aria-label="返回"
+      onclick={closeSettings}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m15 18-6-6 6-6"></path>
+      </svg>
+    </button>
+    <h1 class="title settings-title">設定</h1>
   </div>
 {/snippet}
 
@@ -539,6 +640,11 @@
       onstation={(id) => openFromSearch(() => openStationAt(id))}
       onrecent={search}
     />
+  {:else if settingsOpen}
+    {#if layout === "desktop"}
+      {@render settingsHead()}
+    {/if}
+    <Settings {appearance} onchoose={chooseAppearance} />
   {:else if route}
     <RouteView
       target={route}
@@ -579,7 +685,6 @@
         onlocate={locateAgain}
         onretry={() => nearbyPoller?.now()}
       />
-      <About />
     {:else if openStation === null}
       <SkeletonRows />
     {:else}
@@ -637,7 +742,7 @@
       bind:stop={sheetStop}
       bind:height={sheetHeight}
       bind:scroller={sheetList}
-      head={!showSearch && !viewOpen ? tabs : undefined}
+      head={sheetHead}
     >
       {@render content()}
     </Sheet>
@@ -682,6 +787,12 @@
   }
   .tb-search .tb-btn.cancel {
     min-height: var(--target-min);
+  }
+  .settings-title {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding-left: var(--space-1);
   }
   .search-over-map {
     position: absolute;
