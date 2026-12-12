@@ -46,7 +46,7 @@ fn clock_reading() -> Duration {
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 #[expect(
     clippy::disallowed_methods,
-    reason = "these systems have no clock that counts sleep"
+    reason = "std has no clock that counts sleep there, and the app ships only for Linux and Android"
 )]
 fn clock_reading() -> Duration {
     static FIRST: std::sync::LazyLock<std::time::Instant> =
