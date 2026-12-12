@@ -234,6 +234,16 @@ the reviewer checks the diff against it.
 - A local class named like a global type class (`eta`, `title`,
   `heading`), so the element also takes that type's font. Give a local
   class a name no type class or `tb-` class uses.
+- A deliberate break meant to freeze a value that still left it reactive
+  (`$state.snapshot` inside `{#key}`), so the test passed and proved nothing.
+  A freeze break cuts reactivity, for example with `untrack`.
+- A fixture's described geometry taken on trust, such as a bus "1.2 km down
+  the line" that sat 1.2 km off it. Before a test rests on a fixture's
+  position, compute its distance to the line and to the Stops.
+- The nearest Stop searched over every Stop ahead, which jumps to the other
+  pass of the same road on a back-and-forth or circular Route. Walk forward
+  from the known Stop and take the first one the position stops getting
+  closer to.
 
 ## Performance
 
