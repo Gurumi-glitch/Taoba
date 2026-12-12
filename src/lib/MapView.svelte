@@ -36,8 +36,8 @@
   } from "./bindings/ipc";
   import type { Rider } from "./location";
   import {
+    MAP_MAX_ZOOM,
     NLSC_DETAIL_LAYER_MIN_ZOOM,
-    NLSC_DETAIL_MAX_ZOOM,
     nlscDetailSource,
     nlscSource,
   } from "./basemap";
@@ -145,7 +145,7 @@
         pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
         center: [start.lon, start.lat],
         zoom: NEARBY_RADIUS_ZOOM,
-        maxZoom: NLSC_DETAIL_MAX_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
         attributionControl: false,
         style: {
           version: 8,
@@ -158,6 +158,7 @@
               id: "nlsc",
               type: "raster",
               source: "nlsc",
+              maxzoom: NLSC_DETAIL_LAYER_MIN_ZOOM,
               paint,
             },
             {
