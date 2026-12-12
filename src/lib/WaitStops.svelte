@@ -4,15 +4,17 @@
   import EtaCell, { positionAge } from "./EtaCell.svelte";
   import type { LiveAnswer } from "./liveAnswer.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
-  import { followedBus, type Wait } from "./wait";
+  import type { Following, Wait } from "./wait";
 
   let {
     wait,
     live,
+    following,
     onstop,
   }: {
     wait: Wait;
     live: LiveAnswer<Route>;
+    following: Following;
     onstop: (stop: RouteStop) => void;
   } = $props();
 
@@ -29,27 +31,27 @@
   const here = $derived(
     direction?.stops.findIndex((s) => s.stopId === wait.stopId) ?? -1,
   );
-  const followed = $derived.by(() => {
-    const stop = direction?.stops[here];
-    return direction && stop ? followedBus(direction, stop) : null;
-  });
+  const followed = $derived(following.departed ?? following.bus);
   const after = $derived(followed?.afterStop ?? null);
 
   const bus: Item | null = $derived.by(() => {
-    const passed = after === null ? undefined : direction?.stops[after];
-    if (!followed || after === null || !passed) return null;
+    if (!direction || !followed || after === null) return null;
+    const passed = direction.stops[after];
+    const end = after < here ? here : direction.stops.length - 1;
+    const toward = direction.stops[end];
+    if (!passed || !toward) return null;
     const ageS = followed.positionAgeS + live.elapsedS;
     return {
       kind: "bus",
       key: `bus:${followed.plate}`,
-      line: `${followed.plate} · 還有 ${here - after} 站到 ${wait.stopName}`,
+      line: `${followed.plate} · 還有 ${end - after} 站到 ${toward.name}`,
       sub: `已過 ${passed.name} · ${positionAge(ageS)}`,
     };
   });
 
   function placeOf(i: number): Place {
-    if (i === here) return "here";
-    return after !== null && i <= after ? "passed" : "ahead";
+    if (after !== null && i <= after) return "passed";
+    return i === here ? "here" : "ahead";
   }
 
   const items: Item[] = $derived.by(() => {

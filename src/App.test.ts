@@ -2855,3 +2855,156 @@ test("before the first answer 沿途站牌 shows skeleton rows", async () => {
   const sheet = screen.getByRole("region", { name: "沿途站牌" });
   expect(within(sheet).getByLabelText("載入中")).toBeTruthy();
 });
+
+const LEFT_2518_TIES: Record<
+  string,
+  Pick<RouteStop, "eta" | "vehiclePlate">
+> = {
+  c5: minutesBy("EAL-3333", 12),
+  c7: minutesBy("EAL-2518", 2),
+  c8: minutesBy("EAL-2518", 4),
+};
+
+function after2518Left(vehicles: Vehicle[]): Route {
+  return {
+    ...ROUTE_1_TO_DOME,
+    directions: ROUTE_1_TO_DOME.directions.map((d) => ({
+      ...d,
+      stops: d.stops.map((s) => ({ ...s, ...LEFT_2518_TIES[s.stopId] })),
+      vehicles,
+    })),
+  };
+}
+
+async function waitAtC5ThenAnswer(...next: Route[]): Promise<HTMLElement> {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = ROUTE_1_TO_DOME;
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_C5));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(within(card).getByText("車牌 EAL-2518 · 位置 8 秒前")).toBeTruthy();
+  for (const answer of next) {
+    routeAnswer = answer;
+    await vi.advanceTimersByTimeAsync(20_000);
+  }
+  return card;
+}
+
+test.each([
+  ["reaches", 5],
+  ["passes", 6],
+])(
+  "after the followed bus %s the Boarding stop, the card says it just left",
+  async (_, afterStop) => {
+    const card = await waitAtC5ThenAnswer(
+      after2518Left([
+        busAfter("EAL-3333", 1),
+        busAfter("EAL-2518", afterStop),
+        busAfter("EAL-0001", 7),
+      ]),
+    );
+
+    expect(within(card).getByText("EAL-2518 剛離開 桃園市政府・")).toBeTruthy();
+    expect(
+      within(card).getAllByRole("button", { name: "查看沿途站牌 ›" }),
+    ).toHaveLength(1);
+  },
+);
+
+test("after the followed bus leaves, the card's ETA, plate and 下一班 follow the next bus", async () => {
+  const card = await waitAtC5ThenAnswer(
+    after2518Left([
+      busAfter("EAL-4444", 0),
+      busAfter("EAL-3333", 1),
+      busAfter("EAL-2518", 6),
+    ]),
+  );
+
+  expect(within(card).getByText("12 分", IN_ETA)).toBeTruthy();
+  expect(within(card).getByText("車牌 EAL-3333 · 位置 8 秒前")).toBeTruthy();
+  expect(within(card).getByText("EAL-4444・還有 5 站")).toBeTruthy();
+});
+
+test("沿途站牌 opened from the 剛離開 line follows the departed bus to the terminus", async () => {
+  const card = await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+  );
+
+  await fireEvent.click(
+    within(card).getByRole("button", { name: "查看沿途站牌 ›" }),
+  );
+
+  expect(timeline()).toEqual([
+    "桃園市政府 已過",
+    "中山育樂街口 已過",
+    "EAL-2518 · 還有 2 站到 桃園巨蛋 已過 中山育樂街口 · 位置 8 秒前",
+    "景福宮 2 分",
+    "桃園巨蛋 4 分",
+  ]);
+});
+
+test("the 剛離開 line stays on later answers while that bus is on its way", async () => {
+  const card = await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+    after2518Left([busAfter("EAL-3333", 2), busAfter("EAL-2518", 7)]),
+  );
+
+  expect(within(card).getByText("EAL-2518 剛離開 桃園市政府・")).toBeTruthy();
+});
+
+test("the 剛離開 line goes when that bus leaves the answer", async () => {
+  const card = await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+    after2518Left([busAfter("EAL-3333", 2)]),
+  );
+
+  expect(within(card).queryByText(/剛離開/)).toBeNull();
+  expect(
+    within(card).getByRole("button", { name: "查看沿途站牌 ›" }),
+  ).toBeTruthy();
+});
+
+test("the 剛離開 line goes when that bus reaches the terminus", async () => {
+  const card = await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+    after2518Left([busAfter("EAL-3333", 2), busAfter("EAL-2518", 8)]),
+  );
+
+  expect(within(card).queryByText(/剛離開/)).toBeNull();
+});
+
+test("the 剛離開 line goes when the Wait ends, even if the same Stop is chosen again", async () => {
+  await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+  );
+  await fireEvent.click(screen.getByRole("button", { name: "停止等候" }));
+  const all = screen.getByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+  await fireEvent.click(
+    within(mine()).getByRole("button", { name: "在這等車" }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+
+  const card = screen.getByRole("region", { name: "候車" });
+  expect(within(card).getByText("車牌 EAL-3333 · 位置 8 秒前")).toBeTruthy();
+  expect(within(card).queryByText(/剛離開/)).toBeNull();
+});
+
+test("after a restart the 剛離開 line is gone, since the plate was never stored", async () => {
+  await waitAtC5ThenAnswer(
+    after2518Left([busAfter("EAL-3333", 1), busAfter("EAL-2518", 6)]),
+  );
+  expect(screen.getByText("EAL-2518 剛離開 桃園市政府・")).toBeTruthy();
+  cleanup();
+
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+
+  const card = screen.getByRole("region", { name: "候車" });
+  expect(within(card).getByText("車牌 EAL-3333 · 位置 8 秒前")).toBeTruthy();
+  expect(within(card).queryByText(/剛離開/)).toBeNull();
+});
