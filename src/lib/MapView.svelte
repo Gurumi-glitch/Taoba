@@ -49,6 +49,7 @@
     type RouteMap,
   } from "./routeMap";
   import MapBuses from "./MapBuses.svelte";
+  import MapStations from "./MapStations.svelte";
   import MapStopNames from "./MapStopNames.svelte";
   import { RADIANS_PER_DEGREE } from "./units";
 
@@ -403,17 +404,12 @@
         {/if}
       </div>
     {/if}
-    {#each open.kind === "none" ? stations : [] as station (station.stopId)}
-      <button
-        class="tb-stopdot station"
-        type="button"
-        aria-label={station.name}
-        use:pin={station.at}
-        onclick={() => onopen(station.stopId)}
-      >
-        <span class="caption name">{station.name}</span>
-      </button>
-    {/each}
+    <MapStations
+      {map}
+      stations={open.kind === "none" ? stations : []}
+      {focus}
+      {onopen}
+    />
     {#if rider.kind === "found"}
       <div
         class="tb-userdot"

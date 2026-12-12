@@ -8,6 +8,7 @@ import {
   routeBuses,
   routeShape,
   rowMap,
+  separatingZoom,
   shiftInside,
 } from "./routeMap";
 
@@ -394,4 +395,13 @@ test("a bubble taller than the free map height wraps into columns", () => {
 
   expect(bubble?.rows).toBe(2);
   expect(bubble?.box).toEqual({ left: 118, top: 8, right: 298, bottom: 80 });
+});
+
+test.each([
+  { where: "10 px apart", second: 110, zoom: 17 },
+  { where: "on the same spot", second: 100, zoom: 19 },
+])("chips $where separate at zoom $zoom", ({ second, zoom }) => {
+  const chips = [busChip("A", 100, 100), busChip("B", second, 100)];
+
+  expect(separatingZoom({ chips, zoom: 13.5, maxZoom: 19 })).toBe(zoom);
 });

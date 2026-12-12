@@ -10,6 +10,7 @@ import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
 const PHONE_HEIGHT_PX = 844;
+const PHONE_WIDTH_PX = 390;
 
 const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
   const maps: InstanceType<typeof FakeMap>[] = [];
@@ -23,6 +24,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     container: HTMLElement | undefined;
     listeners: Record<string, ((event: object) => void)[]> = {};
     pxPerDegree = 1;
+    origin = { lon: 0, lat: 0 };
     framedMaxZoom: number | undefined;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
@@ -44,6 +46,9 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       if (container instanceof HTMLElement) {
         Object.defineProperty(container, "clientHeight", {
           value: PHONE_HEIGHT_PX,
+        });
+        Object.defineProperty(container, "clientWidth", {
+          value: PHONE_WIDTH_PX,
         });
         this.container = container;
       }
@@ -75,7 +80,10 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     }
 
     project([lon, lat]: [number, number]) {
-      return { x: lon * this.pxPerDegree, y: -lat * this.pxPerDegree };
+      return {
+        x: (lon - this.origin.lon) * this.pxPerDegree,
+        y: (this.origin.lat - lat) * this.pxPerDegree,
+      };
     }
 
     getPadding() {
@@ -113,6 +121,18 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
 
     getContainer() {
       return this.container;
+    }
+
+    getCanvasContainer() {
+      return this.container;
+    }
+
+    getMaxZoom() {
+      return this.maxZoom;
+    }
+
+    easeTo({ center, zoom }: { center: unknown; zoom: unknown }) {
+      this.camera = { center, zoom };
     }
 
     addSource(id: string) {
@@ -230,14 +250,14 @@ const NEAR: ListedStation[] = [
 function stationMarkers(): string[] {
   return screen
     .queryAllByRole("button")
-    .map((b) => b.getAttribute("aria-label") ?? "")
+    .map((b) => b.textContent?.trim() ?? "")
     .filter((name) => NEAR.some((s) => s.name === name));
 }
 
 test("the home map shows every Station listed", () => {
   showMap("dark", { kind: "none" }, { stations: NEAR });
 
-  expect(stationMarkers()).toEqual(["東山里", "民生成功路口"]);
+  expect(stationMarkers()).toEqual(["民生成功路口", "東山里"]);
 });
 
 test("an open Station hides the other Stations and marks its own place", () => {
@@ -265,6 +285,102 @@ test("an open route hides the Stations", () => {
   );
 
   expect(stationMarkers()).toEqual([]);
+});
+
+function stationAt(name: string, lon: number): ListedStation {
+  return { name, stopId: name, at: { lat: 24.99, lon } };
+}
+
+function showStations(stations: ListedStation[]) {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+    CHIP_PX.width,
+  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+    CHIP_PX.height,
+  );
+  const onopen = vi.fn();
+  const view = showMap("dark", { kind: "none" }, { stations, onopen });
+  const map = maps.at(-1);
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
+    map.origin = { lon: 121.299, lat: 24.995 };
+  }
+  map?.fire("move");
+  return { view, map, onopen };
+}
+
+function singleStops(container: HTMLElement): string[] {
+  return [...container.querySelectorAll(".stop:not(.merged)")].map(
+    (c) => c.textContent?.trim() ?? "",
+  );
+}
+
+function stopBubbles(container: HTMLElement): string[][] {
+  return [...container.querySelectorAll(".tb-stopbubble.bubble")].map((b) =>
+    [...b.querySelectorAll("button")].map((c) => c.textContent?.trim() ?? ""),
+  );
+}
+
+test("Stops whose names would overlap merge into one dot and a bubble, nearest first", async () => {
+  const { view } = showStations([
+    stationAt("中壢公車站", 121.3),
+    stationAt("中壢火車站", 121.3002),
+    stationAt("中原大學", 121.4),
+  ]);
+  await tick();
+
+  expect(singleStops(view.container)).toEqual(["中原大學"]);
+  expect(stopBubbles(view.container)).toEqual([["中壢火車站", "中壢公車站"]]);
+  expect(view.container.querySelectorAll(".tb-stopdot.is-merged").length).toBe(
+    1,
+  );
+});
+
+const CROWD = ["A", "B", "C", "D", "E", "F"].map((name, i) =>
+  stationAt(name, 121.3 - i * 0.0001),
+);
+
+test("a bubble lists the four nearest Stops and counts the rest", async () => {
+  const { view } = showStations(CROWD);
+  await tick();
+
+  expect(stopBubbles(view.container)).toEqual([
+    ["A", "B", "C", "D", "另 2 站"],
+  ]);
+});
+
+test("tapping 另 N 站 zooms in on the bubble until its Stops separate", async () => {
+  const { view, map } = showStations(CROWD);
+  if (map) map.camera.zoom = 13;
+  await tick();
+
+  screen.getByRole("button", { name: "另 2 站" }).click();
+  const zoom = Number(map?.getZoom());
+  if (map) {
+    map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13 * 2 ** (zoom - 13);
+    map.origin = { lon: 121.2995, lat: 24.995 };
+  }
+  map?.fire("move");
+  await tick();
+
+  expect(zoom).toBe(17);
+  const [lon, lat] = [map?.getCenter()].flat();
+  expect(lon).toBeCloseTo(121.29975);
+  expect(lat).toBe(24.99);
+  expect(stopBubbles(view.container)).toEqual([]);
+  expect(singleStops(view.container)).toEqual(["A", "B", "C", "D", "E", "F"]);
+});
+
+test("Stops off the map merge into no bubble on it", async () => {
+  const { view, map } = showStations([
+    stationAt("桃園總站", 121.29),
+    stationAt("桃客總站", 121.29),
+  ]);
+  if (map) map.origin = { lon: 121.3, lat: 24.995 };
+  map?.fire("move");
+  await tick();
+
+  expect(stopBubbles(view.container)).toEqual([]);
 });
 
 function bothLayers(paint: Record<string, unknown>) {

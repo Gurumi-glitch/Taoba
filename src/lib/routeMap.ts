@@ -241,7 +241,7 @@ export function showRoute(
   setData(map, "route-stops", stops ?? EMPTY);
 }
 
-function overlaps(a: Box, b: Box): boolean {
+export function overlaps(a: Box, b: Box): boolean {
   return (
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
   );
@@ -411,4 +411,35 @@ export function mergeChips<T extends PlacedChip>({
       ),
     );
   }
+}
+
+function spreadBy(chips: PlacedChip[], scale: number): Box[] {
+  const x = mean(chips.map((c) => c.x));
+  const y = mean(chips.map((c) => c.y));
+  return chips.map(({ box, ...c }) => {
+    const dx = (c.x - x) * (scale - 1);
+    const dy = (c.y - y) * (scale - 1);
+    return {
+      left: box.left + dx,
+      top: box.top + dy,
+      right: box.right + dx,
+      bottom: box.bottom + dy,
+    };
+  });
+}
+
+export function separatingZoom({
+  chips,
+  zoom,
+  maxZoom,
+}: {
+  chips: PlacedChip[];
+  zoom: number;
+  maxZoom: number;
+}): number {
+  for (let next = Math.floor(zoom) + 1; next < maxZoom; next++) {
+    const boxes = spreadBy(chips, 2 ** (next - zoom));
+    if (clearOfEarlier({ boxes, blocked: [] }).every(Boolean)) return next;
+  }
+  return maxZoom;
 }
