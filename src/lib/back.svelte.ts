@@ -1,6 +1,3 @@
-// One stack of what back closes: each open screen or transient surface holds
-// one entry while it is open, and back closes the top one.
-
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import type { PluginListener } from "@tauri-apps/api/core";
 import { logWarning } from "./api";
@@ -43,10 +40,7 @@ function isAndroid(): boolean {
   return navigator.userAgent.includes("Android");
 }
 
-// Tauri's AppPlugin takes the system back only while a listener is
-// registered; without one the system handles it and plays its predictive
-// back-to-home animation. So listen only while something can close.
-function listenToSystemBack(): () => void {
+function takeSystemBack(): () => void {
   let listener: PluginListener | undefined;
   let stopped = false;
   onBackButtonPress(back).then(
@@ -75,6 +69,6 @@ export function listenForBack(): void {
   });
 
   $effect(() => {
-    if (!atHome && isAndroid()) return listenToSystemBack();
+    if (!atHome && isAndroid()) return takeSystemBack();
   });
 }
