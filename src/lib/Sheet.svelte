@@ -9,12 +9,14 @@
     label,
     stop = $bindable("half"),
     height = $bindable(0),
+    scroller = $bindable(),
     head,
     children,
   }: {
     label: string;
     stop?: Stop;
     height?: number;
+    scroller?: HTMLElement;
     head?: Snippet;
     children?: Snippet;
   } = $props();
@@ -162,6 +164,7 @@
     <div
       class="content"
       role="presentation"
+      bind:this={scroller}
       style:touch-action={listTouch}
       onpointerdown={beginInList}
       onscroll={(e) => (listAtTop = e.currentTarget.scrollTop === 0)}
