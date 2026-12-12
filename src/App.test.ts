@@ -720,6 +720,72 @@ test("tapping a route number opens its route in the sheet, and back returns", as
   expect(screen.getByRole("region", { name: "附近與最愛" })).toBeTruthy();
 });
 
+function markedStop(): string[] {
+  return [...document.querySelectorAll(".tb-row.is-here")].map(
+    (r) => r.textContent?.replace(/\s+/g, " ").trim() ?? "",
+  );
+}
+
+test("a Station row opens its route with that Stop marked and the title in the drag zone", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+
+  const title = await screen.findByRole("heading", { name: "往 桃園區公所" });
+  expect(title.closest(".tb-dragzone")).toBeTruthy();
+  await waitFor(() =>
+    expect(markedStop()).toEqual([
+      "桃園火車站 你點進來的站 沒有車在路上 4 分 網站預估",
+    ]),
+  );
+});
+
+test("a route opens at the top of its list, whatever the Station's scroll", async () => {
+  render(App);
+  const list = document.querySelector(".content");
+  if (!list) throw new Error("no sheet content");
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByText("T105", { selector: ".tb-pill" });
+  list.scrollTop = 80;
+
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
+
+  await waitFor(() => expect(list.scrollTop).toBe(0));
+});
+
+test("a 最愛 row opens its route with the saved Stop marked", async () => {
+  saved = [T105_AT_13209];
+  render(App);
+
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+
+  await waitFor(() =>
+    expect(markedStop()).toEqual([
+      "桃園火車站 你點進來的站 沒有車在路上 4 分 網站預估",
+    ]),
+  );
+});
+
+test("a route opened from search marks no Stop", async () => {
+  render(App);
+  await searchFor("t1");
+
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  await screen.findByText("桃園火車站");
+  expect(markedStop()).toEqual([]);
+});
+
 test("back from a route while offline, the Station keeps its data age", async () => {
   vi.useFakeTimers();
   render(App);

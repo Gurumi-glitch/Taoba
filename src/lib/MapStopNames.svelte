@@ -3,6 +3,7 @@
   import type { StopId } from "./bindings/ipc";
   import {
     clearOfEarlier,
+    HERE_DOT_ACROSS_PX,
     STOP_DOT_ACROSS_PX,
     type RouteMap,
   } from "./routeMap";
@@ -22,7 +23,10 @@
   function place(stop: Stop, i: number, gap: number) {
     const [lon = 0, lat = 0] = stop.geometry.coordinates;
     const { x: dot, y } = map.project([lon, lat]);
-    const radius = STOP_DOT_ACROSS_PX / 2;
+    const across = stop.properties.here
+      ? HERE_DOT_ACROSS_PX
+      : STOP_DOT_ACROSS_PX;
+    const radius = across / 2;
     const x = dot + radius;
     const left = x + gap;
     const width = names[i]?.offsetWidth ?? 0;

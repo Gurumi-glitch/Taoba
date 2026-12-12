@@ -686,7 +686,7 @@ function stopsAt(lons: number[]): RouteMap["stops"] {
     features: lons.map((lon, i) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [lon, 24.99] },
-      properties: { stopId: `s${i}`, name: `站${i}` },
+      properties: { stopId: `s${i}`, name: `站${i}`, here: false },
     })),
   };
 }
@@ -731,7 +731,7 @@ test("switching Direction swaps the names", async () => {
         {
           type: "Feature",
           geometry: { type: "Point", coordinates: [121.4, 24.99] },
-          properties: { stopId: "x", name: "桃園巨蛋" },
+          properties: { stopId: "x", name: "桃園巨蛋", here: false },
         },
       ],
     },

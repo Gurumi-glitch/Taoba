@@ -33,7 +33,7 @@ export type MapBus = {
 
 export type Box = { left: number; top: number; right: number; bottom: number };
 
-export type StopName = Pick<RouteStop, "stopId" | "name">;
+export type StopName = Pick<RouteStop, "stopId" | "name"> & { here: boolean };
 
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
@@ -175,9 +175,11 @@ type RouteShape = Omit<RouteMap, "buses">;
 export function routeShape({
   direction,
   lines,
+  here,
 }: {
   direction: Direction;
   lines: RouteLine[];
+  here?: StopId;
 }): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
   return {
@@ -194,7 +196,7 @@ export function routeShape({
       features: direction.stops.map((s): Feature<GeoJSONPoint, StopName> => ({
         type: "Feature",
         geometry: { type: "Point", coordinates: point(s.position) },
-        properties: { stopId: s.stopId, name: s.name },
+        properties: { stopId: s.stopId, name: s.name, here: s.stopId === here },
       })),
     },
     bounds: boundsOf(selected.flatMap((l) => l.points)),
@@ -226,8 +228,10 @@ const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;
-export const STOP_DOT_ACROSS_PX = 14;
+export const STOP_DOT_ACROSS_PX = 12;
 const STOP_DOT_RING_PX = 3;
+export const HERE_DOT_ACROSS_PX = 22;
+const HERE_DOT_RING_PX = 5;
 
 export function token(map: Map, name: string): string {
   return getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
@@ -237,7 +241,7 @@ const COLOURS = [
   ["route-line-other", "line-color", "--line-strong"],
   ["route-line-selected", "line-color", "--brand"],
   ["route-stops", "circle-color", "--surface"],
-  ["route-stops", "circle-stroke-color", "--ink"],
+  ["route-stops", "circle-stroke-color", "--brand"],
 ] as const;
 
 function addLayers(map: Map): void {
@@ -264,9 +268,20 @@ function addLayers(map: Map): void {
     id: "route-stops",
     type: "circle",
     source: "route-stops",
+    layout: { "circle-sort-key": ["case", ["get", "here"], 1, 0] },
     paint: {
-      "circle-radius": STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
-      "circle-stroke-width": STOP_DOT_RING_PX,
+      "circle-radius": [
+        "case",
+        ["get", "here"],
+        HERE_DOT_ACROSS_PX / 2 - HERE_DOT_RING_PX,
+        STOP_DOT_ACROSS_PX / 2 - STOP_DOT_RING_PX,
+      ],
+      "circle-stroke-width": [
+        "case",
+        ["get", "here"],
+        HERE_DOT_RING_PX,
+        STOP_DOT_RING_PX,
+      ],
     },
   });
 }
