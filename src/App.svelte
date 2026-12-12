@@ -362,8 +362,10 @@
 
   function openWaitStops(): void {
     cover("waitStops");
+    sheetStop = "half";
+    const list = scroller();
+    if (list) list.scrollTop = 0;
     waitStopsOpen = true;
-    void restore({ sheet: "half", scrollTop: 0 });
   }
 
   function clearWaitStops(): void {

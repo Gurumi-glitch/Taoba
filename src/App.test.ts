@@ -375,7 +375,17 @@ function osScheme(light: boolean) {
   };
 }
 
+let scrolled: { text: string; block: unknown }[] = [];
+
 beforeEach(() => {
+  scrolled = [];
+  Object.defineProperty(Element.prototype, "scrollIntoView", {
+    configurable: true,
+    value: function (this: Element, options?: ScrollIntoViewOptions) {
+      const text = this.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      scrolled.push({ text, block: options?.block });
+    },
+  });
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
   osScheme(false);
   delete document.documentElement.dataset.theme;
@@ -2774,7 +2784,7 @@ test("with no followed bus 沿途站牌 starts two Stops before the 上車站 an
   ]);
 });
 
-test("沿途站牌 opens at its top with the bus in view; back restores the card's sheet and scroll", async () => {
+test("沿途站牌 opens on a half sheet; back restores the card's sheet and scroll", async () => {
   routeAnswer = ROUTE_1_TO_DOME;
   taipeiTime("2026-12-12T08:00:00");
   localStorage.setItem("wait", JSON.stringify(WAIT_AT_C5));
@@ -2796,6 +2806,20 @@ test("沿途站牌 opens at its top with the bus in view; back restores the card
   await screen.findByRole("button", { name: "停止等候" });
   await waitFor(() => expect(list.scrollTop).toBe(150));
   expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+test("沿途站牌 opens scrolled to show the 上車站, then the bus, so both show when they fit", async () => {
+  await openWaitStops();
+
+  await waitFor(() =>
+    expect(scrolled).toEqual([
+      { text: "桃園市政府 上車站 5 分", block: "nearest" },
+      {
+        text: "EAL-2518 · 還有 3 站到 桃園市政府 已過 新名人賞 · 位置 8 秒前",
+        block: "nearest",
+      },
+    ]),
+  );
 });
 
 test("a 沿途站牌 row tap moves the map there as on the Route page and keeps the Wait", async () => {

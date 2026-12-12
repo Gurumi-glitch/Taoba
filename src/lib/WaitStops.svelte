@@ -25,6 +25,7 @@
   } = $props();
 
   const STOPS_BEHIND = 2;
+  const IN_VIEW: ScrollIntoViewOptions = { block: "nearest" };
 
   type Place = "passed" | "ahead" | "here";
   type Item =
@@ -72,12 +73,22 @@
       return i === after && bus ? [item, bus] : [item];
     });
   });
+
+  let list = $state<HTMLElement>();
+  let scrolled = false;
+
+  $effect(() => {
+    if (scrolled || !list || items.length === 0) return;
+    scrolled = true;
+    list.querySelector(".here")?.scrollIntoView(IN_VIEW);
+    list.querySelector(".bus")?.scrollIntoView(IN_VIEW);
+  });
 </script>
 
 {#if !live.answer}
   <SkeletonRows />
 {/if}
-<ol class="stops" aria-label="沿途站牌">
+<ol class="stops" aria-label="沿途站牌" bind:this={list}>
   {#each items as item (item.key)}
     {#if item.kind === "stop"}
       <li
