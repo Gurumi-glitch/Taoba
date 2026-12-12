@@ -60,7 +60,7 @@ size cap.
 | `lib/liveAnswer.svelte.ts` | One polled answer of the Station view, 最愛, the route view or an open row: keeps the answer, its answer time, the error and 立即更新, and gives the elapsed seconds and freshness from one once-a-second clock that every live answer shares. |
 | `lib/openRow.svelte.ts` | The opened row of the Station view and of 最愛: one at a time. Checks its evidence every 60 s, loads its route line, and gives the Evidence panel's data and the map's line and bus chip. |
 | `lib/timetable.ts` | Today's date and minute in Taipei time, departures grouped by hour, and the next departure. |
-| Screens | `App.svelte` holds the map and the sheet: 附近 (`NearbyList`), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`, with today's first and last bus in `TimesRow`), the timetable view (`TimetableView`, today and tomorrow) and 設定 (`Settings`, with 外觀 and 關於 from `About`). |
+| Screens | `App.svelte` holds the map, the sheet and the tabs 附近, 候車 and 最愛 (`MainNav`: a bottom nav on a phone, tabs atop the side panel on a desktop): 附近 (`NearbyList`), 候車 with no Wait (`RoutePills`: recent and saved routes, then every route), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`, with today's first and last bus in `TimesRow`), the timetable view (`TimetableView`, today and tomorrow) and 設定 (`Settings`, with 外觀 and 關於 from `About`). |
 
 ## Open
 
