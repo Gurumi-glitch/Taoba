@@ -100,7 +100,7 @@
             <span class="track"></span>
             <span
               class="tb-stopdot"
-              class:is-route={item.place === "ahead"}
+              class:is-route={item.place !== "here"}
               class:is-here={item.place === "here"}
             ></span>
           </span>
@@ -113,11 +113,13 @@
           {#if item.place === "passed"}
             <span class="tb-dest">已過</span>
           {:else if followed && item.stop.vehiclePlate === followed.plate}
-            <EtaCell
-              eta={item.stop.eta}
-              ageS={live.elapsedS}
-              check={item.stop.check}
-            />
+            <span class="cell" class:heading={item.place === "ahead"}>
+              <EtaCell
+                eta={item.stop.eta}
+                ageS={live.elapsedS}
+                check={item.stop.check}
+              />
+            </span>
           {/if}
         </button>
       </li>
@@ -138,7 +140,7 @@
 
 <style>
   .stops {
-    --dot-col: 24px;
+    --dot-col: var(--space-6);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -178,7 +180,7 @@
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 4px;
+    width: var(--space-1);
     background: var(--brand);
   }
   .passed .track {
@@ -195,8 +197,6 @@
     position: relative;
   }
   .passed .tb-stopdot {
-    width: 12px;
-    height: 12px;
     border-color: var(--line-strong);
   }
   .name {
@@ -213,24 +213,27 @@
   .here .name {
     font-weight: 700;
   }
-  .ahead :global(.tb-eta .tb-eta-big) {
-    font-size: 16px;
-    line-height: 24px;
+  .cell {
+    display: contents;
+  }
+  .heading :global(.tb-eta .tb-eta-big) {
+    font-size: inherit;
+    line-height: inherit;
   }
   .chip {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 24px;
+    width: var(--space-6);
+    height: var(--space-6);
     border-radius: var(--radius-round);
     background: var(--live);
     color: var(--surface);
     box-shadow: var(--shadow-float);
   }
   .chip :global(svg) {
-    width: 16px;
-    height: 16px;
+    width: var(--space-4);
+    height: var(--space-4);
   }
   .bus .tb-row-main {
     gap: 0;
