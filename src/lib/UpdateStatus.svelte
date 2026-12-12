@@ -6,6 +6,7 @@
 <script lang="ts">
   import type { CommandError } from "./bindings/ipc";
   import { dataAge, freshnessOf } from "./EtaCell.svelte";
+  import { secondsSince } from "./liveAnswer.svelte";
   import { MS_PER_SECOND } from "./units";
 
   const EBUS_LIVE_CACHE_MS = 20_000;
@@ -24,9 +25,7 @@
     onretry?: () => void;
   } = $props();
 
-  const ageS = $derived(
-    Math.floor(Math.max(0, now - updatedAt) / MS_PER_SECOND),
-  );
+  const ageS = $derived(secondsSince({ at: updatedAt, now }));
   const ageMs = $derived(ageS * MS_PER_SECOND);
   const fresh = $derived(freshnessOf(ageMs) === "fresh");
   const failed = $derived(error !== null && (updatedAt === 0 || !fresh));

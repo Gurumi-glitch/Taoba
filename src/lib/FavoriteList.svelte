@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { answeredAtMs, checkRoute, favoriteTimes } from "./api";
   import type {
     Check,
@@ -13,10 +14,11 @@
   import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
   import { OpenRow } from "./openRow.svelte";
-  import { LiveAnswer, now } from "./liveAnswer.svelte";
+  import { LiveAnswer, now, secondsSince } from "./liveAnswer.svelte";
   import { poll } from "./poll";
   import {
     approachingBuses,
+    EMPTY,
     routeColours,
     type MapBus,
     type RouteMap,
@@ -95,33 +97,25 @@
     );
     const colour = colours[row.routeGroup];
     if (!found || !direction || !colour) return [];
-    const elapsedS = Math.floor((now() - found.at) / MS_PER_SECOND);
+    const elapsedS = secondsSince({ at: found.at, now: now() });
     const { stopId, routeNo } = row;
     return approachingBuses({ direction, stopId, routeNo, colour, elapsedS });
   }
 
-  let drawnBuses: MapBus[] = [];
-  const buses = $derived.by(() => {
-    const rows = live.answer?.stations.flatMap((station) => station.rows);
-    const next = (rows ?? []).flatMap(busesOf);
-    if (JSON.stringify(next) !== JSON.stringify(drawnBuses)) {
-      drawnBuses = next;
-    }
-    return drawnBuses;
-  });
+  const buses = $derived(
+    (live.answer?.stations ?? [])
+      .flatMap((station) => station.rows)
+      .flatMap(busesOf),
+  );
+  const drawnBuses = $derived(JSON.stringify(buses));
 
   $effect(() => {
-    if (openRow.map || buses.length === 0) {
+    if (openRow.map || drawnBuses === "[]") {
       bus = openRow.map;
       return;
     }
-    bus = {
-      lines: { type: "FeatureCollection", features: [] },
-      stops: { type: "FeatureCollection", features: [] },
-      buses,
-      bounds: null,
-      row: null,
-    };
+    const shown = untrack(() => buses);
+    bus = { lines: EMPTY, stops: EMPTY, buses: shown, bounds: null, row: null };
   });
 
   const stations = $derived.by(() => {
@@ -144,7 +138,7 @@
     if (!found || !direction || !stop) return { check: UNCHECKED, aging: null };
     const bus = direction.vehicles.find((v) => v.plate === stop.vehiclePlate);
     const ageS = bus
-      ? bus.positionAgeS + Math.floor((now() - found.at) / MS_PER_SECOND)
+      ? bus.positionAgeS + secondsSince({ at: found.at, now: now() })
       : 0;
     const aging =
       freshnessOf(ageS * MS_PER_SECOND) === "fresh" ? null : positionAge(ageS);

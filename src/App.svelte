@@ -54,7 +54,7 @@
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
-  import type { RouteMap } from "./lib/routeMap";
+  import { rowKey, type RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import SkeletonRows from "./lib/SkeletonRows.svelte";
   import Settings from "./lib/Settings.svelte";
@@ -393,7 +393,7 @@
   const starsInFlight = new SvelteMap<string, boolean>();
 
   function starKey(target: StarTarget): string {
-    return `${target.routeGroup} ${target.routeId} ${target.stopId}`;
+    return `${target.routeGroup} ${rowKey(target)}`;
   }
 
   function isStarred(target: StarTarget): boolean {

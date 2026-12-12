@@ -11,6 +11,7 @@ import type {
   RouteGroup,
   RouteId,
   RouteLine,
+  Row,
   RouteStop,
   StopId,
   Vehicle,
@@ -166,8 +167,15 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
-    row: `${routeId} ${stopId}`,
+    row: rowKey({ routeId, stopId }),
   };
+}
+
+export function rowKey({
+  routeId,
+  stopId,
+}: Pick<Row, "routeId" | "stopId">): string {
+  return `${routeId} ${stopId}`;
 }
 
 type RouteShape = Omit<RouteMap, "buses">;
@@ -224,7 +232,10 @@ export function routeBuses({
   );
 }
 
-const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
+export const EMPTY: FeatureCollection<never, never> = {
+  type: "FeatureCollection",
+  features: [],
+};
 
 const ROUTE_LINE_PX = 3;
 const SELECTED_ROUTE_LINE_PX = 5;

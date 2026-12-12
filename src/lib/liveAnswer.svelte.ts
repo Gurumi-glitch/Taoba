@@ -16,6 +16,10 @@ export function now(): number {
   return Date.now();
 }
 
+export function secondsSince({ at, now }: { at: number; now: number }) {
+  return Math.floor(Math.max(0, now - at) / MS_PER_SECOND);
+}
+
 type Answered = Parameters<typeof answeredAtMs>[0];
 
 type Kept<T> = { answer: T | null; answeredAtMs: number };
@@ -27,8 +31,7 @@ export class LiveAnswer<T extends Answered> {
   #inFlight = $state(0);
   #poller: Poller | undefined;
 
-  #ageMs = $derived(Math.max(0, now() - this.#answeredAtMs));
-  elapsedS = $derived(Math.floor(this.#ageMs / MS_PER_SECOND));
+  elapsedS = $derived(secondsSince({ at: this.#answeredAtMs, now: now() }));
   freshness = $derived(freshnessOf(this.elapsedS * MS_PER_SECOND));
 
   constructor(kept?: Kept<T>) {
