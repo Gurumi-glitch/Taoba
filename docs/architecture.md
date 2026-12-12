@@ -58,7 +58,7 @@ size cap.
 | `lib/poll.ts` | Refresh loop for the visible screen. Backs off while the site fails, stops after a format change until 立即更新. |
 | `lib/liveAnswer.svelte.ts` | One polled answer of the Station view, 最愛, the route view or an open row: keeps the answer, its answer time, the error and 立即更新, and gives the elapsed seconds and freshness from one once-a-second clock that every live answer shares. |
 | `lib/openRow.svelte.ts` | The opened row of the Station view and of 最愛: one at a time. Checks its evidence every 60 s, loads its route line, and gives the Evidence panel's data and the map's line and bus chip. |
-| Screens | `App.svelte` holds the map and the sheet: 附近 (`NearbyList`), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`) and 關於 (`About`). |
+| Screens | `App.svelte` holds the map and the sheet: 附近 (`NearbyList`), 最愛 (`FavoriteList`), search (`SearchResults`), the Station view (`StationView`), the route view (`RouteView`) and 設定 (`Settings`, with 外觀 and 關於 from `About`). |
 
 ## Open
 

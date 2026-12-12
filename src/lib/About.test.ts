@@ -5,12 +5,13 @@ import About from "./About.svelte";
 
 afterEach(() => clearMocks());
 
-test("shows the version, the data source and both NLSC attributions", async () => {
+test("shows the version, the data source, the use and both NLSC attributions", async () => {
   mockIPC((cmd) => (cmd === "app_info" ? { version: "1.2.3" } : undefined));
   render(About);
 
   expect(await screen.findByText("1.2.3")).toBeTruthy();
-  expect(screen.getByText("資料來源：桃園市政府公車動態系統")).toBeTruthy();
+  expect(screen.getByText("桃園市政府公車動態系統")).toBeTruthy();
+  expect(screen.getByText("僅供個人、非商業使用")).toBeTruthy();
   expect(
     screen.getByText(
       "內政部國土測繪中心 2025 臺灣通用電子地圖(不含等高線，比例尺小於一萬八千分之一)",
