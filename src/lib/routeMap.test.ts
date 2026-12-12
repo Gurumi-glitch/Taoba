@@ -375,12 +375,26 @@ test("a one-row bubble lines its chips up beside a mark of its own size and gap"
   expect(bubble?.rows).toBe(1);
 });
 
-test("a chip under a bubble joins that bubble", () => {
+test("a chip under a bubble but clear of its chips stays a chip", () => {
   const bubbles = mergeChips({
     chips: [
       busChip("A", 100, 100),
       busChip("B", 120, 100),
       busChip("C", 200, 130),
+    ],
+    area: MAP_AREA,
+    spacing: SPACING,
+  });
+
+  expect(bubbles.map(names)).toEqual([["A", "B"]]);
+});
+
+test("chips that overlap one by one merge into one bubble", () => {
+  const bubbles = mergeChips({
+    chips: [
+      busChip("A", 100, 100),
+      busChip("B", 170, 100),
+      busChip("C", 240, 100),
     ],
     area: MAP_AREA,
     spacing: SPACING,

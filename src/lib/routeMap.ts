@@ -465,7 +465,7 @@ function footprint<T extends PlacedChip>(
   fit: Fit<T>,
 ): { chips: T[]; box: Box; bubble: Bubble<T> | null } {
   const bubble = chips.length > 1 ? placeBubble(chips, fit) : null;
-  const all = bubble ? [bubble.icon, bubble.box] : chips.map((c) => c.box);
+  const all = bubble ? [bubble.icon] : chips.map((c) => c.box);
   const box = {
     left: Math.min(...all.map((b) => b.left)),
     top: Math.min(...all.map((b) => b.top)),
