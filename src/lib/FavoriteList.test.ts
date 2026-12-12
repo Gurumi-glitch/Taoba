@@ -8,6 +8,7 @@ import type {
   FavoriteRow,
   FavoriteStation,
   Route,
+  Vehicle,
 } from "./bindings/ipc";
 import FavoriteList from "./FavoriteList.svelte";
 import type { Rider } from "./location";
@@ -138,6 +139,8 @@ function show(props: Partial<Record<string, unknown>> = {}) {
     onroute: () => {},
     onremove: () => {},
     onnearby: () => {},
+    isStarred: () => true,
+    onstar: () => {},
     ...props,
   });
 }
@@ -154,12 +157,88 @@ test("lists each Station in the order added, rows in time order with Pole letter
   await screen.findByText("東山里");
   expect(listed(container)).toEqual([
     "東山里",
-    "1 A 往 中壢分局 6 分 未核對",
-    "1 B 往 桃園 12 分 未核對",
+    "1 A 往 中壢分局 6 分",
+    "1 B 往 桃園 12 分",
     "桃園公車站",
     "156 這站找不到 156，可能已改線 移除",
   ]);
-  expect(screen.queryByRole("button", { name: /加入最愛/ })).toBeNull();
+  const stars = screen.getAllByRole("button", { name: "從最愛移除 1" });
+  expect(stars).toHaveLength(2);
+});
+
+test("a row's star hands its direction to onstar", async () => {
+  const onstar = vi.fn();
+  show({ onstar, isStarred: () => false });
+
+  const stars = await screen.findAllByRole("button", { name: "把 1 加入最愛" });
+  const toTaoyuan = stars[1];
+  if (!toTaoyuan) throw new Error("two stars for route 1");
+  await fireEvent.click(toTaoyuan);
+
+  expect(onstar).toHaveBeenCalledWith(
+    expect.objectContaining({
+      routeGroup: "LHY30101,LHY30102",
+      routeId: "LHY30102",
+      stopId: "LHY30102-stop",
+    }),
+  );
+});
+
+function approaching(plate: string, afterStop: number): Vehicle {
+  return {
+    plate,
+    position: { lat: 24.95, lon: 121.2 + afterStop / 100 },
+    gpsTime: "2026-12-10T08:40:03Z",
+    positionAgeS: 5,
+    afterStop,
+    speedKmh: 20,
+  };
+}
+
+test("each route's label and its nearest buses on the Map share a colour", async () => {
+  const checked = route1({ kind: "noVehicle" });
+  const [toTaoyuan] = checked.directions;
+  const favorite = toTaoyuan?.stops[0];
+  if (!toTaoyuan || !favorite) throw new Error("route 1 stops at 東山里");
+  const earlier = { ...favorite, stopId: "earlier" };
+  checked.directions = [
+    {
+      ...toTaoyuan,
+      stops: [earlier, earlier, earlier, favorite],
+      vehicles: [approaching("FAR", 0), approaching("NEAR", 2)],
+    },
+  ];
+  routeAnswer = Promise.resolve(checked);
+  const seen: { bus: RouteMap | null } = { bus: null };
+  const { container } = render(FavoriteList, {
+    favorites: [...SAVED].reverse(),
+    rider: NOWHERE,
+    onopen: () => {},
+    onroute: () => {},
+    onremove: () => {},
+    onnearby: () => {},
+    isStarred: () => true,
+    onstar: () => {},
+    get bus() {
+      return seen.bus;
+    },
+    set bus(next: RouteMap | null) {
+      seen.bus = next;
+    },
+  });
+
+  await screen.findByText("東山里");
+  const pills = [...container.querySelectorAll(".tb-row .tb-pill")];
+  expect(pills.map((p) => [p.textContent?.trim(), p.className])).toEqual([
+    ["1", expect.stringContaining("is-r2")],
+    ["1", expect.stringContaining("is-r2")],
+    ["156", expect.not.stringContaining("is-r")],
+  ]);
+  await vi.waitFor(() => expect(seen.bus?.buses).toHaveLength(2));
+  expect(seen.bus?.buses.map((b) => [b.chip, b.colour, b.at.lon])).toEqual([
+    ["1", "is-r2", 121.22],
+    ["1", "is-r2", 121.2],
+  ]);
 });
 
 test("Stations sort by distance when the location is known", async () => {
@@ -195,6 +274,8 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
     onroute: () => {},
     onremove: () => {},
     onnearby: () => {},
+    isStarred: () => true,
+    onstar: () => {},
     get bus() {
       return seen.bus;
     },
@@ -202,7 +283,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
       seen.bus = next;
     },
   });
-  const opener = await screen.findByRole("button", { name: /往 中壢分局/ });
+  const opener = await screen.findByRole("button", { name: "6 分，看證據" });
 
   await fireEvent.click(opener);
 
@@ -246,6 +327,8 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
     onroute: () => {},
     onremove: () => {},
     onnearby: () => {},
+    isStarred: () => true,
+    onstar: () => {},
     get bus() {
       return handed.at(-1) ?? null;
     },
@@ -254,7 +337,7 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
     },
   });
   await vi.advanceTimersByTimeAsync(0);
-  await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+  await fireEvent.click(screen.getByRole("button", { name: "6 分，看證據" }));
   await vi.advanceTimersByTimeAsync(0);
   const opened = handed.length;
 
@@ -331,6 +414,8 @@ describe("an open row and the next answer", () => {
       onroute: () => {},
       onremove: () => {},
       onnearby: () => {},
+      isStarred: () => true,
+      onstar: () => {},
       get bus() {
         return seen;
       },
@@ -339,7 +424,7 @@ describe("an open row and the next answer", () => {
       },
     });
     await vi.advanceTimersByTimeAsync(0);
-    await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "6 分，看證據" }));
     await vi.advanceTimersByTimeAsync(0);
     answer = next;
     await vi.advanceTimersByTimeAsync(20_000);

@@ -16,11 +16,13 @@
   let {
     map,
     stations,
+    starred,
     focus,
     onopen,
   }: {
     map: Map;
     stations: ListedStation[];
+    starred: boolean;
     focus: Point;
     onopen: (stopId: StopId) => void;
   } = $props();
@@ -178,7 +180,7 @@
           STOP_DOT_ACROSS_PX / 2}px, {placed[i]?.y ?? 0}px)"
         onclick={() => onopen(station.stopId)}
       >
-        <span class="tb-stopdot"></span>
+        <span class="tb-stopdot" class:is-fav={starred}></span>
         <span class="tb-stopname" bind:this={names[i]}>{station.name}</span>
       </button>
     {/each}

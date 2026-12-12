@@ -17,21 +17,21 @@ const cases: Case[] = [
     eta: { kind: "minutes", value: 5 },
     big: "5 分",
     bigClass: "tb-eta-big",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
     eta: { kind: "arriving" },
     big: "即將進站",
     bigClass: "tb-badge",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
     eta: { kind: "atStop" },
     big: "進站中",
     bigClass: "tb-badge",
-    sub: "未核對",
+    sub: null,
     state: "is-live",
   },
   {
@@ -83,6 +83,11 @@ const cases: Case[] = [
   },
 ];
 
+function subOf(etaBox: Element | null): string | null {
+  const text = etaBox?.querySelector(".tb-eta-sub")?.textContent?.trim();
+  return text ? text : null;
+}
+
 function rowWith(eta: Eta): Row {
   return {
     routeId: "LHY30101",
@@ -133,7 +138,7 @@ test.each(cases)(
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.classList.contains(state)).toBe(true);
     expect(etaBox?.querySelector(`.${bigClass}`)?.textContent).toBe(big);
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(subOf(etaBox)).toBe(sub);
   },
 );
 
@@ -197,7 +202,7 @@ test.each(agedCases)(
     expect(etaBox?.querySelector(".tb-eta-big, .tb-badge")?.textContent).toBe(
       big,
     );
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(subOf(etaBox)).toBe(sub);
   },
 );
 
@@ -228,12 +233,25 @@ test.each([
   expect(freshnessOf(ageMs)).toBe(freshness);
 });
 
-test("tapping the route number opens that route", async () => {
+test("tapping the row opens its route from this stop", async () => {
   const onroute = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
   render(StopRow, { row, ageS: 0, onroute });
 
-  await fireEvent.click(screen.getByRole("button", { name: "1" }));
+  await fireEvent.click(screen.getByText("往 桃園巨蛋"));
+
+  expect(onroute).toHaveBeenCalledWith(row);
+  expect(onroute.mock.calls[0]?.[0].stopId).toBe("4909");
+});
+
+test("Enter on the row opens its route", async () => {
+  const onroute = vi.fn();
+  const row = rowWith({ kind: "minutes", value: 5 });
+  render(StopRow, { row, ageS: 0, onroute });
+
+  await fireEvent.keyDown(screen.getByRole("button", { name: /^1 往/ }), {
+    key: "Enter",
+  });
 
   expect(onroute).toHaveBeenCalledWith(row);
 });
@@ -332,37 +350,56 @@ test.each(checkedCases)(
 
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
-    expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+    expect(subOf(etaBox)).toBe(sub);
     expect(etaBox?.classList.contains("is-doubt")).toBe(doubt);
     const shown = [...container.querySelectorAll(".tb-note.is-doubt")];
     expect(shown.map((n) => n.textContent?.trim())).toEqual(notes);
   },
 );
 
-test("tapping the row toggles its Evidence panel", async () => {
+test("tapping the ETA toggles its Evidence panel, not the route", async () => {
   const ontoggle = vi.fn();
+  const onroute = vi.fn();
   render(StopRow, {
     row: rowWith({ kind: "minutes", value: 5 }),
     ageS: 0,
-    onroute: () => {},
+    onroute,
     ontoggle,
     open: true,
   });
 
-  const opener = screen.getByRole("button", { name: /往 桃園巨蛋/ });
+  const opener = screen.getByRole("button", { name: "5 分，看證據" });
   expect(opener.getAttribute("aria-expanded")).toBe("true");
   await fireEvent.click(opener);
 
   expect(ontoggle).toHaveBeenCalledOnce();
-  expect(screen.getByRole("button", { name: "1" }).classList).toContain(
-    "is-selected",
+  expect(onroute).not.toHaveBeenCalled();
+});
+
+test("tapping a doubt tag opens the Evidence panel, not the route", async () => {
+  const ontoggle = vi.fn();
+  const onroute = vi.fn();
+  render(StopRow, {
+    row: rowWith({ kind: "minutes", value: 14 }),
+    check: { ...backed, slip: { times: 3, minutes: 7 } },
+    ageS: 0,
+    onroute,
+    ontoggle,
+  });
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: "已延後 3 次，共 +7 分" }),
   );
+
+  expect(ontoggle).toHaveBeenCalledOnce();
+  expect(onroute).not.toHaveBeenCalled();
 });
 
 test("a row not saved offers 加入最愛 and tapping the star saves it", async () => {
   const onstar = vi.fn();
+  const onroute = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, ageS: 0, onroute: () => {}, onstar });
+  render(StopRow, { row, ageS: 0, onroute, onstar });
 
   const star = screen.getByRole("button", {
     name: `把 ${row.routeNo} 加入最愛`,
@@ -371,6 +408,7 @@ test("a row not saved offers 加入最愛 and tapping the star saves it", async 
   await fireEvent.click(star);
 
   expect(onstar).toHaveBeenCalledOnce();
+  expect(onroute).not.toHaveBeenCalled();
 });
 
 test("a saved row's star is pressed and says 從最愛移除", () => {

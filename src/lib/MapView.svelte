@@ -62,6 +62,7 @@
     onpick,
     focus,
     stations,
+    starred = false,
     rider,
     onopen,
     onmove,
@@ -79,6 +80,7 @@
     onpick: (pole: PoleId) => void;
     focus: Point;
     stations: ListedStation[];
+    starred?: boolean;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
@@ -408,6 +410,7 @@
       {map}
       stations={open.kind === "none" ? stations : []}
       {focus}
+      {starred}
       {onopen}
     />
     {#if rider.kind === "found"}
@@ -506,6 +509,11 @@
 {/if}
 
 <style>
+  .map :global(.tb-polemark::before) {
+    position: absolute;
+    inset: calc((var(--target-min) - 100%) / -2);
+    content: "";
+  }
   .map {
     position: absolute;
     inset: 0;

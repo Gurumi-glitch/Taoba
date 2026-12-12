@@ -2,7 +2,11 @@
   import type { Check, Eta } from "./bindings/ipc";
   import { etaView } from "./EtaCell.svelte";
 
-  let { eta, check }: { eta: Eta; check: Check } = $props();
+  let {
+    eta,
+    check,
+    ontoggle,
+  }: { eta: Eta; check: Check; ontoggle?: () => void } = $props();
 
   function notesOf(): string[] {
     if (etaView(eta).state !== "is-live") return [];
@@ -32,7 +36,14 @@
 </script>
 
 {#each notes as note (note)}
-  <span class="tb-note is-doubt">
+  <svelte:element
+    this={ontoggle ? "button" : "span"}
+    class="tb-note is-doubt"
+    class:tag={ontoggle}
+    type={ontoggle ? "button" : undefined}
+    role={ontoggle ? undefined : "note"}
+    onclick={ontoggle}
+  >
     <svg
       viewBox="0 0 24 24"
       fill="none"
@@ -49,5 +60,16 @@
       <path d="M12 17h.01"></path>
     </svg>
     {note}
-  </span>
+  </svelte:element>
 {/each}
+
+<style>
+  .tag {
+    position: relative;
+  }
+  .tag::before {
+    position: absolute;
+    inset: calc((var(--target-min) - 100%) / -2) 0;
+    content: "";
+  }
+</style>

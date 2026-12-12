@@ -6,6 +6,7 @@ const nlscTiles = (layer: string) =>
   `${convertFileSrc(layer, BASEMAP_SCHEME)}/{z}/{x}/{y}`;
 const NLSC_TILE_PX = 256;
 // EMAP6_OPENDATA past z15 is z15 upscaled.
+export const NLSC_CREDIT = "© 內政部國土測繪中心";
 export const NLSC_OPEN_MAX_ZOOM = 15;
 // EMAP16 has real tiles at z16 to z19; its z15 tile equals EMAP6_OPENDATA's.
 // EMAP16 is EMAP6 without house numbers, which EMAP6 draws at z19.

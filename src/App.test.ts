@@ -219,6 +219,8 @@ const EVIDENCE_T105: Evidence = {
 };
 
 let saved: Favorite[] = [];
+let favoriteGate: Promise<void> = Promise.resolve();
+let favoriteFailure: CommandError | null = null;
 let stationFailure: CommandError | null = null;
 let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
@@ -292,10 +294,14 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "stations":
         return stationsAnswer;
       case "favorites":
-      case "add_favorite":
-      case "remove_favorite":
       case "favorite_times":
         return favoritesAnswer(cmd);
+      case "add_favorite":
+      case "remove_favorite":
+        return favoriteGate.then(() => {
+          if (favoriteFailure) throw favoriteFailure;
+          return favoritesAnswer(cmd);
+        });
       case "plugin:app|register_listener":
         if (!hasHandler(args)) throw new Error("no back-button handler");
         systemBack = args.handler;
@@ -361,6 +367,8 @@ beforeEach(() => {
   localStorage.clear();
   window.innerWidth = 390;
   saved = [];
+  favoriteGate = Promise.resolve();
+  favoriteFailure = null;
   stationFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
@@ -408,6 +416,143 @@ test("follows the OS colour scheme while running", async () => {
   );
 });
 
+test("the gear opens 設定 with 關於, and back returns to 附近", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+
+  const sheet = await screen.findByRole("region", { name: "設定" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "設定" })).toBeTruthy();
+  expect(await within(sheet).findByText("1.2.3")).toBeTruthy();
+  await fireEvent.click(screen.getByRole("button", { name: "返回" }));
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+async function chooseAppearance(name: string): Promise<void> {
+  const group = await screen.findByRole("radiogroup", { name: "外觀" });
+  await fireEvent.click(within(group).getByRole("radio", { name }));
+}
+
+async function openSettings(): Promise<void> {
+  await fireEvent.click(screen.getByRole("button", { name: "設定" }));
+}
+
+test("外觀 starts on 系統; 淺色 and 深色 hold against the OS", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  const system = await screen.findByRole("radio", { name: "系統" });
+  expect(system.getAttribute("aria-checked")).toBe("true");
+
+  await chooseAppearance("淺色");
+  expect(document.documentElement.dataset.theme).toBe("light");
+  os.flip(false);
+  await chooseAppearance("深色");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("dark"),
+  );
+  const dark = screen.getByRole("radio", { name: "深色" });
+  expect(dark.getAttribute("aria-checked")).toBe("true");
+  expect(system.getAttribute("aria-checked")).toBe("false");
+});
+
+test("系統 follows the OS again, live", async () => {
+  const os = osScheme(false);
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+
+  await chooseAppearance("系統");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  os.flip(true);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+});
+
+test("the 外觀 choice is kept across a restart", async () => {
+  render(App);
+  await openSettings();
+  await chooseAppearance("淺色");
+  cleanup();
+
+  render(App);
+
+  await waitFor(() =>
+    expect(document.documentElement.dataset.theme).toBe("light"),
+  );
+  await openSettings();
+  const light = await screen.findByRole("radio", { name: "淺色" });
+  expect(light.getAttribute("aria-checked")).toBe("true");
+});
+
+test("typing replaces the gear with 取消, and 取消 brings it back", async () => {
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "火星" } });
+
+  expect(screen.queryByRole("button", { name: "設定" })).toBeNull();
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.getByRole("button", { name: "設定" })).toBeTruthy();
+});
+
+test("search from 設定 replaces it: back walks to Home", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+
+  screen.getByRole("searchbox", { name: "搜尋路線或站名" }).focus();
+  await screen.findByRole("region", { name: "搜尋" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("region", { name: "附近與最愛" }).style.height).toBe(
+    "var(--sheet-half)",
+  );
+});
+
+test("設定 over a Station: back returns to the Station", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
+
+test("on a desktop 設定 opens in the panel with its own back", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+
+  await openSettings();
+
+  expect(within(panel).getByRole("heading", { name: "設定" })).toBeTruthy();
+  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  expect(within(panel).queryByRole("heading", { name: "設定" })).toBeNull();
+});
+
 test("credits the basemap on the map", () => {
   render(App);
 
@@ -436,7 +581,9 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   expect(sheet.style.height).toBe("var(--sheet-station)");
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
     "var(--sheet-half)",
   );
@@ -453,7 +600,9 @@ test("picking a Stop from a full sheet lowers it to half", async () => {
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   const sheet = screen.getByRole("region", { name: "路線 T105" });
   await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
   expect(sheet.style.height).toBe("var(--sheet-full)");
@@ -687,7 +836,9 @@ test("tapping a route number opens its route in the sheet, and back returns", as
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
 
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
 
   expect(screen.getByRole("region", { name: "路線 T105" })).toBeTruthy();
   expect(
@@ -715,7 +866,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(0);
   stationFailure = { kind: "offline", message: "沒有網路連線" };
-  await fireEvent.click(screen.getByRole("button", { name: "T105" }));
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
   await vi.advanceTimersByTimeAsync(180_000);
 
   await fireEvent.click(
@@ -992,10 +1143,10 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
-test("tapping a 最愛 row opens it in place on 最愛, and again closes it", async () => {
+test("tapping a 最愛 ETA opens its evidence in place on 最愛, and again closes it", async () => {
   saved = [T105_AT_13209];
   render(App);
-  const opener = await screen.findByRole("button", { name: /往 桃園區公所/ });
+  const opener = await screen.findByRole("button", { name: /看證據/ });
 
   await fireEvent.click(opener);
 
@@ -1004,7 +1155,8 @@ test("tapping a 最愛 row opens it in place on 最愛, and again closes it", as
   const tab = screen.getByRole("tab", { name: "最愛" });
   expect(tab.getAttribute("aria-selected")).toBe("true");
   expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
-  expect(document.querySelectorAll("[aria-expanded]")).toHaveLength(1);
+  const sheet = screen.getByRole("region", { name: "附近與最愛" });
+  expect(sheet.querySelectorAll("[aria-expanded]")).toHaveLength(1);
   expect(asked("station")).toBe(false);
   expect(sent.find((s) => s.cmd === "route_line")?.args).toEqual({
     group: "LHY10501",
@@ -1062,6 +1214,7 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
     stopId: "13209",
     group: "LHY10501",
+    routeId: "LHY10501",
   });
   await fireEvent.click(star);
 
@@ -1071,7 +1224,45 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
     station: "13209",
     group: "LHY10501",
+    routeIds: ["LHY10501"],
   });
+});
+
+test("a star fills at once, and empties again when saving fails", async () => {
+  let failSave = () => {};
+  favoriteGate = new Promise((resolve) => (failSave = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(screen.getByRole("button", { name: "從最愛移除 T105" })).toBeTruthy();
+  failSave();
+  expect(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("a star empties at once, and fills again when removing fails", async () => {
+  saved = [T105_AT_13209];
+  let failRemove = () => {};
+  render(App);
+  const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
+  favoriteGate = new Promise((resolve) => (failRemove = resolve));
+  favoriteFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+
+  await fireEvent.click(star);
+
+  expect(screen.getByRole("button", { name: "把 T105 加入最愛" })).toBeTruthy();
+  failRemove();
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  ).toBeTruthy();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
@@ -1188,7 +1379,9 @@ test("Esc walks back Route, then Station, to Home", async () => {
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 
   await pressEsc();
@@ -1214,7 +1407,9 @@ test("back restores the sheet and scroll of the screen under it", async () => {
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
   list.scrollTop = 80;
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   list.scrollTop = 0;
 
   await pressEsc();
@@ -1234,7 +1429,9 @@ test("back closes an open Evidence panel before its Station", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
-  const opener = document.querySelector("[aria-expanded]");
+  const opener = screen
+    .getByRole("region", { name: "附近與最愛" })
+    .querySelector("[aria-expanded]");
   if (!opener) throw new Error("no opener");
   await fireEvent.click(opener);
   expect(await screen.findByText("EAL-0573")).toBeTruthy();
@@ -1288,7 +1485,9 @@ test("on Android back walks the stack, and at Home the system takes it", async (
   await fireEvent.click(
     screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 
   await androidBack();

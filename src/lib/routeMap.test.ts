@@ -1,11 +1,13 @@
 import { expect, test } from "vitest";
 import type { Direction, RouteLine, Vehicle } from "./bindings/ipc";
 import {
+  approachingBuses,
   bubbleRows,
   clearOfEarlier,
   mergeChips,
   overlapGroups,
   routeBuses,
+  routeColours,
   routeShape,
   rowMap,
   separatingZoom,
@@ -404,4 +406,94 @@ test.each([
   const chips = [busChip("A", 100, 100), busChip("B", second, 100)];
 
   expect(separatingZoom({ chips, zoom: 13.5, maxZoom: 19 })).toBe(zoom);
+});
+
+test("each route takes the next of five colours, cycling past the fifth", () => {
+  const groups = ["1", "5068", "265", "1", "9023", "T105", "102", "5068", "2"];
+  const colours = routeColours(groups);
+
+  expect(groups.map((g) => colours[g])).toEqual([
+    "is-r1",
+    "is-r2",
+    "is-r3",
+    "is-r1",
+    "is-r4",
+    "is-r5",
+    "is-r1",
+    "is-r2",
+    "is-r2",
+  ]);
+});
+
+function on(
+  plate: string,
+  afterStop: number | null,
+  positionAgeS = 0,
+): Vehicle {
+  const position = { lon: 121 + (afterStop ?? -1), lat: 24.9 };
+  return { ...vehicle(plate, positionAgeS), afterStop, position };
+}
+
+function stop(stopId: string): Direction["stops"][number] {
+  return {
+    stopId,
+    name: stopId,
+    position: { lon: 121.22, lat: 24.95 },
+    eta: { kind: "minutes", value: 3 },
+    vehiclePlate: null,
+    check: { kind: "noVehicle" },
+  };
+}
+
+const line: Direction = {
+  ...go,
+  stops: ["s0", "s1", "s2", "s3", "s4"].map(stop),
+  vehicles: [
+    on("past", 3),
+    on("far", 0),
+    on("near", 2),
+    on("lost", null),
+    on("next", 1),
+  ],
+};
+
+test("the Map shows the two buses nearest before a Favorite, in its colour", () => {
+  const buses = approachingBuses({
+    direction: line,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r2",
+    elapsedS: 0,
+  });
+
+  expect(buses.map((b) => [b.at.lon, b.chip, b.colour])).toEqual([
+    [123, "1", "is-r2"],
+    [122, "1", "is-r2"],
+  ]);
+});
+
+test("a bus already past the Favorite or with a stale position is left off", () => {
+  const stale: Direction = {
+    ...line,
+    vehicles: [on("near", 2, 301), on("next", 1, 0), on("past", 3, 0)],
+  };
+
+  const buses = approachingBuses({
+    direction: stale,
+    stopId: "s3",
+    routeNo: "1",
+    colour: "is-r1",
+    elapsedS: 0,
+  });
+
+  expect(buses.map((b) => b.at.lon)).toEqual([122]);
+  expect(
+    approachingBuses({
+      direction: line,
+      stopId: "s0",
+      routeNo: "1",
+      colour: "is-r1",
+      elapsedS: 0,
+    }),
+  ).toEqual([]);
 });
