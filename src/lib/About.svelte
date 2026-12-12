@@ -1,7 +1,7 @@
 <script lang="ts">
   import { appInfo } from "./api";
-  import { NLSC_OPEN_MAX_ZOOM } from "./basemap";
-  import { SOURCE } from "./UpdateStatus.svelte";
+  import { NLSC_CREDIT, NLSC_OPEN_MAX_ZOOM } from "./basemap";
+  import { SOURCE_NAME } from "./UpdateStatus.svelte";
 
   const NLSC_ATTRIBUTION = [
     "內政部國土測繪中心 2025 臺灣通用電子地圖(不含等高線，比例尺小於一萬八千分之一)",
@@ -11,51 +11,36 @@
   ];
 </script>
 
-<section class="about">
-  <h1 class="title">關於</h1>
-  <dl class="body">
-    <dt>版本</dt>
-    <dd>
-      {#await appInfo()}
-        …
-      {:then info}
-        {info.version}
-      {:catch}
-        無法讀取版本
-      {/await}
-    </dd>
-  </dl>
-  <p class="caption">{SOURCE}</p>
-  <h2 class="heading">地圖</h2>
+<h2 class="tb-section">關於</h2>
+<div class="tb-kv">
+  <span>版本</span>
+  <span>
+    {#await appInfo()}
+      …
+    {:then info}
+      {info.version}
+    {:catch}
+      無法讀取版本
+    {/await}
+  </span>
+</div>
+<div class="tb-kv"><span>公車資料</span><span>{SOURCE_NAME}</span></div>
+<div class="tb-kv"><span>地圖</span><span>{NLSC_CREDIT}</span></div>
+<div class="tb-kv"><span>用途</span><span>僅供個人、非商業使用</span></div>
+<div class="licence">
   {#each NLSC_ATTRIBUTION as line (line)}
-    <p class="caption muted">{line}</p>
+    <p class="tb-hint">{line}</p>
   {/each}
-</section>
+</div>
 
 <style>
-  .about {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    padding: var(--space-4);
-  }
-  h1,
-  h2,
-  p,
-  dd {
+  h2 {
     margin: 0;
   }
-  dl {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-1) var(--space-3);
-    margin: 0;
+  .licence {
+    padding: var(--space-1) var(--space-4) var(--space-4);
   }
-  dt,
-  .muted {
-    color: var(--ink-muted);
-  }
-  .muted {
+  .licence p {
     overflow-wrap: anywhere;
   }
 </style>

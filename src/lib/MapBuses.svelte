@@ -2,7 +2,7 @@
   import type { Map } from "maplibre-gl";
   import BusIcon from "./BusIcon.svelte";
   import {
-    mergeBuses,
+    mergeChips,
     type Box,
     type Bubble,
     type MapBus,
@@ -58,17 +58,17 @@
   function layout(shown: MapBus[]): void {
     const chipsNow = shown.map(place);
     placed = chipsNow;
-    bubbles = mergeBuses({ buses: chipsNow, area: freeArea(), spacing });
+    bubbles = mergeChips({ chips: chipsNow, area: freeArea(), spacing });
   }
 
   const inRouteOrder = $derived(
     bubbles.map((b) => ({
       ...b,
-      buses: [...b.buses].sort((p, q) => p.at - q.at),
+      chips: [...b.chips].sort((p, q) => p.at - q.at),
     })),
   );
   const hidden = $derived(
-    new Set(bubbles.flatMap((b) => b.buses.map((p) => p.at))),
+    new Set(bubbles.flatMap((b) => b.chips.map((p) => p.at))),
   );
 
   $effect(() => {
@@ -108,7 +108,7 @@
       style:transform="translate({bubble.box.left}px, {bubble.box.top}px)"
       style:grid-template-rows="repeat({bubble.rows}, auto)"
     >
-      {#each bubble.buses as { bus }, j (j)}
+      {#each bubble.chips as { bus }, j (j)}
         <span class={["tb-bus", bus.colour]} class:is-old={bus.old}>
           <BusIcon />{bus.chip}
         </span>
@@ -118,7 +118,7 @@
   {#each inRouteOrder as bubble, i (i)}
     <span
       class="tb-bus is-merged at"
-      class:is-old={bubble.buses.every((p) => p.bus.old)}
+      class:is-old={bubble.chips.every((p) => p.bus.old)}
       style:transform="translate({bubble.icon.left}px, {bubble.icon.top}px)"
     >
       <BusIcon />
