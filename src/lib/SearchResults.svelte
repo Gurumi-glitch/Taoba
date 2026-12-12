@@ -1,12 +1,24 @@
+<script lang="ts" module>
+  import type { ListedRoute } from "./bindings/ipc";
+
+  export function folded(text: string): string {
+    return text.toUpperCase().replaceAll("臺", "台");
+  }
+
+  export function byNumber(a: ListedRoute, b: ListedRoute): number {
+    return a.routeNo.localeCompare(b.routeNo, "zh-Hant", { numeric: true });
+  }
+</script>
+
 <script lang="ts">
   import { isCommandError, routes, stations } from "./api";
-  import type { ListedRoute, ListedStation, StopId } from "./bindings/ipc";
+  import type { ListedStation, StopId } from "./bindings/ipc";
   import {
     forgetAllSearches,
     forgetSearch,
     recentSearches,
     rememberSearch,
-  } from "./recentSearches";
+  } from "./recent";
 
   let {
     query,
@@ -40,10 +52,6 @@
     stations().then((s) => (allStations = s), failed);
   });
 
-  function folded(text: string): string {
-    return text.toUpperCase().replaceAll("臺", "台");
-  }
-
   function marked(text: string, typed: string): Marked {
     const at = folded(text).indexOf(typed);
     if (at < 0) return { before: text, match: "", after: "" };
@@ -53,10 +61,6 @@
       match: text.slice(at, end),
       after: text.slice(end),
     };
-  }
-
-  function byNumber(a: ListedRoute, b: ListedRoute): number {
-    return a.routeNo.localeCompare(b.routeNo, "zh-Hant", { numeric: true });
   }
 
   const shown = $derived(query.trim());

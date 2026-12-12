@@ -8,6 +8,7 @@
   } from "./lib/appearance";
   import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
+  import MainNav, { TAB_NAMES, type Tab } from "./lib/MainNav.svelte";
   import {
     addFavorite,
     answeredAtMs,
@@ -54,6 +55,8 @@
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
+  import { rememberRoute } from "./lib/recent";
+  import RoutePills from "./lib/RoutePills.svelte";
   import { rowKey, type RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
   import SkeletonRows from "./lib/SkeletonRows.svelte";
@@ -122,13 +125,13 @@
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
     if (searchOpen) return "搜尋結果";
-    return tab === "favorites" ? "最愛" : "附近";
+    return tabName;
   });
 
-  type Tab = "nearby" | "favorites";
   let tab = $state<Tab | null>(null);
   let saved = $state<Favorite[]>([]);
   let favoritesError = $state<string | null>(null);
+  const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
   let nearbyPoller: Poller | undefined;
   let pendingLocate: Ask | null = "ifNew";
@@ -269,6 +272,7 @@
   }
 
   function openRoute(target: RouteTarget): void {
+    rememberRoute(target.routeGroup);
     cover("route");
     route = target;
     routeShown = null;
@@ -356,7 +360,7 @@
     if (showSearch) return undefined;
     if (timetable) return timetableHead;
     if (route) return routeHead;
-    return stationOpen ? stationHead : tabs;
+    return stationOpen ? stationHead : tabHead;
   });
 
   function openStationOverSettings(id: StopId): void {
@@ -448,10 +452,11 @@
   }
 
   function showTab(next: Tab): void {
+    sheetStop = unders[0]?.under.sheet ?? sheetStop;
     tab = next;
-    leave("search");
-    leave("station");
-    if (panel) panel.scrollTop = 0;
+    for (const screen of SCREEN_NAMES) leave(screen);
+    const list = scroller();
+    if (list) list.scrollTop = 0;
   }
 
   function onmove(centre: Point): void {
@@ -543,7 +548,7 @@
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
     if (timetable) return "時刻表";
-    return route ? `路線 ${route.routeNo}` : "附近與最愛";
+    return route ? `路線 ${route.routeNo}` : tabName;
   });
 
   const offerSearchArea = $derived(
@@ -623,20 +628,9 @@
   <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
 {/snippet}
 
-{#snippet tabs()}
-  <div class="tb-tabs" role="tablist">
-    {#each [["nearby", "附近"], ["favorites", "最愛"]] as const as [id, name] (id)}
-      <button
-        class="tb-tab"
-        class:is-active={tab === id}
-        type="button"
-        role="tab"
-        aria-selected={tab === id}
-        onclick={() => showTab(id)}
-      >
-        {name}
-      </button>
-    {/each}
+{#snippet tabHead()}
+  <div class="tb-viewhead tab-head">
+    <h1 class="heading">{tabName}</h1>
   </div>
 {/snippet}
 
@@ -705,9 +699,6 @@
       ontimetable={openTimetable}
     />
   {:else}
-    {#if layout === "desktop"}
-      {@render tabs()}
-    {/if}
     {#if favoritesError}
       <p class="body-sm message">{favoritesError}</p>
     {/if}
@@ -734,6 +725,12 @@
         onopen={openStationAt}
         onlocate={locateAgain}
         onretry={() => nearbyPoller?.now()}
+      />
+    {:else if openStation === null && tab === "wait"}
+      <RoutePills
+        favorites={saved}
+        onroute={({ routeGroup, routeId, routeNo }) =>
+          openRoute({ routeGroup, routeId, routeNo, backTo })}
       />
     {:else if openStation === null}
       <SkeletonRows />
@@ -762,47 +759,53 @@
   {/if}
 {/snippet}
 
-<main class="tb-app frame">
+<main class="tb-app frame" class:phone={layout === "phone"}>
   {#if layout === "desktop"}
     <aside class="tb-panel panel" aria-label="站牌與路線" bind:this={panel}>
       <div class="search-slot">{@render searchBox()}</div>
+      <MainNav {tab} {layout} onshow={showTab} />
       {@render content()}
     </aside>
   {/if}
-  <div class="mapbox">
-    <MapView
-      {layout}
-      {theme}
-      coveredBottomPx={layout === "phone" ? sheetHeight : 0}
-      poles={route ? [] : (station?.poles ?? [])}
-      selected={pole}
-      onpick={(id) => (pole = pole === id ? null : id)}
-      {focus}
-      stations={tab === "favorites"
-        ? favoriteStations
-        : (found?.stations ?? keptNearby)}
-      starred={tab === "favorites"}
-      {rider}
-      onopen={openStationFromMap}
-      {onmove}
-      onlocate={goToRider}
-      onsearch={offerSearchArea ? searchArea : undefined}
-      route={route ? routeMap : rowBus}
-      open={opened}
-      picked={pickedStop}
-    />
+  <div class="stage">
+    <div class="mapbox">
+      <MapView
+        {layout}
+        {theme}
+        coveredBottomPx={layout === "phone" ? sheetHeight : 0}
+        poles={route ? [] : (station?.poles ?? [])}
+        selected={pole}
+        onpick={(id) => (pole = pole === id ? null : id)}
+        {focus}
+        stations={tab === "favorites"
+          ? favoriteStations
+          : (found?.stations ?? keptNearby)}
+        starred={tab === "favorites"}
+        {rider}
+        onopen={openStationFromMap}
+        {onmove}
+        onlocate={goToRider}
+        onsearch={offerSearchArea ? searchArea : undefined}
+        route={route ? routeMap : rowBus}
+        open={opened}
+        picked={pickedStop}
+      />
+    </div>
+    {#if layout === "phone"}
+      <div class="tb-top search-over-map">{@render searchBox()}</div>
+      <Sheet
+        label={sheetLabel}
+        bind:stop={sheetStop}
+        bind:height={sheetHeight}
+        bind:scroller={sheetList}
+        head={sheetHead}
+      >
+        {@render content()}
+      </Sheet>
+    {/if}
   </div>
   {#if layout === "phone"}
-    <div class="tb-top search-over-map">{@render searchBox()}</div>
-    <Sheet
-      label={sheetLabel}
-      bind:stop={sheetStop}
-      bind:height={sheetHeight}
-      bind:scroller={sheetList}
-      head={sheetHead}
-    >
-      {@render content()}
-    </Sheet>
+    <MainNav {tab} {layout} onshow={showTab} />
   {/if}
 </main>
 
@@ -820,9 +823,26 @@
     width: var(--panel-width);
     overflow-y: auto;
   }
+  .phone {
+    flex-direction: column;
+  }
+  .stage {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
   .mapbox {
     position: relative;
     flex: 1;
+  }
+  .tab-head {
+    padding: 0 var(--space-4) var(--space-2);
+  }
+  .tab-head h1 {
+    margin: 0;
   }
   .search-slot {
     padding: var(--space-4);
