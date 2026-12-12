@@ -11,6 +11,7 @@ import type {
   RouteId,
   RouteLine,
   RouteStop,
+  StopId,
   Vehicle,
 } from "./bindings/ipc";
 import { freshnessOf, type Freshness } from "./EtaCell.svelte";
@@ -34,6 +35,7 @@ export type RouteMap = {
   stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
   bounds: [southWest: [number, number], northEast: [number, number]] | null;
+  row: string | null;
 };
 
 function point(p: Point): [number, number] {
@@ -79,12 +81,14 @@ function mapBus({
 export function rowMap({
   lines,
   routeId,
+  stopId,
   routeNo,
   here,
   bus,
 }: {
   lines: RouteLine[];
   routeId: RouteId;
+  stopId: StopId;
   routeNo: string;
   here: Point;
   bus: { plate: string; position: Point; freshness: Freshness } | null;
@@ -112,6 +116,7 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
+    row: `${routeId} ${stopId}`,
   };
 }
 
@@ -143,6 +148,7 @@ export function routeShape({
       })),
     },
     bounds: boundsOf(selected.flatMap((l) => l.points)),
+    row: null,
   };
 }
 

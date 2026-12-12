@@ -18,15 +18,15 @@
 <script lang="ts">
   import {
     GPUInitializationError,
-    LngLat,
     Map,
     Marker,
     type GeoJSONSource,
+    type LngLatLike,
     type RasterLayerSpecification,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   import type { Feature, FeatureCollection } from "geojson";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type {
     ListedStation,
     Point,
@@ -81,7 +81,7 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
-    onlocate: () => void;
+    onlocate: () => Promise<void>;
     onsearch?: () => void;
     route: RouteMap | null;
     open: Opened;
@@ -124,7 +124,9 @@
   let failed = $state(false);
   let padded: { top: number; bottom: number } | null = null;
   let framed: { key: string; coveredBottomPx: number } | null = null;
-  let beforeFrame: { center: LngLat; zoom: number } | null = null;
+  let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
+  let riderMovedRow: string | null = null;
+  let locating = false;
   let movedTo: {
     stop: PickedStop;
     coveredBottomPx: number;
@@ -169,6 +171,9 @@
         },
       });
       created.on("load", () => (loaded = true));
+      created.on("movestart", ({ originalEvent }) => {
+        if (originalEvent && framesRow) riderMovedRow = route?.row ?? null;
+      });
       created.on("moveend", ({ target }) => {
         const { lat, lng } = target.getCenter();
         onmove({ lat, lon: lng });
@@ -216,15 +221,19 @@
     return null;
   });
   const frameKey = $derived(JSON.stringify(frameBox));
+  const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
+    if (riderMovedRow !== route?.row) riderMovedRow = null;
     if (!map || !hasRoomForMark()) return;
     const top = SEARCH_BOX_BOTTOM_PX[layout];
     if (padded?.top !== top || padded.bottom !== coveredBottomPx) {
       padded = { top, bottom: coveredBottomPx };
       map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
     }
+    if (riderMovedRow) return;
     if (!frameBox) {
+      if (open.kind === "route") return;
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;
       framed = null;
@@ -261,8 +270,27 @@
   });
 
   $effect(() => {
-    map?.jumpTo({ center: [focus.lon, focus.lat], zoom: NEARBY_RADIUS_ZOOM });
+    const camera = {
+      center: [focus.lon, focus.lat] satisfies LngLatLike,
+      zoom: NEARBY_RADIUS_ZOOM,
+    };
+    if (beforeFrame && !locating) {
+      beforeFrame = camera;
+      return;
+    }
+    map?.jumpTo(camera);
+    if (!locating) return;
+    beforeFrame = null;
+    if (untrack(() => framesRow))
+      riderMovedRow = untrack(() => route?.row) ?? null;
   });
+
+  async function locateRider(): Promise<void> {
+    locating = true;
+    await onlocate();
+    await tick();
+    locating = false;
+  }
 
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
@@ -415,7 +443,7 @@
       class="tb-mapbtn"
       type="button"
       aria-label="放大"
-      onclick={() => map?.zoomIn()}
+      onclick={(e) => map?.zoomIn(undefined, { originalEvent: e })}
     >
       <svg
         viewBox="0 0 24 24"
@@ -433,7 +461,7 @@
       class="tb-mapbtn"
       type="button"
       aria-label="縮小"
-      onclick={() => map?.zoomOut()}
+      onclick={(e) => map?.zoomOut(undefined, { originalEvent: e })}
     >
       <svg
         viewBox="0 0 24 24"
@@ -456,7 +484,7 @@
       type="button"
       aria-label="回到我的位置"
       style:bottom="calc({coveredBottomPx}px + var(--space-3))"
-      onclick={onlocate}
+      onclick={locateRider}
     >
       <svg
         viewBox="0 0 24 24"

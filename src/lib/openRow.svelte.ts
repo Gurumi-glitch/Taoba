@@ -58,15 +58,22 @@ export class OpenRow {
   }
 
   toggle(row: Target, here: Point): void {
-    this.opened = this.isOpen(row)
-      ? null
-      : {
-          routeGroup: row.routeGroup,
-          routeId: row.routeId,
-          routeNo: row.routeNo,
-          stopId: row.stopId,
-          here,
-        };
+    if (this.isOpen(row)) return this.close();
+    this.opened = {
+      routeGroup: row.routeGroup,
+      routeId: row.routeId,
+      routeNo: row.routeNo,
+      stopId: row.stopId,
+      here,
+    };
+  }
+
+  close(): void {
+    this.opened = null;
+  }
+
+  closeUnlisted(rows: readonly Target[]): void {
+    if (this.opened && !rows.some((row) => this.isOpen(row))) this.close();
   }
 
   #checkEvidence(target: Opened | null): (() => void) | undefined {
@@ -104,6 +111,7 @@ export class OpenRow {
     return rowMap({
       lines: this.#lines,
       routeId: opened.routeId,
+      stopId: opened.stopId,
       routeNo: opened.routeNo,
       here: opened.here,
       bus:

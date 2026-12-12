@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   Check,
   Evidence,
@@ -296,4 +296,68 @@ test("an empty 最愛 tab explains how to add one and offers 看附近站牌", a
   await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
 
   expect(onnearby).toHaveBeenCalledOnce();
+});
+
+describe("an open row and the next answer", () => {
+  const GONE: FavoriteStation[] = TIMES.map((station) => ({
+    ...station,
+    rows: station.rows.filter((r) => r.routeId !== "LHY30101"),
+  }));
+  let answer: FavoriteStation[] = TIMES;
+  let seen: RouteMap | null = null;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    answer = TIMES;
+    seen = null;
+    mockIPC((cmd, args) => {
+      if (cmd === "favorite_times") return { stations: answer, ageS: 0 };
+      if (cmd === "check_route") return routeAnswer;
+      if (cmd === "route_line") return [];
+      if (cmd === "evidence") {
+        evidenceAsked.push(args);
+        return BACKED;
+      }
+      return undefined;
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function openThenRefresh(next: FavoriteStation[]): Promise<void> {
+    render(FavoriteList, {
+      favorites: SAVED,
+      rider: NOWHERE,
+      onopen: () => {},
+      onroute: () => {},
+      onremove: () => {},
+      onnearby: () => {},
+      get bus() {
+        return seen;
+      },
+      set bus(next: RouteMap | null) {
+        seen = next;
+      },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.click(screen.getByRole("button", { name: /往 中壢分局/ }));
+    await vi.advanceTimersByTimeAsync(0);
+    answer = next;
+    await vi.advanceTimersByTimeAsync(20_000);
+  }
+
+  test("closes when its row leaves the answer", async () => {
+    await openThenRefresh(GONE);
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    expect(screen.queryByText("EAL-0573")).toBeNull();
+    expect(seen).toBeNull();
+    expect(evidenceAsked.length).toBe(1);
+  });
+
+  test("stays open while its row stays in the answer", async () => {
+    await openThenRefresh(TIMES);
+
+    expect(screen.getByText("EAL-0573")).toBeTruthy();
+    expect(seen?.buses.map((b) => b.chip)).toEqual(["1 · EAL-0573"]);
+  });
 });

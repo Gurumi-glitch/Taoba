@@ -157,6 +157,7 @@ test.each([
     const map = rowMap({
       lines: [],
       routeId: "LHY30101",
+      stopId: "4856",
       routeNo: "5068",
       here: { lon: 121.3, lat: 24.97 },
       bus: {
@@ -174,6 +175,7 @@ test("an open row draws its Direction's line and frames the Station and bus", ()
   const map = rowMap({
     lines,
     routeId: "LHY30101",
+    stopId: "4856",
     routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
     bus: {
@@ -194,6 +196,7 @@ test("an open row without a bus draws its line and frames nothing", () => {
   const map = rowMap({
     lines,
     routeId: "LHY30101",
+    stopId: "4856",
     routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
     bus: null,
@@ -202,6 +205,19 @@ test("an open row without a bus draws its line and frames nothing", () => {
   expect(map.lines.features).toHaveLength(1);
   expect(map.buses).toEqual([]);
   expect(map.bounds).toBeNull();
+});
+
+test("an open row's map names its route and Stop, whatever its bus", () => {
+  const row = { lines, routeNo: "5068", here: { lon: 121.3, lat: 24.97 } };
+
+  const keys = [
+    rowMap({ ...row, routeId: "LHY30101", stopId: "4856", bus: null }).row,
+    rowMap({ ...row, routeId: "LHY30102", stopId: "4856", bus: null }).row,
+    rowMap({ ...row, routeId: "LHY30101", stopId: "777", bus: null }).row,
+  ];
+
+  expect(new Set(keys).size).toBe(3);
+  expect(routeShape({ direction: go, lines }).row).toBeNull();
 });
 
 test("a bus's chip hangs toward the middle of the route, off neither end", () => {
