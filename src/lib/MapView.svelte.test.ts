@@ -240,6 +240,18 @@ test("the home map shows every Station listed", () => {
   expect(stationMarkers()).toEqual(["東山里", "民生成功路口"]);
 });
 
+test("Stations listed from 最愛 are marked as Favorites", () => {
+  const { rerender } = showMap("dark", { kind: "none" }, { stations: NEAR });
+  const dot = () => screen.getByRole("button", { name: "東山里" });
+  expect(dot().classList.contains("is-fav")).toBe(false);
+
+  rerender(
+    mapProps("dark", { kind: "none" }, { stations: NEAR, starred: true }),
+  );
+
+  expect(dot().classList.contains("is-fav")).toBe(true);
+});
+
 test("an open Station hides the other Stations and marks its own place", () => {
   showMap(
     "dark",
@@ -485,7 +497,8 @@ const CHIP_PX = { width: 80, height: 26 };
 const PX_PER_DEGREE_AT_ZOOM = { z13: 100_000, z17: 1_000_000 };
 
 function busAt(chip: string, lon: number): MapBus {
-  return { chip, old: false, at: { lat: 24.99, lon }, anchor: "left" };
+  const at = { lat: 24.99, lon };
+  return { chip, old: false, at, anchor: "left", colour: null };
 }
 
 function showRoute(

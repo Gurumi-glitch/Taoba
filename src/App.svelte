@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { MediaQuery, SvelteMap } from "svelte/reactivity";
   import About from "./lib/About.svelte";
   import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
@@ -94,9 +94,11 @@
   let openStation: StopId | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
-  const searching = $derived(query.trim() !== "");
+  let searchOpen = $state(false);
+  let pickedFromSearch = $state(false);
+  let searchInput = $state<HTMLInputElement>();
   const backTo = $derived.by(() => {
-    if (searching) return "搜尋結果";
+    if (searchOpen) return "搜尋結果";
     return tab === "favorites" ? "最愛" : "附近";
   });
 
@@ -165,6 +167,7 @@
   type Under = { sheet: Stop; scrollTop: number };
   let underStation: Under | null = null;
   let underRoute: Under | null = null;
+  let underSearch: Under | null = null;
 
   function scroller(): HTMLElement | undefined {
     return layout === "desktop" ? panel : sheetList;
@@ -220,23 +223,58 @@
     sheetStop = "half";
   }
 
-  function closeRoute(): void {
+  function leaveRoute(): Under | null {
     const under = route ? underRoute : null;
     route = null;
     routeMap = null;
     pickedStop = null;
     underRoute = null;
+    return under;
+  }
+
+  function closeRoute(): void {
+    const under = leaveRoute();
     if (under) void restore(under);
+  }
+
+  function openSearch(): void {
+    if (searchOpen) return;
+    underSearch = snapshot();
+    searchOpen = true;
+    sheetStop = "full";
+  }
+
+  function leaveSearch(): Under | null {
+    if (pickedFromSearch) {
+      leaveRoute();
+      leaveStation();
+    }
+    const under = searchOpen ? underSearch : null;
+    searchOpen = false;
+    pickedFromSearch = false;
+    query = "";
+    underSearch = null;
+    searchInput?.blur();
+    return under;
+  }
+
+  function closeSearch(): void {
+    const under = leaveSearch();
+    if (under) void restore(under);
+  }
+
+  async function openFromSearch(open: () => void): Promise<void> {
+    const underRouteLeft = leaveRoute();
+    const underStationLeft = leaveStation();
+    underSearch = underStationLeft ?? underRouteLeft ?? underSearch;
+    pickedFromSearch = true;
+    await tick();
+    open();
   }
 
   listenForBack();
 
   const stationOpen = $derived(openStation !== null);
-  const sheetHead = $derived.by(() => {
-    if (route) return undefined;
-    if (stationOpen) return stationHead;
-    return searching ? undefined : tabs;
-  });
   const routeOpen = $derived(route !== null);
 
   $effect(() => {
@@ -247,15 +285,34 @@
     if (routeOpen) return hold(closeRoute);
   });
 
+  $effect(() => {
+    if (searchOpen) return hold(closeSearch);
+  });
+
+  const viewOpen = $derived(routeOpen || stationOpen);
+  const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
+  const sheetHead = $derived.by(() => {
+    if (showSearch || route) return undefined;
+    return stationOpen ? stationHead : tabs;
+  });
+
+  function openStationFromMap(id: StopId): void {
+    if (showSearch) void openFromSearch(() => openStationAt(id));
+    else openStationAt(id);
+  }
+
   function pickStop({ stopId, position }: RouteStop): void {
     pickedStop = { stopId, position };
     if (sheetStop === "full") sheetStop = "half";
   }
 
   function search(typed: string): void {
+    openSearch();
     query = typed;
-    closeRoute();
-    closeStation();
+  }
+
+  function onSearchKey(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+    if (e.key === "Enter" && !e.isComposing) e.currentTarget.blur();
   }
 
   function savedAt(target: StarTarget): Favorite | undefined {
@@ -268,6 +325,16 @@
     );
   }
 
+  const starsInFlight = new SvelteMap<string, boolean>();
+
+  function starKey(target: StarTarget): string {
+    return `${target.routeGroup} ${target.routeId} ${target.stopId}`;
+  }
+
+  function isStarred(target: StarTarget): boolean {
+    return starsInFlight.get(starKey(target)) ?? savedAt(target) !== undefined;
+  }
+
   async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
     try {
       saved = await change;
@@ -278,18 +345,41 @@
     }
   }
 
-  function toggleStar(target: StarTarget): void {
+  function starChange(target: StarTarget): Promise<Favorite[]> {
     const found = savedAt(target);
-    void changeFavorites(
-      found
-        ? removeFavorite(found)
-        : addFavorite({ stopId: target.stopId, group: target.routeGroup }),
+    if (!found) {
+      const { stopId, routeGroup: group, routeId } = target;
+      return addFavorite({ stopId, group, routeId });
+    }
+    return removeFavorite({
+      station: found.station,
+      group: found.routeGroup,
+      routeIds: [target.routeId],
+    });
+  }
+
+  function toggleStar(target: StarTarget): void {
+    const key = starKey(target);
+    if (starsInFlight.has(key)) return;
+    starsInFlight.set(key, savedAt(target) === undefined);
+    void changeFavorites(starChange(target)).finally(() => {
+      starsInFlight.delete(key);
+    });
+  }
+
+  function removeMissing(lost: Pick<Favorite, "station" | "routeGroup">): void {
+    const found = saved.find(
+      (f) => f.station === lost.station && f.routeGroup === lost.routeGroup,
     );
+    if (!found) return;
+    const routeIds = found.directions.map((d) => d.routeId);
+    const { station, routeGroup: group } = found;
+    void changeFavorites(removeFavorite({ station, group, routeIds }));
   }
 
   function showTab(next: Tab): void {
     tab = next;
-    query = "";
+    leaveSearch();
     leaveStation();
     if (panel) panel.scrollTop = 0;
   }
@@ -300,7 +390,7 @@
   }
 
   $effect(() => {
-    if (tab !== "nearby" || openStation !== null || searching) return;
+    if (tab !== "nearby" || openStation !== null || showSearch) return;
     const poller = untrack(() => poll(refresh, NEARBY_REFRESH_MS));
     nearbyPoller = poller;
     return () => {
@@ -378,10 +468,15 @@
     return { kind: "none" };
   });
 
+  const sheetLabel = $derived.by(() => {
+    if (showSearch) return "搜尋";
+    return route ? `路線 ${route.routeNo}` : "附近與最愛";
+  });
+
   const offerSearchArea = $derived(
     tab === "nearby" &&
       !route &&
-      !searching &&
+      !showSearch &&
       openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
@@ -408,9 +503,18 @@
       type="search"
       aria-label="搜尋路線或站名"
       placeholder="搜尋路線或站名"
+      enterkeyhint="search"
       value={query}
+      bind:this={searchInput}
+      onfocus={openSearch}
       oninput={(e) => search(e.currentTarget.value)}
+      onkeydown={onSearchKey}
     />
+    {#if searchOpen}
+      <button class="tb-btn is-text cancel" type="button" onclick={closeSearch}>
+        取消
+      </button>
+    {/if}
   </div>
 {/snippet}
 
@@ -436,21 +540,24 @@
 {/snippet}
 
 {#snippet content()}
-  {#if route}
+  {#if showSearch}
+    <SearchResults
+      {query}
+      onroute={({ routeGroup, routeId, routeNo }) =>
+        openFromSearch(() =>
+          openRoute({ routeGroup, routeId, routeNo, backTo }),
+        )}
+      onstation={(id) => openFromSearch(() => openStationAt(id))}
+      onrecent={search}
+    />
+  {:else if route}
     <RouteView
       target={route}
       onback={closeRoute}
       bind:map={routeMap}
-      isStarred={(stop) => savedAt(stop) !== undefined}
+      {isStarred}
       onstar={toggleStar}
       onstop={pickStop}
-    />
-  {:else if searching && openStation === null}
-    <SearchResults
-      {query}
-      onroute={({ routeGroup, routeId, routeNo }) =>
-        openRoute({ routeGroup, routeId, routeNo, backTo })}
-      onstation={openStationAt}
     />
   {:else}
     {#if layout === "desktop"}
@@ -466,7 +573,9 @@
         onopen={openStationAt}
         onroute={({ routeGroup, routeId, routeNo }) =>
           openRoute({ routeGroup, routeId, routeNo, backTo })}
-        onremove={(f) => void changeFavorites(removeFavorite(f))}
+        onremove={removeMissing}
+        {isStarred}
+        onstar={toggleStar}
         onnearby={() => showTab("nearby")}
         bind:bus={rowBus}
       />
@@ -502,7 +611,7 @@
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}
         bind:bus={rowBus}
-        isStarred={(row) => savedAt(row) !== undefined}
+        {isStarred}
         onstar={toggleStar}
       />
     {/if}
@@ -528,8 +637,9 @@
       stations={tab === "favorites"
         ? favoriteStations
         : (found?.stations ?? keptNearby)}
+      starred={tab === "favorites"}
       {rider}
-      onopen={openStationAt}
+      onopen={openStationFromMap}
       {onmove}
       onlocate={goToRider}
       onsearch={offerSearchArea ? searchArea : undefined}
@@ -541,7 +651,7 @@
   {#if layout === "phone"}
     <div class="tb-top search-over-map">{@render searchBox()}</div>
     <Sheet
-      label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
+      label={sheetLabel}
       bind:stop={sheetStop}
       bind:height={sheetHeight}
       bind:scroller={sheetList}
@@ -581,6 +691,15 @@
     margin: 0;
     padding: var(--space-3) var(--space-4);
     color: var(--doubt);
+  }
+  .tb-search input:focus-visible {
+    outline: none;
+  }
+  .tb-search input::-webkit-search-cancel-button {
+    appearance: none;
+  }
+  .tb-search .tb-btn.cancel {
+    min-height: var(--target-min);
   }
   .search-over-map {
     position: absolute;

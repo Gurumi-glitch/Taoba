@@ -32,9 +32,9 @@ One physical sign post of a **Station**. Several **Stops** can share a
 _Avoid_: stand, sign
 
 **Favorite** (最愛):
-A **Route** the rider saved at one **Station**. It covers every **Direction**
-of that **Route** that stops at the **Station**, such as both directions of
-1 at 東山里.
+A **Route** the rider saved at one **Station**. It covers the **Directions**
+the rider starred there, one star tap per **Direction**, such as 1 toward 桃園
+at 東山里.
 _Avoid_: bookmark, saved stop
 
 **Trip** (班次):

@@ -11,6 +11,7 @@
   import type { Check } from "./bindings/ipc";
   import CheckNotes from "./CheckNotes.svelte";
   import EtaCell, { clockText } from "./EtaCell.svelte";
+  import type { RouteColour } from "./routeMap";
   import Star from "./Star.svelte";
 
   let {
@@ -25,6 +26,7 @@
     starred = false,
     onstar,
     centered = false,
+    colour = null,
   }: {
     row: RowData;
     ageS: number;
@@ -37,6 +39,7 @@
     starred?: boolean;
     onstar?: () => void;
     centered?: boolean;
+    colour?: RouteColour | null;
   } = $props();
 
   const destination = $derived(`往 ${row.destination}`);
@@ -70,7 +73,9 @@
   onclick={openRoute}
   onkeydown={openRouteByKey}
 >
-  <span class="tb-pill" class:is-selected={open}>{row.routeNo}</span>
+  <span class={["tb-pill", colour]} class:is-selected={open}>
+    {row.routeNo}
+  </span>
   {#if letter}
     <span class="tb-pole" aria-label="站牌柱 {letter}">{letter}</span>
   {/if}
