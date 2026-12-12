@@ -120,7 +120,15 @@
     const shown = untrack(() => buses);
     const framed = [...favorites.map((f) => f.at), ...shown.map((b) => b.at)];
     const bounds = boundsOf(framed);
-    bus = { lines: EMPTY, stops: EMPTY, buses: shown, bounds, row: OVERVIEW };
+    bus = {
+      lines: EMPTY,
+      stops: EMPTY,
+      buses: shown,
+      bounds,
+      closer: [],
+      whole: null,
+      row: OVERVIEW,
+    };
   });
 
   const stations = $derived.by(() => {

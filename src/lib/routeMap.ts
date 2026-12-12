@@ -36,11 +36,15 @@ export type Box = { left: number; top: number; right: number; bottom: number };
 
 export type StopName = Pick<RouteStop, "stopId" | "name"> & { here: boolean };
 
+export type Bounds = [southWest: [number, number], northEast: [number, number]];
+
 export type RouteMap = {
   lines: FeatureCollection<LineString, { selected: boolean }>;
   stops: FeatureCollection<GeoJSONPoint, StopName>;
   buses: MapBus[];
-  bounds: [southWest: [number, number], northEast: [number, number]] | null;
+  bounds: Bounds | null;
+  closer: Bounds[];
+  whole: Bounds | null;
   row: string | null;
 };
 
@@ -99,6 +103,30 @@ export function routeColours(
 
 const APPROACHING_SHOWN = 2;
 
+function freshnessAfter(vehicle: Vehicle, elapsedS: number): Freshness {
+  return freshnessOf((vehicle.positionAgeS + elapsedS) * MS_PER_SECOND);
+}
+
+function approaching({
+  direction,
+  stopId,
+  elapsedS,
+}: {
+  direction: Direction;
+  stopId: StopId;
+  elapsedS: number;
+}): Vehicle[] {
+  const here = direction.stops.findIndex((s) => s.stopId === stopId);
+  const before = direction.vehicles.filter(
+    (v) =>
+      v.afterStop !== null &&
+      v.afterStop < here &&
+      freshnessAfter(v, elapsedS) !== "stale",
+  );
+  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
+  return before.slice(0, APPROACHING_SHOWN);
+}
+
 export function approachingBuses({
   direction,
   stopId,
@@ -112,21 +140,15 @@ export function approachingBuses({
   colour: RouteColour;
   elapsedS: number;
 }): MapBus[] {
-  const here = direction.stops.findIndex((s) => s.stopId === stopId);
-  const before = direction.vehicles.flatMap((v) =>
-    v.afterStop !== null && v.afterStop < here ? [v] : [],
-  );
-  before.sort((a, b) => (b.afterStop ?? 0) - (a.afterStop ?? 0));
-  const shown = before.flatMap((v) => {
+  return approaching({ direction, stopId, elapsedS }).flatMap((v) => {
     const bus = mapBus({
       chip: routeNo,
       position: v.position,
-      freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+      freshness: freshnessAfter(v, elapsedS),
       bounds: null,
     });
     return bus ? [{ ...bus, colour: bus.old ? null : colour }] : [];
   });
-  return shown.slice(0, APPROACHING_SHOWN);
 }
 
 export function rowMap({
@@ -167,6 +189,8 @@ export function rowMap({
     stops: { type: "FeatureCollection", features: [] },
     buses: shown ? [shown] : [],
     bounds,
+    closer: [],
+    whole: null,
     row: rowKey({ routeId, stopId }),
   };
 }
@@ -190,6 +214,8 @@ export function routeShape({
   here?: StopId;
 }): RouteShape {
   const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const whole = boundsOf(selected.flatMap((l) => l.points));
+  const [nearStop, ...closer] = here ? stopFrames({ direction, here }) : [];
   return {
     lines: {
       type: "FeatureCollection",
@@ -207,9 +233,39 @@ export function routeShape({
         properties: { stopId: s.stopId, name: s.name, here: s.stopId === here },
       })),
     },
-    bounds: boundsOf(selected.flatMap((l) => l.points)),
+    bounds: nearStop ?? whole,
+    closer,
+    whole,
     row: null,
   };
+}
+
+function stopFrames({
+  direction,
+  here,
+}: {
+  direction: Direction;
+  here: StopId;
+}): Bounds[] {
+  const stop = direction.stops.find((s) => s.stopId === here);
+  if (!stop) return [];
+  const centre = stop.position;
+  const buses = approaching({ direction, stopId: here, elapsedS: 0 });
+  const shown = buses.map((_, i) =>
+    buses.slice(0, buses.length - i).map((v) => v.position),
+  );
+  const framed = shown.flatMap((near) => [
+    [centre, ...near, ...near.map((p) => mirrored({ p, centre }))],
+    [centre, ...near],
+  ]);
+  return [...framed, [centre]].flatMap((points) => {
+    const frame = boundsOf(points);
+    return frame ? [frame] : [];
+  });
+}
+
+function mirrored({ p, centre }: { p: Point; centre: Point }): Point {
+  return { lon: 2 * centre.lon - p.lon, lat: 2 * centre.lat - p.lat };
 }
 
 export function routeBuses({
@@ -226,10 +282,16 @@ export function routeBuses({
       mapBus({
         chip: v.plate,
         position: v.position,
-        freshness: freshnessOf((v.positionAgeS + elapsedS) * MS_PER_SECOND),
+        freshness: freshnessAfter(v, elapsedS),
         bounds,
       }) ?? [],
   );
+}
+
+const PLATES_ABOVE_WHOLE_ZOOM = 2;
+
+export function plateZoomFor(wholeZoom: number | undefined): number {
+  return wholeZoom === undefined ? 0 : wholeZoom + PLATES_ABOVE_WHOLE_ZOOM;
 }
 
 export const EMPTY: FeatureCollection<never, never> = {
@@ -376,7 +438,13 @@ export function bubbleRows({
 
 type Spacing = { gap: number; padding: number };
 export type PlacedChip = { box: Box; x: number; y: number };
-export type Bubble<T> = { chips: T[]; icon: Box; box: Box; rows: number };
+export type Bubble<T> = {
+  chips: T[];
+  icon: Box;
+  box: Box;
+  rows: number;
+  cut: boolean;
+};
 type Mark = { across: number; gap: number };
 type Fit<T> = {
   area: Box;
@@ -453,11 +521,30 @@ function placeBubble<T extends PlacedChip>(
   });
   const rows = oneRow ? 1 : Math.min(shown.length, room);
   const { across, down } = bubbleSize(shown, rows, spacing);
-  const fitsRight = icon.right + gap + across <= area.right;
-  const left = fitsRight ? icon.right + gap : icon.left - gap - across;
+  const side = sideOf({ icon, gap, across, area });
+  const width = oneRow ? Math.min(across, side.room) : across;
+  const left = side.right ? icon.right + gap : icon.left - gap - width;
   const top = y - down / 2;
-  const box = { left, top, right: left + across, bottom: top + down };
-  return { chips, icon, box: keptInside(box, area), rows };
+  const box = { left, top, right: left + width, bottom: top + down };
+  const cut = width < across;
+  return { chips, icon, box: keptInside(box, area), rows, cut };
+}
+
+function sideOf({
+  icon,
+  gap,
+  across,
+  area,
+}: {
+  icon: Box;
+  gap: number;
+  across: number;
+  area: Box;
+}): { right: boolean; room: number } {
+  const toRight = area.right - icon.right - gap;
+  const toLeft = icon.left - gap - area.left;
+  const right = across <= toRight || (across > toLeft && toRight >= toLeft);
+  return { right, room: right ? toRight : toLeft };
 }
 
 function footprint<T extends PlacedChip>(

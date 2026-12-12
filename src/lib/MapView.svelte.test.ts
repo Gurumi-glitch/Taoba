@@ -26,6 +26,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     pxPerDegree = 1;
     origin = { lon: 0, lat: 0 };
     framedMaxZoom: number | undefined;
+    framedPadding: unknown;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
     maxZoom: number | null | undefined;
@@ -94,8 +95,12 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       return {};
     }
 
-    fitBounds(bounds: unknown, options: { maxZoom?: number }) {
+    fitBounds(
+      bounds: unknown,
+      options: { maxZoom?: number; padding?: unknown },
+    ) {
       this.framedMaxZoom = options.maxZoom;
+      this.framedPadding = options.padding;
       this.camera = { center: bounds, zoom: options.maxZoom };
     }
 
@@ -507,6 +512,29 @@ const POLES_25_M_APART = [
   { id: "1341", letter: "B", position: { lat: 24.9895, lon: 121.3138 } },
 ].map((p) => ({ ...p, stopIds: [] }));
 
+test("a frame over listed Stations leaves room right of the dots for their names", async () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(80);
+  const overview: RouteMap = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.3, 24.96],
+      [121.3, 24.97],
+    ],
+    closer: [],
+    whole: null,
+    row: "favorites",
+  };
+  showMap("light", { kind: "none" }, { stations: NEAR, route: overview });
+  await tick();
+
+  expect(maps.at(-1)?.framedPadding).toMatchObject({
+    left: 28,
+    right: 28 + 87,
+  });
+});
+
 test("an open multi-Pole Station frames its Poles up to z18", () => {
   showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
 
@@ -528,18 +556,28 @@ test("a single-Pole Station frames up to z16", () => {
   expect(maps.at(-1)?.framedMaxZoom).toBe(16);
 });
 
-test("the selected Pole's letter is drawn above the others", async () => {
-  const view = showMap("dark", { kind: "none" }, { poles: POLES_25_M_APART });
+test("an open Station draws its Pole letters in one row after its name pill", async () => {
+  const view = showMap(
+    "dark",
+    { kind: "none" },
+    { poles: POLES_25_M_APART, open: STATION_OPEN },
+  );
 
-  await view.rerender({ selected: "1340" });
+  await view.rerender({ selected: "1341" });
 
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => b.textContent)).toEqual(["B", "A"]);
-  expect(letters.at(-1)?.ariaPressed).toBe("true");
+  const row = screen.getByRole("img", { name: "東山里" }).parentElement;
+  const marks = [...(row?.children ?? [])];
+  expect(marks.map((m) => [m.textContent?.trim(), m.ariaPressed])).toEqual([
+    ["東山里", null],
+    ["A", "false"],
+    ["B", "true"],
+  ]);
 });
 
 test("a poll with the same Poles keeps the letters and a focused letter", async () => {
-  const props = $state(mapProps("dark", { kind: "none" }, { poles: [] }));
+  const props = $state(
+    mapProps("dark", { kind: "none" }, { poles: [], open: STATION_OPEN }),
+  );
   render(MapView, props);
   props.poles = POLES_25_M_APART.map((p) => ({ ...p }));
   await tick();
@@ -552,47 +590,6 @@ test("a poll with the same Poles keeps the letters and a focused letter", async 
   const after = screen.getAllByRole("button", { name: /只看站牌柱/ });
   expect(after.map((b, i) => b === before[i])).toEqual([true, true]);
   expect(document.activeElement).toBe(before[0]);
-});
-
-test("a poll that moves one Pole keeps the selected letter on top", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  props.selected = "1340";
-  await tick();
-
-  props.poles = POLES_25_M_APART.map((p) =>
-    p.id === "1341"
-      ? { ...p, position: { ...p.position, lat: p.position.lat + 0.0001 } }
-      : { ...p },
-  );
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["B", "false"],
-    ["A", "true"],
-  ]);
-});
-
-test("picking a Pole draws its letter above the others", async () => {
-  const props = $state(
-    mapProps("dark", { kind: "none" }, { poles: POLES_25_M_APART }),
-  );
-  render(MapView, props);
-  await tick();
-
-  props.selected = "1340";
-  await tick();
-  props.selected = "1341";
-  await tick();
-
-  const letters = screen.getAllByRole("button", { name: /只看站牌柱/ });
-  expect(letters.map((b) => [b.textContent, b.ariaPressed])).toEqual([
-    ["A", "false"],
-    ["B", "true"],
-  ]);
 });
 
 test("closing a Station puts the map back where the list was", async () => {
@@ -611,22 +608,23 @@ test("closing a Station puts the map back where the list was", async () => {
   expect(maps.at(-1)?.camera).toEqual(panned);
 });
 
-test("a sheet that leaves no room for a mark keeps the map where it was", async () => {
+test("a Station opened while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const props = $state(
-    mapProps("light", { kind: "none" }, { coveredBottomPx: 704 }),
+    mapProps("light", { kind: "none" }, { coveredBottomPx: 764 }),
   );
   render(MapView, props);
   await tick();
+  const before = maps.at(-1)?.camera;
   props.open = {
     kind: "station",
     station: { name: "復興中正路口", position: { lat: 24.96, lon: 121.3 } },
   };
   await tick();
 
-  props.coveredBottomPx = 764;
+  props.coveredBottomPx = 422;
   await tick();
 
-  expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
+  expect(maps.at(-1)?.camera).toEqual(before);
 });
 
 const CHIP_PX = { width: 80, height: 26 };
@@ -652,6 +650,8 @@ function showRoute(
     stops: { type: "FeatureCollection", features: [] },
     buses: [],
     bounds: null,
+    closer: [],
+    whole: null,
     row: null,
     ...parts,
   };
@@ -696,6 +696,80 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("a route's buses show plates from two zooms above the whole-route zoom, icons below", async () => {
+  const whole: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const { view, map } = showRoute({
+    whole,
+    buses: [busAt("EAL-0565", 121.3), busAt("698-U7", 121.31)],
+  });
+  if (!map) throw new Error("no map");
+  const fits = vi.fn(() => ({ zoom: 13 }));
+  map.cameraForBounds = fits;
+  const drawnAt = async (zoom: number) => {
+    map.camera = { ...map.camera, zoom };
+    map.fire("move");
+    await tick();
+    const icons = view.container.querySelectorAll(".tb-bus.icon");
+    return {
+      plates: chipsShown(view.container),
+      bubbles: bubbles(view.container).length,
+      icons: icons.length,
+    };
+  };
+
+  expect(await drawnAt(14.9)).toEqual({ plates: [], bubbles: 0, icons: 2 });
+  expect(await drawnAt(15)).toMatchObject({
+    plates: ["EAL-0565", "698-U7"],
+    icons: 0,
+  });
+  expect(fits).toHaveBeenCalledWith(whole, expect.anything());
+});
+
+test("a route's frame drops the farthest buses until their plates show", async () => {
+  const wide: RouteMap["bounds"] = [
+    [121.2, 24.9],
+    [121.4, 25],
+  ];
+  const near: RouteMap["bounds"] = [
+    [121.3, 24.9],
+    [121.31, 24.91],
+  ];
+  const zoomFitting = new Map([
+    [JSON.stringify(wide), 13],
+    [JSON.stringify(near), 15.5],
+  ]);
+  const props = $state(mapProps("dark", { kind: "none" }));
+  render(MapView, props);
+  const map = maps.at(-1);
+  if (!map) throw new Error("no map");
+  Object.assign(map, {
+    cameraForBounds: (box: unknown) => ({
+      zoom: zoomFitting.get(JSON.stringify(box)) ?? 14,
+    }),
+  });
+  map.load();
+
+  props.open = { kind: "route" };
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: [
+      [121.25, 24.9],
+      [121.35, 24.95],
+    ],
+    closer: [near],
+    whole: wide,
+    row: null,
+  };
+  await tick();
+
+  expect(map.camera.center).toEqual(near);
 });
 
 test("buses off the map merge into no bubble on it", async () => {
@@ -804,6 +878,8 @@ test("a map move between closing a route and the next frame does not throw", asy
           stops: { type: "FeatureCollection", features: [] },
           buses: [busAt("EAL-0565", 121.3)],
           bounds: null,
+          closer: [],
+          whole: null,
           row: null,
         },
         open: { kind: "route" },
@@ -887,6 +963,8 @@ test("switching Direction swaps the names", async () => {
     },
     buses: [],
     bounds: null,
+    closer: [],
+    whole: null,
     row: null,
   };
   await tick();
@@ -920,26 +998,71 @@ test("picking the same Stop again after a pan centres it again", async () => {
   expect(map?.camera).toEqual({ center: [121.3, 24.99], zoom: 18 });
 });
 
-test("a sheet that leaves no room keeps the map until it lowers", async () => {
+test("a Stop picked while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const { map, props } = showRoute(
     { stops: stopsAt([121.3]) },
-    {
-      coveredBottomPx: PHONE_HEIGHT_PX - 20,
-    },
+    { coveredBottomPx: PHONE_HEIGHT_PX - 20 },
   );
   props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
   await tick();
 
-  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
-
   props.coveredBottomPx = 452;
   await tick();
 
-  expect(map?.camera.center).toEqual([121.3, 24.99]);
-  expect(map?.padding).toMatchObject({ top: 64, bottom: 452 });
+  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
 });
 
-test("after a Direction switch, a sheet move frames the new Direction", async () => {
+test("a frame made as a screen opens keeps clear of the sheet at that moment", async () => {
+  const { map } = showRoute(
+    {
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+
+  expect(map?.framedPadding).toMatchObject({ bottom: 422 + 28 });
+});
+
+test("dragging the sheet leaves the camera, its padding and the marks untouched", async () => {
+  const { view, map, props } = showRoute(
+    {
+      stops: stopsAt([121.3, 121.31]),
+      buses: [busAt("EAL-0565", 121.25)],
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+  if (!map) throw new Error("no map");
+  const moves = [
+    vi.spyOn(map, "setPadding"),
+    vi.spyOn(map, "fitBounds"),
+    vi.spyOn(map, "jumpTo"),
+    vi.spyOn(map, "easeTo"),
+  ];
+  const marks = () =>
+    [".map", ".buses", ".names"].map(
+      (part) => view.container.querySelector(part)?.innerHTML,
+    );
+  const before = { camera: map.camera, marks: marks() };
+
+  for (const px of [764, 168, 422]) {
+    props.coveredBottomPx = px;
+    await tick();
+  }
+
+  expect({ camera: map.camera, marks: marks() }).toEqual(before);
+  expect(moves.map((m) => m.mock.calls.length)).toEqual([0, 0, 0, 0]);
+});
+
+test("a Direction switch after a picked Stop frames the new Direction", async () => {
   const go: RouteMap["bounds"] = [
     [121.3, 24.9],
     [121.4, 25],
@@ -953,8 +1076,6 @@ test("after a Direction switch, a sheet move frames the new Direction", async ()
   await tick();
 
   props.route = props.route && { ...props.route, bounds: back };
-  await tick();
-  props.coveredBottomPx = 100;
   await tick();
 
   expect(map?.camera.center).toEqual(back);
@@ -1044,17 +1165,13 @@ test("a route opened from a Station keeps the Station framed until it answers", 
 });
 
 test("回到我的位置 leaves the frame for the rider's position", async () => {
-  const props = $state(
-    mapProps(
-      "dark",
-      { kind: "found", at: FIX, accuracy: 10 },
-      { open: STATION_OPEN },
-    ),
+  const { props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" }, rider: { kind: "found", at: FIX, accuracy: 10 } },
   );
   props.onlocate = async () => {
     props.focus = FIX;
   };
-  render(MapView, props);
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
@@ -1194,13 +1311,21 @@ test("回到我的位置 without a fix still returns to the camera before the fr
   render(MapView, props);
   await tick();
   const before = maps.at(-1)?.camera;
-  props.open = STATION_OPEN;
+  props.route = {
+    lines: { type: "FeatureCollection", features: [] },
+    stops: { type: "FeatureCollection", features: [] },
+    buses: [],
+    bounds: ROW_FRAME,
+    closer: [],
+    whole: null,
+    row: ROW,
+  };
   await tick();
 
   screen.getByRole("button", { name: "回到我的位置" }).click();
   await tick();
   await tick();
-  props.open = { kind: "none" };
+  props.route = null;
   await tick();
 
   expect(maps.at(-1)?.camera).toEqual(before);
@@ -1267,4 +1392,16 @@ test("回到我的位置 hides while the sheet leaves it no room below the searc
   props.coveredBottomPx = 422;
   await tick();
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+});
+
+test("an open Station shows no 回到我的位置", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(mapProps("light", rider, { coveredBottomPx: 422 }));
+  render(MapView, props);
+  await tick();
+
+  props.open = STATION_OPEN;
+  await tick();
+
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
 });

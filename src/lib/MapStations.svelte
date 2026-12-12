@@ -19,12 +19,14 @@
     starred,
     focus,
     onopen,
+    reach = $bindable(0),
   }: {
     map: Map;
     stations: ListedStation[];
     starred: boolean;
     focus: Point;
     onopen: (stopId: StopId) => void;
+    reach?: number;
   } = $props();
 
   type Placed = PlacedChip & { station: ListedStation; at: number; name: Box };
@@ -77,6 +79,8 @@
     markGap = parseFloat(style.getPropertyValue("--space-3")) || 0;
     const first = names[0]?.parentElement;
     nameGap = first ? parseFloat(getComputedStyle(first).columnGap) || 0 : 0;
+    const widest = Math.max(0, ...sizes.map((size) => size.width));
+    if (widest > 0) reach = STOP_DOT_ACROSS_PX / 2 + nameGap + widest;
   }
 
   function place(station: ListedStation, at: number): Placed {
@@ -197,14 +201,17 @@
       <div
         class="tb-stopbubble bubble at"
         style:transform="translate({bubble.box.left}px, {bubble.box.top}px)"
+        style:max-width={bubble.cut
+          ? `${bubble.box.right - bubble.box.left}px`
+          : undefined}
       >
         {#each bubble.named as { station } (station.stopId)}
           <button
-            class="tb-stopname hit"
+            class="tb-stopname hit named"
             type="button"
             onclick={() => onopen(station.stopId)}
           >
-            {station.name}
+            <span class="cut">{station.name}</span>
           </button>
         {/each}
         {#if bubble.more}
@@ -260,10 +267,21 @@
     background: none;
     font-family: inherit;
   }
+  .bubble {
+    box-sizing: border-box;
+  }
   .bubble .hit {
     position: relative;
     border: 0;
     font-family: inherit;
+  }
+  .bubble .named {
+    min-width: 0;
+  }
+  .cut {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .stop::before,
   .hit::before {

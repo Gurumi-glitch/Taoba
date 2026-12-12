@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
 
   let {
     label,
@@ -42,35 +42,16 @@
   });
   let drag = $state<Drag | null>(null);
   let listAtTop = $state(true);
-  let surface: HTMLElement;
-  let section: HTMLElement;
   let swiped = false;
-  let resting = stop;
-  let sliding = false;
 
   const listTouch = $derived.by(() => {
     if (!listAtTop) return "pan-x pan-y";
     return stop === "full" ? "pan-x pan-down" : "pan-x";
   });
 
-  function isMotionless(): boolean {
-    return parseFloat(getComputedStyle(surface).transitionDuration) === 0;
-  }
-
   $effect.pre(() => {
-    const next = stop;
-    untrack(() => {
-      if (next === resting) return;
-      sliding = px[next] !== px[resting] && !isMotionless();
-      resting = next;
-    });
+    height = px[stop];
   });
-
-  function settle(e: TransitionEvent): void {
-    if (e.target !== surface || e.propertyName !== "transform") return;
-    sliding = false;
-    height = section.offsetHeight;
-  }
 
   function nearest(stops: Stop[], visible: number): Stop {
     return stops.reduce((a, b) =>
@@ -122,14 +103,11 @@
   class:is-dragging={drag !== null}
   style:--sheet-at={at}
   style:--drag-dy={`${drag?.dy ?? 0}px`}
-  bind:this={surface}
   onpointerdowncapture={() => (swiped = false)}
   onpointermove={follow}
   onpointerup={release}
   onpointercancel={() => (drag = null)}
   onclickcapture={swallowSwipeClick}
-  ontransitionend={settle}
-  ontransitioncancel={settle}
 >
   {#each ORDER as s (s)}
     <div
@@ -138,18 +116,7 @@
       bind:offsetHeight={px[s]}
     ></div>
   {/each}
-  <section
-    class="tb-bottom-safe body"
-    aria-label={label}
-    style:height={at}
-    bind:this={section}
-    bind:offsetHeight={
-      null,
-      (h) => {
-        if (!sliding && typeof h === "number") height = h;
-      }
-    }
-  >
+  <section class="tb-bottom-safe body" aria-label={label} style:height={at}>
     <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
       <button
         class="tb-grip"

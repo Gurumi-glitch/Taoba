@@ -88,9 +88,16 @@ test("the selected Direction's line is marked, the other is not", () => {
       false,
     ],
   ]);
-  expect(map.bounds).toEqual([
-    [121.22, 24.95],
-    [121.32, 24.99],
+  expect([map.bounds, map.whole, map.closer]).toEqual([
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+    [],
   ]);
 });
 
@@ -428,6 +435,20 @@ test("a bubble with no room to the right of its icon sits to its left", () => {
   expect(bubble?.box.right).toBe(893);
 });
 
+test("a one-row bubble too wide for either side of its icon is cut to the roomier side", () => {
+  const [bubble] = mergeChips({
+    chips: [busChip("A", 100, 100), busChip("B", 110, 100)],
+    area: { ...MAP_AREA, right: 260 },
+    spacing: SPACING,
+    oneRow: true,
+    mark: { across: 14, gap: 12 },
+  });
+
+  expect(bubble?.icon).toMatchObject({ left: 98, right: 112 });
+  expect(bubble?.box).toMatchObject({ left: 124, right: 260 });
+  expect(bubble?.cut).toBe(true);
+});
+
 test("a bubble taller than the free map height wraps into columns", () => {
   const [bubble] = mergeChips({
     chips: [
@@ -500,6 +521,46 @@ const line: Direction = {
     on("next", 1),
   ],
 };
+
+test("a route opened from a Stop centres that Stop and frames the two nearest buses before it", () => {
+  const from: Direction = {
+    ...line,
+    stops: line.stops.map((s) =>
+      s.stopId === "s3" ? { ...s, position: { lon: 124, lat: 25 } } : s,
+    ),
+  };
+
+  const map = routeShape({ direction: from, lines, here: "s3" });
+
+  expect([map.bounds, map.whole]).toEqual([
+    [
+      [122, 24.9],
+      [126, 25.1],
+    ],
+    [
+      [121.22, 24.95],
+      [121.32, 24.99],
+    ],
+  ]);
+  expect(map.closer).toEqual([
+    [
+      [122, 24.9],
+      [124, 25],
+    ],
+    [
+      [123, 24.9],
+      [125, 25.1],
+    ],
+    [
+      [123, 24.9],
+      [124, 25],
+    ],
+    [
+      [124, 25],
+      [124, 25],
+    ],
+  ]);
+});
 
 test("the Map shows the two buses nearest before a Favorite, in its colour", () => {
   const buses = approachingBuses({
