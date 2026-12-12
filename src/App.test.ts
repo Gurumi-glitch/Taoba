@@ -1115,6 +1115,16 @@ test("a route number lists the routes it starts, in number order", async () => {
   });
 });
 
+test("an unexpected route list failure in search shows the app failure message", async () => {
+  routesFailure = "invalid args `priority` for command `routes`";
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+
+  await fireEvent.input(box, { target: { value: "1" } });
+
+  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
+});
+
 test("picking a route opens the route view, and back returns to the results", async () => {
   render(App);
   await searchFor("T1");
