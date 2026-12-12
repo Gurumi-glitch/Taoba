@@ -14,6 +14,14 @@ ready-for-agent, ready-for-human and wontfix. See `docs/agents/triage-labels.md`
 
 One context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
+## Working with the owner
+
+Before starting work, read `docs/agents/workflow.md`: the language the owner
+reads, what never goes into this public repo, which decisions to settle
+yourself, how to branch and split pull requests, and how many agents may run
+at once. `AGENTS.md` links to this file, so every agent tool reads the same
+rules.
+
 ## Coding standards
 
 Before writing, reviewing or briefing code, read

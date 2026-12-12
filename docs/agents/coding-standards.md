@@ -3,8 +3,36 @@
 A change is finished when `scripts/gate.sh` passes. It runs the formatters,
 linters, type checks, tests and the project's pattern checks; their error
 messages name the fix. This file holds only what no check can catch. It adds to
-`~/.claude/coding-style.md`; where they differ, this file wins, and that file's
-comment rules do not apply.
+`docs/agents/coding-style.md`; where they differ, this file wins, and that
+file's comment rules do not apply.
+
+## Writing and designing code
+
+The owner does not review every change, so these hold for every agent and go
+into every implementer brief. They come from Linus Torvalds' eventfs email:
+"you copied that function without understanding why it does what it does".
+
+- **Real problem first.** Every module, setting, branch and abstraction traces
+  to a stated request, an acceptance case or a reproduced bug (file:line or a
+  failing test). Anything without a source goes on a cut list the owner sees,
+  not into the code.
+- **Read before you reuse.** Before importing or copying an existing function,
+  read all of it and pin the assumption you rely on with a test. A function
+  that almost fits is used as is or not at all.
+- **Port behaviour, not lines.** When porting, start from real input and
+  output fixtures. Keep a branch only if you can name why it exists and
+  something consumes its output. Never carry over a heuristic you cannot
+  explain.
+- **No layer over a known thing.** Call the existing tool, library or function
+  directly: no thin wrappers, renamed re-exports or new settings that
+  duplicate existing ones.
+- **Fix the cause.** When a fix grows into a list of special cases, stop and
+  find the input that makes the list necessary.
+- **Simple version first.** Ship the plain version (serial over parallel, one
+  path over configurable ones). Add complexity only when a case fails, and
+  cite that failure.
+- **Report what you cut.** When you skip or remove something by these rules,
+  say so in one line so the owner can overrule it.
 
 ## Project rules
 
