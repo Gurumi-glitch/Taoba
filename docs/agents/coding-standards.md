@@ -195,6 +195,20 @@ the reviewer checks the diff against it.
   APK build fails. Name a token without its dashes there.
 - A Vitest test that imports a `.css` file with `?raw`; Vitest hands it an
   empty string. Read such files with `node:fs`.
+- A map framing, grouping or bubble change judged by unit tests alone, with
+  one-letter names in the fixtures. Re-shoot the screen with real names from
+  the golden stub and look: count bubbles, read the plates.
+- A `z-index` given to a map overlay while the map has no stacking context of
+  its own, so the overlay drew over the sheet. Set `isolation: isolate` on the
+  map container first, and look at a shot with the sheet up.
+- A tuple returned bare from a `flatMap` callback, which flattened the tuple
+  itself. Return `[tuple]`.
+- A map event listener reading a component prop that can be gone by the time
+  the event fires. Capture what the listener reads in the effect that
+  registers it.
+- A size read from the DOM (`clientHeight`, `bind:clientWidth`) in code the
+  App tests run; jsdom reports 0 or has no `ResizeObserver`. Use CSS container
+  units, or measure from the window.
 
 ## Performance
 
