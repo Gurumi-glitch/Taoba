@@ -590,7 +590,7 @@ test("設定 over a Station: back returns to the Station", async () => {
   ).toBeTruthy();
 });
 
-test("on a desktop 設定 opens in the panel with its own back", async () => {
+test("on a desktop 設定 opens in the panel with its own ‹ 返回（Esc）", async () => {
   window.innerWidth = 1280;
   render(App);
   const panel = screen.getByRole("complementary", { name: "站牌與路線" });
@@ -598,7 +598,9 @@ test("on a desktop 設定 opens in the panel with its own back", async () => {
   await openSettings();
 
   expect(within(panel).getByRole("heading", { name: "設定" })).toBeTruthy();
-  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  const back = within(panel).getByRole("button", { name: "返回" });
+  expect(back.title).toBe("返回（Esc）");
+  await fireEvent.click(back);
   expect(within(panel).queryByRole("heading", { name: "設定" })).toBeNull();
 });
 
@@ -1720,6 +1722,24 @@ test("the times row opens the timetable full height; back returns to the route",
   expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
     "var(--sheet-half)",
   );
+});
+
+test("on a desktop the timetable's ‹ 返回（Esc） returns to the route", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await openT105();
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("heading", { name: "時刻表" });
+
+  const back = screen.getByRole("button", { name: "返回" });
+  expect(back.title).toBe("返回（Esc）");
+  await fireEvent.click(back);
+
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
 });
 
 test("Esc closes the timetable before the route", async () => {

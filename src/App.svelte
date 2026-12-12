@@ -714,7 +714,12 @@
 {/snippet}
 
 {#snippet settingsHead()}
-  <ViewHead backLabel="返回" onback={() => close("settings")} title="設定" />
+  <ViewHead
+    backLabel="返回"
+    {layout}
+    onback={() => close("settings")}
+    title="設定"
+  />
 {/snippet}
 
 {#snippet tabHead()}
@@ -773,6 +778,7 @@
     <TimetableHead
       routeNo={route.routeNo}
       {timetable}
+      {layout}
       onback={() => close("timetable")}
     />
   {/if}
