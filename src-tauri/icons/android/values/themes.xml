@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Replaces the themes.xml that `tauri android init` generates. -->
+<resources>
+  <!-- Design system token "surface", light theme (tokens.css) -->
+  <color name="surface">#FFFFFF</color>
+  <!-- Android 12+ draws its start screen, the app icon, on this background. -->
+  <style name="Theme.taoba" parent="Theme.Material3.DayNight.NoActionBar">
+    <item name="android:windowBackground">@color/surface</item>
+  </style>
+</resources>
