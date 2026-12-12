@@ -106,8 +106,24 @@ test("each Stop point carries its id and name", () => {
   const map = routeShape({ direction: go, lines });
 
   expect(map.stops.features.map((f) => f.properties)).toEqual([
-    { stopId: "5176", name: "中壢分局" },
+    { stopId: "5176", name: "中壢分局", here: false },
   ]);
+});
+
+test("the Stop the rider came from is marked on the Map", () => {
+  const map = routeShape({ direction: go, lines, here: "5176" });
+
+  expect(map.stops.features.map((f) => f.properties.here)).toEqual([true]);
+});
+
+test("a route's bus is labelled on the Map with its plate", () => {
+  const buses = routeBuses({
+    vehicles: [vehicle("EAL-0565", 10)],
+    elapsedS: 0,
+    bounds: null,
+  });
+
+  expect(buses.map((b) => b.chip)).toEqual(["EAL-0565"]);
 });
 
 test("a name that overlaps an earlier kept name or a blocked box is dropped", () => {

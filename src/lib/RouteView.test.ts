@@ -8,7 +8,7 @@ import type {
   RouteStop,
   Vehicle,
 } from "./bindings/ipc";
-import RouteView from "./RouteView.svelte";
+import RouteView, { type RouteTarget } from "./RouteView.svelte";
 import type { RouteMap } from "./routeMap";
 
 const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
@@ -74,8 +74,8 @@ const target = {
   backTo: "東山里",
 };
 
-function show(t = target, onback = () => {}) {
-  return render(RouteView, { props: { target: t, onback } });
+function show(t: RouteTarget = target) {
+  return render(RouteView, { props: { target: t } });
 }
 
 let routeCalls = 0;
@@ -107,10 +107,7 @@ function listed(container: HTMLElement): string[] {
 test("lists the Stops of the tapped Direction with buses between them", async () => {
   const { container } = show();
 
-  expect(
-    await screen.findByRole("heading", { name: "往 桃園巨蛋" }),
-  ).toBeTruthy();
-  expect(screen.getByText("中壢 - 桃園 · 5 站 · 路上 2 輛")).toBeTruthy();
+  await screen.findByText("中原");
   expect(listed(container)).toEqual([
     "中原 16:42 班表．尚未發車",
     "EAL-0565 · 位置 10 秒前",
@@ -171,41 +168,59 @@ test("a bus whose position is over 60 s old is grey, and so is its ETA", async (
   ]);
 });
 
-test("Direction tabs are named by destination and switch the list", async () => {
-  const { container } = show();
-  await screen.findByText("中原");
+test("opens on the Direction the rider tapped", async () => {
+  const { container } = show({ ...target, routeId: "LHY30102" });
 
-  const tabs = screen.getAllByRole("tab");
-  expect(tabs.map((t) => t.textContent?.trim())).toEqual([
-    "往 桃園巨蛋",
-    "往 中壢分局",
-  ]);
-  expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
-    "true",
-    "false",
-  ]);
-  await fireEvent.click(screen.getByRole("tab", { name: "往 中壢分局" }));
-
-  expect(screen.getByRole("heading", { name: "往 中壢分局" })).toBeTruthy();
-  expect(screen.getByText("中壢 - 桃園 · 1 站 · 路上 0 輛")).toBeTruthy();
+  await screen.findByText("桃園巨蛋");
   expect(listed(container)).toEqual(["桃園巨蛋 7 分"]);
 });
 
-test("opens on the tab of the tapped Direction", async () => {
-  show({ ...target, routeId: "LHY30102" });
+test("hands the loaded route up for the title row", async () => {
+  let shown: Route | null = null;
+  render(RouteView, {
+    props: {
+      target,
+      get shown() {
+        return shown;
+      },
+      set shown(next) {
+        shown = next;
+      },
+    },
+  });
 
-  expect(
-    await screen.findByRole("heading", { name: "往 中壢分局" }),
-  ).toBeTruthy();
+  await screen.findByText("中原");
+  expect(shown).toEqual(route);
 });
 
-test("the back button returns to the Station", async () => {
-  const onback = vi.fn();
-  show(target, onback);
+test("the Stop the rider came from is marked in the list", async () => {
+  const { container } = show({ ...target, fromStop: "內壢國中" });
+  await screen.findByText("內壢國中");
 
-  await fireEvent.click(screen.getByRole("button", { name: "回到東山里" }));
+  const here = [...container.querySelectorAll(".tb-row.is-here")];
+  expect(here.map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual([
+    "內壢國中 你點進來的站 3 分",
+  ]);
+  const dots = [...container.querySelectorAll(".tb-stopdot.is-here")];
+  expect(dots).toHaveLength(1);
+});
 
-  expect(onback).toHaveBeenCalledOnce();
+test("no Stop is marked when the route was not opened from a Stop", async () => {
+  const { container } = show();
+  await screen.findByText("內壢國中");
+
+  expect(container.querySelector(".is-here")).toBeNull();
+  expect(screen.queryByText("你點進來的站")).toBeNull();
+});
+
+test("switching Direction shows it without fetching the route again", async () => {
+  const { container, rerender } = show();
+  await screen.findByText("中原");
+
+  await rerender({ target: { ...target, routeId: "LHY30102" } });
+
+  expect(listed(container)).toEqual(["桃園巨蛋 7 分"]);
+  expect(routeCalls).toBe(1);
 });
 
 test("refreshes the route every 20 s", async () => {
@@ -233,7 +248,6 @@ test("the Map gets a new route only when a bus turns grey, not each second", asy
   render(RouteView, {
     props: {
       target,
-      onback: () => {},
       get map() {
         return handed.at(-1) ?? null;
       },
@@ -280,14 +294,13 @@ test("each Stop has a star, pressed where the route is a Favorite", async () => 
   render(RouteView, {
     props: {
       target,
-      onback: () => {},
       isStarred: (t: { routeId: string; stopId: string }) =>
         t.routeId === "LHY30101" && t.stopId === "內壢國中",
       onstar,
     },
   });
 
-  await screen.findByRole("heading", { name: "往 桃園巨蛋" });
+  await screen.findByText("中原");
   const stars = screen.getAllByRole("button", { name: /最愛/ });
   expect(stars.map((b) => b.getAttribute("aria-pressed"))).toEqual([
     "false",
@@ -311,7 +324,7 @@ test("tapping a Stop row picks that Stop, its star only stars", async () => {
   const onstop = vi.fn();
   const onstar = vi.fn();
   render(RouteView, {
-    props: { target, onback: () => {}, onstar, onstop },
+    props: { target, onstar, onstop },
   });
 
   await fireEvent.click(
