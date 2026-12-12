@@ -127,8 +127,10 @@
   let loaded = $state(false);
   let failed = $state(false);
   let padded: { top: number; bottom: number } | null = null;
-  let framed: { key: string; coveredBottomPx: number } | null = null;
-  let beforeFrame: { center: LngLatLike; zoom: number } | null = null;
+  type Camera = { center: LngLatLike; zoom: number };
+  let framed: { key: string; coveredBottomPx: number | null } | null = null;
+  let beforeFrame: Camera | null = null;
+  let leftFrames: { key: string; camera: Camera }[] = [];
   let riderMovedRow: string | null = null;
   let locating = false;
   let movedTo: {
@@ -242,12 +244,13 @@
       if (beforeFrame) map.jumpTo(beforeFrame);
       beforeFrame = null;
       framed = null;
+      leftFrames = [];
       return;
     }
-    if (
-      framed?.key === frameKey &&
-      framed.coveredBottomPx === coveredBottomPx
-    ) {
+    if (framed?.key === frameKey) {
+      const pinned = framed.coveredBottomPx === null;
+      if (pinned || framed.coveredBottomPx === coveredBottomPx) return;
+    } else if (returnToLeftFrame(map)) {
       return;
     }
     const options = {
@@ -256,10 +259,27 @@
       animate: false,
     };
     if (!map.cameraForBounds(frameBox, options)) return;
-    beforeFrame ??= { center: map.getCenter(), zoom: map.getZoom() };
+    beforeFrame ??= cameraOf(map);
+    if (framed && framed.key !== frameKey) {
+      leftFrames.push({ key: framed.key, camera: cameraOf(map) });
+    }
     framed = { key: frameKey, coveredBottomPx };
     map.fitBounds(frameBox, options);
   });
+
+  function cameraOf(at: Map): Camera {
+    return { center: at.getCenter(), zoom: at.getZoom() };
+  }
+
+  function returnToLeftFrame(at: Map): boolean {
+    const i = leftFrames.map((f) => f.key).lastIndexOf(frameKey);
+    const left = leftFrames[i];
+    if (!left) return false;
+    leftFrames = leftFrames.slice(0, i);
+    framed = { key: frameKey, coveredBottomPx: null };
+    at.jumpTo(left.camera);
+    return true;
+  }
 
   $effect(() => {
     if (!map || !picked || !hasRoomForMark()) return;

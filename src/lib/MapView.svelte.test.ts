@@ -1198,3 +1198,28 @@ test("after the rider zooms with 放大, an open row keeps the Map where the rid
 
   expect(map?.camera).toEqual(RIDER_CAMERA);
 });
+
+test("back from a route, the Station's map is where the rider panned it", async () => {
+  const station = { poles: POLES_25_M_APART, open: STATION_OPEN };
+  const { map, props } = showRoute({}, station);
+  const shape = props.route;
+  props.route = null;
+  await tick();
+  riderPans(map);
+
+  Object.assign(props, {
+    poles: [],
+    open: { kind: "route" },
+    route: shape && { ...shape, bounds: ROW_FRAME },
+  });
+  await tick();
+  expect(map?.camera.center).toEqual(ROW_FRAME);
+
+  Object.assign(props, { ...station, route: null });
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+
+  props.coveredBottomPx = 422;
+  await tick();
+  expect(map?.camera).toEqual(RIDER_CAMERA);
+});
