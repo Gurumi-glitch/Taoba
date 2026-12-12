@@ -194,6 +194,7 @@
     "timetable",
     "search",
     "settings",
+    "pickedStop",
   ] as const;
   type Screen = (typeof SCREEN_NAMES)[number];
   const SCREENS: Record<Screen, { isOpen: () => boolean; clear: () => void }> =
@@ -203,6 +204,10 @@
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
       search: { isOpen: () => searchOpen, clear: clearSearch },
       settings: { isOpen: () => settingsOpen, clear: clearSettings },
+      pickedStop: {
+        isOpen: () => pickedStop !== null,
+        clear: () => (pickedStop = null),
+      },
     };
   let unders: { screen: Screen; under: Under }[] = [];
 
@@ -267,7 +272,7 @@
     cover("route");
     route = target;
     routeShown = null;
-    pickedStop = null;
+    leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
 
@@ -286,7 +291,7 @@
     route = null;
     routeShown = null;
     routeMap = null;
-    pickedStop = null;
+    leave("pickedStop");
   }
 
   function showDirection(id: RouteId): void {
@@ -636,7 +641,13 @@
 {/snippet}
 
 {#snippet stationHead()}
-  <StationHead {station} {rider} {backTo} onback={() => close("station")} />
+  <StationHead
+    {station}
+    {rider}
+    {backTo}
+    {layout}
+    onback={() => close("station")}
+  />
 {/snippet}
 
 {#snippet routeHead()}
@@ -645,6 +656,7 @@
       route={routeShown}
       target={route}
       onselect={showDirection}
+      {layout}
       onback={() => close("route")}
     />
   {/if}
@@ -683,7 +695,7 @@
     <TimetableView days={timetable.days} origin={timetable.origin} />
   {:else if route}
     {#if layout === "desktop"}
-      <RouteHead route={routeShown} target={route} onselect={showDirection} />
+      {@render routeHead()}
     {/if}
     <RouteView
       target={route}
@@ -727,7 +739,7 @@
       <SkeletonRows />
     {:else}
       {#if layout === "desktop"}
-        <StationHead {station} {rider} {backTo} />
+        {@render stationHead()}
       {/if}
       <StationView
         stopId={openStation}

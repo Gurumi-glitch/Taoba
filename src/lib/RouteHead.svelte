@@ -1,17 +1,20 @@
 <script lang="ts">
   import type { Route, RouteId } from "./bindings/ipc";
   import { directionOf, toward, type RouteTarget } from "./RouteView.svelte";
+  import type { Layout } from "./MapView.svelte";
   import ViewHead from "./ViewHead.svelte";
 
   let {
     route,
     target,
     onselect,
+    layout,
     onback,
   }: {
     route: Route | null;
     target: RouteTarget;
     onselect: (id: RouteId) => void;
+    layout?: Layout;
     onback?: () => void;
   } = $props();
 
@@ -31,7 +34,7 @@
   );
 </script>
 
-<ViewHead {backLabel} {onback} {title} {caption}>
+<ViewHead {backLabel} {layout} {onback} {title} {caption}>
   {#snippet lead()}
     <span class="tb-pill is-selected">{target.routeNo}</span>
   {/snippet}

@@ -1,27 +1,37 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import type { Layout } from "./MapView.svelte";
+
+  const DESKTOP_BACK_LABEL = "返回";
 
   let {
     backLabel,
+    layout = "phone",
     onback,
     title,
     caption = "",
     lead,
   }: {
     backLabel: string;
+    layout?: Layout;
     onback?: () => void;
     title: string;
     caption?: string;
     lead?: Snippet;
   } = $props();
+
+  const desktop = $derived(layout === "desktop");
+  const label = $derived(desktop ? DESKTOP_BACK_LABEL : backLabel);
+  const hint = $derived(desktop ? `${DESKTOP_BACK_LABEL}（Esc）` : undefined);
 </script>
 
-<div class="tb-viewhead" class:no-back={!onback}>
+<div class="tb-viewhead" class:no-back={!onback} class:desktop>
   {#if onback}
     <button
       class="tb-iconbtn"
       type="button"
-      aria-label={backLabel}
+      aria-label={label}
+      title={hint}
       onclick={onback}
     >
       <svg
@@ -49,6 +59,9 @@
 </div>
 
 <style>
+  .tb-viewhead.desktop {
+    padding-top: var(--space-2);
+  }
   .no-back {
     padding: var(--space-2) var(--space-4);
   }
