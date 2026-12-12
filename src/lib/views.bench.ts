@@ -27,7 +27,7 @@ async function showRoute(): Promise<void> {
     routeNo: route.number,
     backTo: station.name,
   };
-  render(RouteView, { props: { target, onback: () => {} } });
+  render(RouteView, { props: { target } });
   await screen.findAllByText(FIRST_STOP);
   cleanup();
   clearMocks();

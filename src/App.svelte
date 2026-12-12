@@ -26,6 +26,8 @@
     Point,
     PoleId,
     Priority,
+    Route,
+    RouteId,
     RouteStop,
     Station,
     StopId,
@@ -46,6 +48,7 @@
   } from "./lib/MapView.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
+  import RouteHead from "./lib/RouteHead.svelte";
   import RouteView, { type RouteTarget } from "./lib/RouteView.svelte";
   import type { RouteMap } from "./lib/routeMap";
   import SearchResults from "./lib/SearchResults.svelte";
@@ -71,9 +74,8 @@
   let station = $state<Station | null>(null);
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
-  type OpenedRoute = RouteTarget & { fromStop?: StopId };
-
-  let route = $state<OpenedRoute | null>(null);
+  let route = $state<RouteTarget | null>(null);
+  let routeShown = $state.raw<Route | null>(null);
   let routeMap = $state.raw<RouteMap | null>(null);
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
@@ -232,16 +234,18 @@
     if (under) void restore(under);
   }
 
-  function openRoute(target: OpenedRoute): void {
+  function openRoute(target: RouteTarget): void {
     if (!route) underRoute = snapshot();
     route = target;
+    routeShown = null;
     pickedStop = null;
-    sheetStop = "half";
+    void restore({ sheet: "half", scrollTop: 0 });
   }
 
   function leaveRoute(): Under | null {
     const under = route ? underRoute : null;
     route = null;
+    routeShown = null;
     routeMap = null;
     pickedStop = null;
     underRoute = null;
@@ -251,6 +255,10 @@
   function closeRoute(): void {
     const under = leaveRoute();
     if (under) void restore(under);
+  }
+
+  function showDirection(id: RouteId): void {
+    if (route) route = { ...route, routeId: id };
   }
 
   function openSettings(): void {
@@ -331,7 +339,8 @@
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
   const sheetHead = $derived.by(() => {
     if (settingsOpen) return settingsHead;
-    if (showSearch || route) return undefined;
+    if (showSearch) return undefined;
+    if (route) return routeHead;
     return stationOpen ? stationHead : tabs;
   });
 
@@ -636,6 +645,17 @@
   <StationHead {station} {rider} {backTo} onback={closeStation} />
 {/snippet}
 
+{#snippet routeHead()}
+  {#if route}
+    <RouteHead
+      route={routeShown}
+      target={route}
+      onselect={showDirection}
+      onback={closeRoute}
+    />
+  {/if}
+{/snippet}
+
 {#snippet content()}
   {#if showSearch}
     <SearchResults
@@ -653,9 +673,12 @@
     {/if}
     <Settings {appearance} onchoose={chooseAppearance} />
   {:else if route}
+    {#if layout === "desktop"}
+      <RouteHead route={routeShown} target={route} onselect={showDirection} />
+    {/if}
     <RouteView
       target={route}
-      onback={closeRoute}
+      bind:shown={routeShown}
       bind:map={routeMap}
       {isStarred}
       onstar={toggleStar}
@@ -673,8 +696,8 @@
         favorites={saved}
         {rider}
         onopen={openStationAt}
-        onroute={({ routeGroup, routeId, routeNo }) =>
-          openRoute({ routeGroup, routeId, routeNo, backTo })}
+        onroute={({ routeGroup, routeId, routeNo, stopId }) =>
+          openRoute({ routeGroup, routeId, routeNo, backTo, fromStop: stopId })}
         onremove={removeMissing}
         {isStarred}
         onstar={toggleStar}
