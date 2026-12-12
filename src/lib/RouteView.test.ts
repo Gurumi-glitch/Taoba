@@ -298,55 +298,16 @@ test("says updates failed after 60 s, and 立即更新 fetches at once", async (
   expect(routeCalls).toBe(calls + 1);
 });
 
-test("each Stop has a star, pressed where the route is a Favorite", async () => {
-  const onstar = vi.fn();
-  render(RouteView, {
-    props: {
-      target,
-      isStarred: (t: { routeId: string; stopId: string }) =>
-        t.routeId === "LHY30101" && t.stopId === "內壢國中",
-      onstar,
-    },
-  });
-
-  await screen.findByText("中原");
-  const stars = screen.getAllByRole("button", { name: /最愛/ });
-  expect(stars.map((b) => b.getAttribute("aria-pressed"))).toEqual([
-    "false",
-    "false",
-    "true",
-    "false",
-    "false",
-  ]);
-  expect(stars[0]?.getAttribute("aria-label")).toBe("把 1 加入最愛");
-  const second = screen.getAllByRole("button", { name: "把 1 加入最愛" })[1];
-  if (!second) throw new Error("no second star");
-  await fireEvent.click(second);
-  expect(onstar).toHaveBeenCalledWith({
-    routeGroup: "LHY30101,LHY30102",
-    routeId: "LHY30101",
-    stopId: "中壢工業區",
-  });
-});
-
-test("tapping a Stop row picks that Stop, its star only stars", async () => {
+test("a Stop row has no star; tapping it picks that Stop", async () => {
   const onstop = vi.fn();
-  const onstar = vi.fn();
-  render(RouteView, {
-    props: { target, onstar, onstop },
-  });
+  render(RouteView, { props: { target, onstop } });
 
   await fireEvent.click(
     await screen.findByRole("button", { name: /內壢國中/ }),
   );
-  expect(onstop).toHaveBeenCalledWith(go.stops[2]);
 
-  onstop.mockClear();
-  const stars = screen.getAllByRole("button", { name: "把 1 加入最愛" });
-  if (!stars[2]) throw new Error("no third star");
-  await fireEvent.click(stars[2]);
-  expect(onstar).toHaveBeenCalledOnce();
-  expect(onstop).not.toHaveBeenCalled();
+  expect(onstop).toHaveBeenCalledWith(go.stops[2]);
+  expect(screen.queryByRole("button", { name: /最愛/ })).toBeNull();
 });
 
 test("shows today's first and last bus of the shown Direction, asked once", async () => {

@@ -604,6 +604,20 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
   expect(sheet.style.height).toBe("var(--sheet-half)");
 });
 
+test("a route's Stop rows carry no star", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
+  const sheet = screen.getByRole("region", { name: "路線 T105" });
+  await within(sheet).findByRole("button", { name: /^桃園火車站/ });
+
+  expect(within(sheet).queryByRole("button", { name: /最愛/ })).toBeNull();
+});
+
 test("picking a Stop from a full sheet lowers it to half", async () => {
   render(App);
   await fireEvent.click(

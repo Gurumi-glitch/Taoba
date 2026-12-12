@@ -683,8 +683,6 @@
       target={route}
       bind:shown={routeShown}
       bind:map={routeMap}
-      {isStarred}
-      onstar={toggleStar}
       onstop={pickStop}
       ontimetable={openTimetable}
     />
