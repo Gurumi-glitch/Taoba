@@ -592,6 +592,17 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_same_vehicle_read_again_on_a_later_loop_has_not_slipped() {
+        let check = check_after_reads(&[
+            ("2026-12-10T16:40:14", "7分"),
+            ("2026-12-10T18:00:14", "10分"),
+        ])
+        .await;
+
+        assert_eq!(check["slip"], Value::Null);
+    }
+
+    #[tokio::test]
     async fn a_vehicle_back_to_minutes_after_arriving_has_slipped() {
         let check = check_after_reads(&[
             ("2026-12-10T16:40:14", "7分"),
@@ -655,6 +666,31 @@ mod tests {
     #[tokio::test]
     async fn a_vehicle_that_moved_50_m_is_not_stalled() {
         let check = check_after_moving("2026-12-10T16:44:12", 50.5, 11).await;
+
+        assert_eq!(check["stalledMinutes"], Value::Null);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_read_still_up_to_5_minutes_apart_stays_stalled() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        let mut route = Value::Null;
+        for at in [
+            "2026-12-10T16:40:14",
+            "2026-12-10T16:44:14",
+            "2026-12-10T16:49:14",
+        ] {
+            let live = route_1_at(at, |live| eal_0575(live)["posAgeS"] = json!(0));
+            answer_route(&site, &live).await;
+            route = to_route(&app, ROUTE_1).await.unwrap();
+        }
+
+        assert_eq!(go_check(&route, 15)["stalledMinutes"], 9);
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_read_still_again_an_hour_later_is_not_stalled() {
+        let check = check_after_moving("2026-12-10T17:40:14", 0.0, 11).await;
 
         assert_eq!(check["stalledMinutes"], Value::Null);
     }

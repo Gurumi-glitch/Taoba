@@ -26,6 +26,7 @@ use std::{
 const SLIP_FLOOR_MIN: i64 = 2;
 const STILL_M: f64 = 50.0;
 const STALL_FLOOR_S: i64 = 180;
+const UNWATCHED_AFTER_S: i64 = 300;
 
 #[derive(Default)]
 pub struct Checks {
@@ -42,6 +43,7 @@ struct Standstill {
     after_stop: u32,
     position: Point,
     since: SiteTime,
+    seen: SiteTime,
 }
 
 #[derive(PartialEq, Eq, Hash)]
@@ -52,6 +54,7 @@ struct TripKey {
 
 struct Trip {
     plate: Option<String>,
+    seen: SiteTime,
     reads: Vec<Read>,
 }
 
@@ -155,18 +158,22 @@ impl Memory {
             self.standing.remove(&vehicle.plate);
             return None;
         };
-        let still = self.standing.get(&vehicle.plate).filter(|s| {
-            s.after_stop == after_stop && s.position.metres_to(vehicle.position) < STILL_M
+        let still = self.standing.get_mut(&vehicle.plate).filter(|s| {
+            s.after_stop == after_stop
+                && s.position.metres_to(vehicle.position) < STILL_M
+                && !unwatched(s.seen, at)
         });
         let Some(still) = still else {
             let start = Standstill {
                 after_stop,
                 position: vehicle.position,
                 since: reported,
+                seen: at,
             };
             self.standing.insert(vehicle.plate.clone(), start);
             return None;
         };
+        still.seen = at;
         let seconds = reported.since(still.since);
         if seconds < STALL_FLOOR_S {
             return None;
@@ -185,18 +192,27 @@ impl Memory {
         }
         let trip = self.trips.entry(key).or_insert_with(|| Trip {
             plate: stop.vehicle_plate.clone(),
+            seen: at,
             reads: Vec::new(),
         });
-        if trip.plate != stop.vehicle_plate || trip.starts_new_trip(&stop.eta) {
+        if unwatched(trip.seen, at)
+            || trip.plate != stop.vehicle_plate
+            || trip.starts_new_trip(&stop.eta)
+        {
             trip.plate.clone_from(&stop.vehicle_plate);
             trip.reads.clear();
         }
+        trip.seen = at;
         trip.add(Read {
             at,
             eta: stop.eta.clone(),
         });
         Some(trip)
     }
+}
+
+fn unwatched(seen: SiteTime, at: SiteTime) -> bool {
+    at.since(seen) > UNWATCHED_AFTER_S
 }
 
 impl Trip {
