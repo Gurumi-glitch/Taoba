@@ -13,7 +13,9 @@ site sends them.
 
 - 附近 lists the Stations within 300 m of you, each with its next bus.
 - A Station shows every route that stops there with its ETA.
-- The route view draws a route's line, its Stops and its buses on the map.
+- The route view draws a route's line, its Stops and its buses on the map,
+  and shows today's first and last bus. Its timetable lists today's and
+  tomorrow's departures from the first Stop.
 - 最愛 keeps the routes you save at a Station, and the app opens on them.
 - Search finds routes by number or name and Stations by name, treats 台 and
   臺 as the same character, and keeps the searches a rider opened.
@@ -22,6 +24,7 @@ site sends them.
   more later, or when the bus moved less than 50 m in 3 minutes. The Evidence
   panel under the row shows the bus, its position and the age of the data.
 - A cancelled trip and 今日停駛 show on the row with the operator's reason.
+- 設定 > 外觀 follows the system's dark mode or stays light or dark.
 - The app keeps every map tile it draws, so an area you viewed once draws
   again without a network.
 
