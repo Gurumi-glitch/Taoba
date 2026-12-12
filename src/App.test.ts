@@ -444,7 +444,9 @@ test("a Station raises the sheet, a route lowers it to half", async () => {
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
   expect(sheet.style.height).toBe("var(--sheet-station)");
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
     "var(--sheet-half)",
   );
@@ -461,7 +463,9 @@ test("picking a Stop from a full sheet lowers it to half", async () => {
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   const sheet = screen.getByRole("region", { name: "路線 T105" });
   await fireEvent.click(screen.getByRole("button", { name: "展開面板" }));
   expect(sheet.style.height).toBe("var(--sheet-full)");
@@ -695,7 +699,9 @@ test("tapping a route number opens its route in the sheet, and back returns", as
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
 
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
 
   expect(screen.getByRole("region", { name: "路線 T105" })).toBeTruthy();
   expect(
@@ -723,7 +729,7 @@ test("back from a route while offline, the Station keeps its data age", async ()
   );
   await vi.advanceTimersByTimeAsync(0);
   stationFailure = { kind: "offline", message: "沒有網路連線" };
-  await fireEvent.click(screen.getByRole("button", { name: "T105" }));
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
   await vi.advanceTimersByTimeAsync(180_000);
 
   await fireEvent.click(
@@ -1000,10 +1006,10 @@ test("opens on 最愛 when a Favorite is saved", async () => {
   expect(asked("nearby")).toBe(false);
 });
 
-test("tapping a 最愛 row opens it in place on 最愛, and again closes it", async () => {
+test("tapping a 最愛 ETA opens its evidence in place on 最愛, and again closes it", async () => {
   saved = [T105_AT_13209];
   render(App);
-  const opener = await screen.findByRole("button", { name: /往 桃園區公所/ });
+  const opener = await screen.findByRole("button", { name: /看證據/ });
 
   await fireEvent.click(opener);
 
@@ -1235,7 +1241,9 @@ test("Esc walks back Route, then Station, to Home", async () => {
   await fireEvent.click(
     await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 
   await pressEsc();
@@ -1261,7 +1269,9 @@ test("back restores the sheet and scroll of the screen under it", async () => {
   );
   await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
   list.scrollTop = 80;
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   list.scrollTop = 0;
 
   await pressEsc();
@@ -1335,7 +1345,9 @@ test("on Android back walks the stack, and at Home the system takes it", async (
   await fireEvent.click(
     screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
   );
-  await fireEvent.click(await screen.findByRole("button", { name: "T105" }));
+  await fireEvent.click(
+    await screen.findByText("T105", { selector: ".tb-pill" }),
+  );
   await screen.findByRole("heading", { name: "往 桃園區公所" });
 
   await androidBack();

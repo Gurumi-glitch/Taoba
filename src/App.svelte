@@ -48,6 +48,7 @@
   import SkeletonRows from "./lib/SkeletonRows.svelte";
   import Sheet, { type Stop } from "./lib/Sheet.svelte";
   import type { StarTarget } from "./lib/Star.svelte";
+  import StationHead from "./lib/StationHead.svelte";
   import StationView from "./lib/StationView.svelte";
 
   const DESKTOP_PANEL_PX = 400;
@@ -65,7 +66,9 @@
   let station = $state<Station | null>(null);
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
-  let route = $state<RouteTarget | null>(null);
+  type OpenedRoute = RouteTarget & { fromStop?: StopId };
+
+  let route = $state<OpenedRoute | null>(null);
   let routeMap = $state.raw<RouteMap | null>(null);
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
@@ -213,7 +216,7 @@
     if (under) void restore(under);
   }
 
-  function openRoute(target: RouteTarget): void {
+  function openRoute(target: OpenedRoute): void {
     if (!route) underRoute = snapshot();
     route = target;
     pickedStop = null;
@@ -288,6 +291,10 @@
 
   const viewOpen = $derived(routeOpen || stationOpen);
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
+  const sheetHead = $derived.by(() => {
+    if (showSearch || route) return undefined;
+    return stationOpen ? stationHead : tabs;
+  });
 
   function openStationFromMap(id: StopId): void {
     if (showSearch) void openFromSearch(() => openStationAt(id));
@@ -528,6 +535,10 @@
   </div>
 {/snippet}
 
+{#snippet stationHead()}
+  <StationHead {station} {rider} {backTo} onback={closeStation} />
+{/snippet}
+
 {#snippet content()}
   {#if showSearch}
     <SearchResults
@@ -583,12 +594,19 @@
     {:else if openStation === null}
       <SkeletonRows />
     {:else}
+      {#if layout === "desktop"}
+        <StationHead {station} {rider} {backTo} />
+      {/if}
       <StationView
         stopId={openStation}
-        onback={layout === "phone" ? closeStation : undefined}
-        {backTo}
-        onroute={({ routeGroup, routeId, routeNo }, stationName) =>
-          openRoute({ routeGroup, routeId, routeNo, backTo: stationName })}
+        onroute={({ routeGroup, routeId, routeNo, stopId }, stationName) =>
+          openRoute({
+            routeGroup,
+            routeId,
+            routeNo,
+            backTo: stationName,
+            fromStop: stopId,
+          })}
         bind:shown={station}
         bind:updatedAt={stationUpdatedAt}
         bind:selected={pole}
@@ -637,7 +655,7 @@
       bind:stop={sheetStop}
       bind:height={sheetHeight}
       bind:scroller={sheetList}
-      head={!showSearch && !viewOpen ? tabs : undefined}
+      head={sheetHead}
     >
       {@render content()}
     </Sheet>
