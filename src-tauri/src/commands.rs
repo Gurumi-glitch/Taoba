@@ -3095,8 +3095,8 @@ mod tests {
         let clock = Arc::clone(&rig.clock);
         let arrivals = move |_: &wiremock::Request| {
             let s = clock.now().as_secs();
-            let mut answer = sample("stopArrivals_spot_13209.json");
-            answer["server_time"] = json!(format!("2026-12-10T18:{:02}:{:02}", s / 60, s % 60));
+            let server_time = format!("2026-12-10T18:{:02}:{:02}", s / 60, s % 60);
+            let answer = station_101_waits_for(&server_time, "27分");
             ResponseTemplate::new(200).set_body_json(answer)
         };
         Mock::given(method("POST"))
@@ -3182,27 +3182,26 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
-    async fn tap_9_routes(rig: &Rig) {
-        for group in 0..9 {
-            let group = RouteGroup(format!("R{group}"));
-            route(
-                rig.app.state(),
-                rig.app.state(),
-                rig.app.state(),
-                group,
-                TAP,
-            )
-            .await
-            .unwrap();
-        }
-    }
-
     #[tokio::test]
     async fn a_station_refresh_never_waits_for_trip_changes() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
+        let refreshes = async {
+            for group in 0..9 {
+                let group = RouteGroup(format!("R{group}"));
+                route(
+                    rig.app.state(),
+                    rig.app.state(),
+                    rig.app.state(),
+                    group,
+                    TAP,
+                )
+                .await
+                .unwrap();
+            }
+        };
 
-        side_by_side(&rig.clock, tap_9_routes(&rig), open_13209_after_1_s(&rig)).await;
+        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
 
         assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
         assert_eq!(rig.times_at(SCH_CHANGE), [0]);
@@ -3212,7 +3211,22 @@ mod tests {
     async fn trip_changes_skipped_for_no_slot_are_asked_on_the_next_refresh() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        side_by_side(&rig.clock, tap_9_routes(&rig), open_13209_after_1_s(&rig)).await;
+        let refreshes = async {
+            for group in 0..9 {
+                let group = RouteGroup(format!("R{group}"));
+                route(
+                    rig.app.state(),
+                    rig.app.state(),
+                    rig.app.state(),
+                    group,
+                    TAP,
+                )
+                .await
+                .unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
         let refresh = async {
             rig.sleep_s(60).await;
             let stop = StopId("13209".to_owned());
