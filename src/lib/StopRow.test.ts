@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, test, vi } from "vitest";
 import type { Check, Eta, Row } from "./bindings/ipc";
-import { freshnessOf, type Freshness } from "./EtaCell.svelte";
+import { freshnessOf } from "./EtaCell.svelte";
 import StopRow from "./StopRow.svelte";
 
 type Case = {
@@ -108,7 +108,7 @@ test.each([
   };
   const { container } = render(StopRow, {
     row: rowWith(eta),
-    freshness: "fresh",
+    ageS: 0,
     onroute: () => {},
   });
 
@@ -122,7 +122,7 @@ test.each(cases)(
   ({ eta, big, bigClass, sub, state }) => {
     const { container } = render(StopRow, {
       row: rowWith(eta),
-      freshness: "fresh",
+      ageS: 0,
       onroute: () => {},
     });
 
@@ -139,65 +139,44 @@ test.each(cases)(
 
 type AgedCase = {
   eta: Eta;
-  freshness: Freshness;
+  ageS: number;
   big: string;
   sub: string | null;
-  state: "is-aging" | "is-sched" | "is-idle";
+  state: "is-stale" | "is-sched" | "is-idle";
 };
 
 const agedCases: AgedCase[] = [
   {
     eta: { kind: "minutes", value: 6 },
-    freshness: "aging",
+    ageS: 61,
     big: "6 分",
-    sub: "未核對",
-    state: "is-aging",
+    sub: "61 秒前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "arriving" },
-    freshness: "aging",
+    ageS: 61,
     big: "即將進站",
-    sub: "未核對",
-    state: "is-aging",
+    sub: "61 秒前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "atStop" },
-    freshness: "aging",
+    ageS: 300,
     big: "進站中",
-    sub: "未核對",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "minutes", value: 6 },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "arriving" },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
-  },
-  {
-    eta: { kind: "atStop" },
-    freshness: "stale",
-    big: "—",
-    sub: "資料過舊",
-    state: "is-aging",
+    sub: "5 分鐘前的資料",
+    state: "is-stale",
   },
   {
     eta: { kind: "scheduled", hour: 16, minute: 3 },
-    freshness: "stale",
+    ageS: 301,
     big: "16:03",
     sub: "班表．尚未發車",
     state: "is-sched",
   },
   {
     eta: { kind: "lastBusGone" },
-    freshness: "stale",
+    ageS: 301,
     big: "末班已過",
     sub: null,
     state: "is-idle",
@@ -205,19 +184,38 @@ const agedCases: AgedCase[] = [
 ];
 
 test.each(agedCases)(
-  "$eta.kind on $freshness data shows $big",
-  ({ eta, freshness, big, sub, state }) => {
+  "$eta.kind on data $ageS s old shows $big",
+  ({ eta, ageS, big, sub, state }) => {
     const { container } = render(StopRow, {
       row: rowWith(eta),
-      freshness,
+      ageS,
       onroute: () => {},
     });
 
     const etaBox = container.querySelector(".tb-eta");
     expect(etaBox?.classList.contains(state)).toBe(true);
-    expect(etaBox?.querySelector(".tb-badge")).toBeNull();
-    expect(etaBox?.querySelector(".tb-eta-big")?.textContent).toBe(big);
+    expect(etaBox?.querySelector(".tb-eta-big, .tb-badge")?.textContent).toBe(
+      big,
+    );
     expect(etaBox?.querySelector(".tb-eta-sub")?.textContent ?? null).toBe(sub);
+  },
+);
+
+test.each([
+  { eta: { kind: "minutes", value: 6 } },
+  { eta: { kind: "arriving" } },
+  { eta: { kind: "atStop" } },
+] satisfies { eta: Eta }[])(
+  "$eta.kind on data over 5 min old shows only a skeleton",
+  ({ eta }) => {
+    const { container } = render(StopRow, {
+      row: rowWith(eta),
+      ageS: 301,
+      onroute: () => {},
+    });
+
+    expect(container.querySelector(".tb-eta")).toBeNull();
+    expect(container.querySelector(".tb-skel.is-eta")).not.toBeNull();
   },
 );
 
@@ -233,7 +231,7 @@ test.each([
 test("tapping the route number opens that route", async () => {
   const onroute = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute });
+  render(StopRow, { row, ageS: 0, onroute });
 
   await fireEvent.click(screen.getByRole("button", { name: "1" }));
 
@@ -328,7 +326,7 @@ test.each(checkedCases)(
     const { container } = render(StopRow, {
       row: rowWith(eta),
       check,
-      freshness: "fresh",
+      ageS: 0,
       onroute: () => {},
     });
 
@@ -345,7 +343,7 @@ test("tapping the row toggles its Evidence panel", async () => {
   const ontoggle = vi.fn();
   render(StopRow, {
     row: rowWith({ kind: "minutes", value: 5 }),
-    freshness: "fresh",
+    ageS: 0,
     onroute: () => {},
     ontoggle,
     open: true,
@@ -364,7 +362,7 @@ test("tapping the row toggles its Evidence panel", async () => {
 test("a row not saved offers 加入最愛 and tapping the star saves it", async () => {
   const onstar = vi.fn();
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute: () => {}, onstar });
+  render(StopRow, { row, ageS: 0, onroute: () => {}, onstar });
 
   const star = screen.getByRole("button", {
     name: `把 ${row.routeNo} 加入最愛`,
@@ -379,7 +377,7 @@ test("a saved row's star is pressed and says 從最愛移除", () => {
   const row = rowWith({ kind: "minutes", value: 5 });
   render(StopRow, {
     row,
-    freshness: "fresh",
+    ageS: 0,
     onroute: () => {},
     starred: true,
     onstar: () => {},
@@ -393,7 +391,7 @@ test("a saved row's star is pressed and says 從最愛移除", () => {
 
 test("a row without onstar has no star", () => {
   const row = rowWith({ kind: "minutes", value: 5 });
-  render(StopRow, { row, freshness: "fresh", onroute: () => {} });
+  render(StopRow, { row, ageS: 0, onroute: () => {} });
 
   expect(screen.queryByRole("button", { name: /最愛/ })).toBeNull();
 });

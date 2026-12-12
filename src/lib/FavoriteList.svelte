@@ -182,6 +182,7 @@
       updatedAt={live.answeredAtMs}
       now={now()}
       error={live.error}
+      loading={live.loading}
       onretry={() => live.retry()}
     />
   {/if}
@@ -207,7 +208,7 @@
           : checkOf(row)}
       <StopRow
         {row}
-        freshness={live.freshness}
+        ageS={live.elapsedS}
         {onroute}
         check={found.check}
         aging={found.aging}

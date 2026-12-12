@@ -243,11 +243,18 @@ describe("when updates fail", () => {
   };
 
   let fail: CommandError | null = null;
+  let answer: Station = STATION;
+  let hang = false;
 
   beforeEach(() => {
     vi.useFakeTimers();
     fail = null;
-    mockIPC(() => (fail ? Promise.reject(fail) : STATION));
+    answer = STATION;
+    hang = false;
+    mockIPC(() => {
+      if (hang) return new Promise(() => {});
+      return fail ? Promise.reject(fail) : answer;
+    });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -310,26 +317,26 @@ describe("when updates fail", () => {
     expect(etaOf(container, "1")?.classList.contains("is-live")).toBe(true);
   });
 
-  test("turns the header orange and fades countdowns after 60 s", async () => {
+  test("turns the header orange and greys countdowns with their age after 60 s", async () => {
     const container = await openThenFail(UNAVAILABLE);
 
     await advance(61);
 
     expect(barTexts(container)).toEqual([
       "公車網站暫時沒有回應",
-      "顯示 1 分鐘前的資料",
+      "顯示 61 秒前的資料",
       "立即更新",
     ]);
-    expect(etaOf(container, "1")?.classList.contains("is-aging")).toBe(true);
-    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+    expect(etaOf(container, "1")?.classList.contains("is-stale")).toBe(true);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "61 秒前的資料"]);
     expect(etaOf(container, "101")?.classList.contains("is-sched")).toBe(true);
   });
 
-  test("replaces countdowns with 資料過舊 after 5 min", async () => {
+  test("shows only skeleton rows after 5 min", async () => {
     const container = await openThenFail(OFFLINE);
 
     await advance(300);
-    expect(etaTexts(container, "1")).toEqual(["6 分", "未核對"]);
+    expect(etaTexts(container, "1")).toEqual(["6 分", "5 分鐘前的資料"]);
 
     await advance(1);
     expect(barTexts(container)).toEqual([
@@ -337,8 +344,41 @@ describe("when updates fail", () => {
       "顯示 5 分鐘前的資料",
       "立即更新",
     ]);
-    expect(etaTexts(container, "1")).toEqual(["—", "資料過舊"]);
-    expect(etaTexts(container, "101")).toEqual(["16:03", "班表．尚未發車"]);
+    expect(container.querySelector(".tb-row")).toBeNull();
+    expect(screen.getByText("超過 5 分鐘沒更新的不顯示時間")).toBeTruthy();
+    expect(screen.getByLabelText("載入中")).toBeTruthy();
+  });
+
+  test("an old answer stays grey with its age while the next fetch runs", async () => {
+    answer = { ...STATION, ageS: 90 };
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
+    await advance(0);
+    expect(screen.getByText("顯示 90 秒前的資料")).toBeTruthy();
+
+    hang = true;
+    await advance(20);
+
+    const status = container.querySelector(".tb-status");
+    expect(status?.classList.contains("is-stale")).toBe(true);
+    expect(status?.classList.contains("is-loading")).toBe(true);
+    expect(status?.textContent?.trim()).toBe("顯示 110 秒前的資料，更新中");
+    expect(etaTexts(container, "1")).toEqual(["6 分", "110 秒前的資料"]);
+  });
+
+  test("shows 更新中 and skeleton rows until the first answer", async () => {
+    hang = true;
+    const { container } = render(StationView, {
+      onroute: () => {},
+      stopId: "4856",
+    });
+    await advance(0);
+
+    expect(container.querySelector(".tb-status.is-loading")).not.toBeNull();
+    expect(screen.getByText("更新中")).toBeTruthy();
+    expect(screen.getByLabelText("載入中")).toBeTruthy();
   });
 
   test("says a format change is not retried", async () => {

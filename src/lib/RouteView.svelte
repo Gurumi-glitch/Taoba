@@ -26,6 +26,7 @@
     type RouteMap,
   } from "./routeMap";
   import Star, { type StarTarget } from "./Star.svelte";
+  import SkeletonRows from "./SkeletonRows.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
 
@@ -186,6 +187,7 @@
         updatedAt={live.answeredAtMs}
         now={now()}
         error={live.error}
+        loading={live.loading}
         onretry={() => live.retry()}
       />
     </div>
@@ -202,7 +204,7 @@
             </span>
             <EtaCell
               eta={item.stop.eta}
-              freshness={live.freshness}
+              ageS={live.elapsedS}
               check={item.stop.check}
               aging={item.aging}
             />
@@ -227,7 +229,7 @@
       {/if}
     {/each}
   {:else if !live.error}
-    <p class="body-sm muted message">…</p>
+    <SkeletonRows />
   {/if}
 </div>
 
@@ -276,9 +278,5 @@
     color: inherit;
     text-align: left;
     cursor: pointer;
-  }
-  .message {
-    margin: 0;
-    padding: var(--space-4);
   }
 </style>
