@@ -275,6 +275,13 @@ the reviewer checks the diff against it.
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
   read its reason.
+- A permit, slot or lock (a `Semaphore`, a request slot) held across a wait,
+  so a higher-priority caller queued behind it inherits the holder's wait.
+  Clippy rejects only Mutex and RwLock guards; share the work in flight as
+  `Client::ask_once` does.
+- A `catch` that rethrows, leaving a loading state on screen forever. The
+  gate catches only the one-line `if (!isCommandError(x)) throw`; every
+  rejection ends the loading state.
 
 ## Performance
 
