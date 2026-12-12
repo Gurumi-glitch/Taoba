@@ -185,7 +185,10 @@ async function openRoute1(shown) {
   await shown.page.locator(STATION_13209_ROW).click();
   const pill = shown.page.getByRole("button", { name: "1", exact: true });
   await pill.first().click();
-  await shown.page.locator(".tb-bus.chip").first().waitFor();
+  await shown.page
+    .locator(".tb-bus.chip")
+    .first()
+    .waitFor({ state: "attached" });
   await settle(shown, since);
 }
 
