@@ -128,18 +128,13 @@
   let map: Map | undefined = $state();
   let loaded = $state(false);
   let failed = $state(false);
-  let padded: { top: number; bottom: number } | null = null;
-  type Camera = { center: LngLatLike; zoom: number };
-  let framed: { key: string; coveredBottomPx: number | null } | null = null;
+  type Camera = { center: LngLatLike; zoom: number; offset: [number, number] };
+  let framed: string | null = null;
   let beforeFrame: Camera | null = null;
   let leftFrames: { key: string; camera: Camera }[] = [];
   let riderMovedRow: string | null = null;
   let locating = false;
-  let movedTo: {
-    stop: PickedStop;
-    coveredBottomPx: number;
-    frame: string;
-  } | null = null;
+  let movedTo: PickedStop | null = null;
 
   $effect(() => {
     try {
@@ -233,44 +228,60 @@
   const framesRow = $derived(open.kind !== "route" && !!route?.bounds);
 
   $effect(() => {
+    map?.setPadding({
+      top: SEARCH_BOX_BOTTOM_PX[layout],
+      right: 0,
+      bottom: 0,
+      left: 0,
+    });
+  });
+
+  $effect(() => {
     if (riderMovedRow !== route?.row) riderMovedRow = null;
-    if (!map || !hasRoomForMark()) return;
-    const top = SEARCH_BOX_BOTTOM_PX[layout];
-    if (padded?.top !== top || padded.bottom !== coveredBottomPx) {
-      padded = { top, bottom: coveredBottomPx };
-      map.setPadding({ top, right: 0, bottom: coveredBottomPx, left: 0 });
-    }
-    if (riderMovedRow) return;
+    if (!map || riderMovedRow) return;
     if (!frameBox) {
       if (open.kind === "route") return;
-      if (beforeFrame) map.jumpTo(beforeFrame);
+      if (beforeFrame) moveTo(map, beforeFrame);
       beforeFrame = null;
       framed = null;
       leftFrames = [];
       return;
     }
-    if (framed?.key === frameKey) {
-      const pinned = framed.coveredBottomPx === null;
-      if (pinned || framed.coveredBottomPx === coveredBottomPx) return;
-    } else if (returnToLeftFrame(map)) {
-      return;
-    }
+    if (framed === frameKey || returnToLeftFrame(map)) return;
+    frameOnce(map, frameBox);
+  });
+
+  function frameOnce(at: Map, box: NonNullable<RouteMap["bounds"]>): void {
+    const left = framed;
+    framed = frameKey;
+    if (!hasRoomForMark()) return;
+    const frame = FRAME_PADDING_PX[layout];
+    const bottom = frame + coveredNow();
     const options = {
-      padding: FRAME_PADDING_PX[layout],
+      padding: { top: frame, right: frame, bottom, left: frame },
       maxZoom: framesPoles ? POLE_SPREAD_ZOOM : DEFAULT_FRAME_ZOOM,
       animate: false,
     };
-    if (!map.cameraForBounds(frameBox, options)) return;
-    beforeFrame ??= cameraOf(map);
-    if (framed && framed.key !== frameKey) {
-      leftFrames.push({ key: framed.key, camera: cameraOf(map) });
-    }
-    framed = { key: frameKey, coveredBottomPx };
-    map.fitBounds(frameBox, options);
-  });
+    if (!at.cameraForBounds(box, options)) return;
+    beforeFrame ??= cameraOf(at);
+    if (left) leftFrames.push({ key: left, camera: cameraOf(at) });
+    at.fitBounds(box, options);
+  }
+
+  function coveredNow(): number {
+    return untrack(() => coveredBottomPx);
+  }
 
   function cameraOf(at: Map): Camera {
-    return { center: at.getCenter(), zoom: at.getZoom() };
+    return { center: at.getCenter(), zoom: at.getZoom(), offset: [0, 0] };
+  }
+
+  function aboveSheet(center: LngLatLike, zoom: number): Camera {
+    return { center, zoom, offset: [0, -coveredNow() / 2] };
+  }
+
+  function moveTo(at: Map, camera: Camera): void {
+    at.easeTo({ ...camera, duration: 0 });
   }
 
   function returnToLeftFrame(at: Map): boolean {
@@ -278,34 +289,27 @@
     const left = leftFrames[i];
     if (!left) return false;
     leftFrames = leftFrames.slice(0, i);
-    framed = { key: frameKey, coveredBottomPx: null };
-    at.jumpTo(left.camera);
+    framed = frameKey;
+    moveTo(at, left.camera);
     return true;
   }
 
   $effect(() => {
-    if (!map || !picked || !hasRoomForMark()) return;
-    const same = movedTo?.stop === picked;
-    if (same && movedTo?.frame !== frameKey) return;
-    if (same && movedTo?.coveredBottomPx === coveredBottomPx) return;
-    movedTo = { stop: picked, coveredBottomPx, frame: frameKey };
+    if (!map || !picked || movedTo === picked) return;
+    movedTo = picked;
+    if (!hasRoomForMark()) return;
     const { lon, lat } = picked.position;
-    map.jumpTo({
-      center: [lon, lat],
-      zoom: Math.max(map.getZoom(), DEFAULT_FRAME_ZOOM),
-    });
+    const zoom = Math.max(map.getZoom(), DEFAULT_FRAME_ZOOM);
+    moveTo(map, aboveSheet([lon, lat], zoom));
   });
 
   $effect(() => {
-    const camera = {
-      center: [focus.lon, focus.lat] satisfies LngLatLike,
-      zoom: NEARBY_RADIUS_ZOOM,
-    };
+    const camera = aboveSheet([focus.lon, focus.lat], NEARBY_RADIUS_ZOOM);
     if (beforeFrame && !locating) {
       beforeFrame = camera;
       return;
     }
-    map?.jumpTo(camera);
+    if (map) moveTo(map, camera);
     if (!locating) return;
     beforeFrame = null;
     if (untrack(() => framesRow))
@@ -327,7 +331,7 @@
 
   function hasRoomForMark(): boolean {
     const top = SEARCH_BOX_BOTTOM_PX[layout];
-    return container.clientHeight - top - coveredBottomPx >= POLE_MARKER_PX;
+    return container.clientHeight - top - coveredNow() >= POLE_MARKER_PX;
   }
 
   $effect(() => {

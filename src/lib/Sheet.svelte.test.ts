@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { createRawSnippet } from "svelte";
+import { createRawSnippet, tick } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import Sheet, { type Stop } from "./Sheet.svelte";
 
@@ -9,7 +9,6 @@ const STOP_PX: Record<string, number> = {
   "var(--sheet-station)": 704,
   "var(--sheet-full)": 764,
 };
-const SNAP_CSS = ".tb-sheet { transition: transform 320ms; }";
 
 let resized: () => void = () => {};
 
@@ -46,13 +45,8 @@ function layOut(): void {
   resized();
 }
 
-function renderSheet(stop: Stop, snap = false) {
+function renderSheet(stop: Stop) {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  if (snap) {
-    const style = document.createElement("style");
-    style.textContent = SNAP_CSS;
-    document.head.append(style);
-  }
   const shown = $state({
     label: "附近與最愛",
     stop,
@@ -167,26 +161,15 @@ test("a tap after a touch drag, which ends with no click, still lands", async ()
   expect(tapped).toHaveBeenCalledOnce();
 });
 
-test("the sheet reports its height only once the snap has finished", async () => {
-  const { shown, zone, sheet } = renderSheet("half", true);
-  expect(shown.height).toBe(422);
-
-  await swipe(zone, -30);
-  layOut();
-  expect(shown.height).toBe(422);
-
-  await fireEvent(
-    parentOf(sheet),
-    new TransitionEvent("transitionend", { propertyName: "transform" }),
-  );
-  expect(shown.height).toBe(704);
-});
-
-test("without snap motion the sheet reports its height at once", async () => {
+test("the sheet reports the height of the stop it snaps to as the snap starts", async () => {
+  const motion = document.createElement("style");
+  motion.textContent = ".tb-sheet { transition: transform 320ms; }";
+  document.head.append(motion);
   const { shown, zone } = renderSheet("half");
+  await tick();
+  expect(shown.height).toBe(422);
 
   await swipe(zone, -30);
-  layOut();
 
   expect(shown.height).toBe(704);
 });

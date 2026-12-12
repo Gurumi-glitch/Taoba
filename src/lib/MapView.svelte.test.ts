@@ -26,6 +26,7 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
     pxPerDegree = 1;
     origin = { lon: 0, lat: 0 };
     framedMaxZoom: number | undefined;
+    framedPadding: unknown;
     camera: { center: unknown; zoom: unknown };
     padding: unknown;
     maxZoom: number | null | undefined;
@@ -94,8 +95,12 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       return {};
     }
 
-    fitBounds(bounds: unknown, options: { maxZoom?: number }) {
+    fitBounds(
+      bounds: unknown,
+      options: { maxZoom?: number; padding?: unknown },
+    ) {
       this.framedMaxZoom = options.maxZoom;
+      this.framedPadding = options.padding;
       this.camera = { center: bounds, zoom: options.maxZoom };
     }
 
@@ -611,22 +616,23 @@ test("closing a Station puts the map back where the list was", async () => {
   expect(maps.at(-1)?.camera).toEqual(panned);
 });
 
-test("a sheet that leaves no room for a mark keeps the map where it was", async () => {
+test("a Station opened while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const props = $state(
-    mapProps("light", { kind: "none" }, { coveredBottomPx: 704 }),
+    mapProps("light", { kind: "none" }, { coveredBottomPx: 764 }),
   );
   render(MapView, props);
   await tick();
+  const before = maps.at(-1)?.camera;
   props.open = {
     kind: "station",
     station: { name: "復興中正路口", position: { lat: 24.96, lon: 121.3 } },
   };
   await tick();
 
-  props.coveredBottomPx = 764;
+  props.coveredBottomPx = 422;
   await tick();
 
-  expect(maps.at(-1)?.padding).toMatchObject({ bottom: 704 });
+  expect(maps.at(-1)?.camera).toEqual(before);
 });
 
 const CHIP_PX = { width: 80, height: 26 };
@@ -920,26 +926,71 @@ test("picking the same Stop again after a pan centres it again", async () => {
   expect(map?.camera).toEqual({ center: [121.3, 24.99], zoom: 18 });
 });
 
-test("a sheet that leaves no room keeps the map until it lowers", async () => {
+test("a Stop picked while the sheet leaves no room keeps the map, also once it lowers", async () => {
   const { map, props } = showRoute(
     { stops: stopsAt([121.3]) },
-    {
-      coveredBottomPx: PHONE_HEIGHT_PX - 20,
-    },
+    { coveredBottomPx: PHONE_HEIGHT_PX - 20 },
   );
   props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
   await tick();
 
-  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
-
   props.coveredBottomPx = 452;
   await tick();
 
-  expect(map?.camera.center).toEqual([121.3, 24.99]);
-  expect(map?.padding).toMatchObject({ top: 64, bottom: 452 });
+  expect(map?.camera.center).not.toEqual([121.3, 24.99]);
 });
 
-test("after a Direction switch, a sheet move frames the new Direction", async () => {
+test("a frame made as a screen opens keeps clear of the sheet at that moment", async () => {
+  const { map } = showRoute(
+    {
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+
+  expect(map?.framedPadding).toMatchObject({ bottom: 422 + 28 });
+});
+
+test("dragging the sheet leaves the camera, its padding and the marks untouched", async () => {
+  const { view, map, props } = showRoute(
+    {
+      stops: stopsAt([121.3, 121.31]),
+      buses: [busAt("EAL-0565", 121.25)],
+      bounds: [
+        [121.2, 24.9],
+        [121.3, 25],
+      ],
+    },
+    { coveredBottomPx: 422 },
+  );
+  await tick();
+  if (!map) throw new Error("no map");
+  const moves = [
+    vi.spyOn(map, "setPadding"),
+    vi.spyOn(map, "fitBounds"),
+    vi.spyOn(map, "jumpTo"),
+    vi.spyOn(map, "easeTo"),
+  ];
+  const marks = () =>
+    [".map", ".buses", ".names"].map(
+      (part) => view.container.querySelector(part)?.innerHTML,
+    );
+  const before = { camera: map.camera, marks: marks() };
+
+  for (const px of [764, 168, 422]) {
+    props.coveredBottomPx = px;
+    await tick();
+  }
+
+  expect({ camera: map.camera, marks: marks() }).toEqual(before);
+  expect(moves.map((m) => m.mock.calls.length)).toEqual([0, 0, 0, 0]);
+});
+
+test("a Direction switch after a picked Stop frames the new Direction", async () => {
   const go: RouteMap["bounds"] = [
     [121.3, 24.9],
     [121.4, 25],
@@ -953,8 +1004,6 @@ test("after a Direction switch, a sheet move frames the new Direction", async ()
   await tick();
 
   props.route = props.route && { ...props.route, bounds: back };
-  await tick();
-  props.coveredBottomPx = 100;
   await tick();
 
   expect(map?.camera.center).toEqual(back);
