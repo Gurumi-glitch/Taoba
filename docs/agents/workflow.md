@@ -14,6 +14,9 @@ home.
   number or measured pixel ratio in anything pushed to GitHub: issues, PR
   bodies, commits, docs, branches. Write "an Android phone" or "smartphones in
   general", and test devices as phones in general.
+- Report concisely; drop grammar before you drop a fact.
+- Mark a claim you have not verified as not yet checked. A later correction
+  costs the owner more than an honest "not yet checked" up front.
 
 ## Deciding
 
@@ -47,6 +50,16 @@ home.
   (`git merge-tree --write-tree a b` shows conflicts).
 - Merge PRs with a merge commit unless the owner asks otherwise. Do not
   rewrite a branch just to make it rebase-able.
+- PR bodies and commits carry no "Generated with" tool footer and no links
+  to an agent's session.
+
+## Tools
+
+- For code questions, use the codebase-memory MCP server first when your tool
+  has it; fall back to reading and searching files.
+- For web searches, use the owner's SearXNG MCP server first when your tool
+  has it, with at most two requests in flight (it rate-limits); fall back to
+  another search when its results are poor.
 
 ## Machine limits
 
