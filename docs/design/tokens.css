@@ -80,7 +80,7 @@
   --sheet-half: 50%;
   --sheet-station: calc(100% - 140px);
   --sheet-full: calc(100% - 80px - env(safe-area-inset-top));
-  --drag-zone: 72px;
+  --drag-zone: 89px;
   --target-min: 44px;
   --panel-width: 400px;
   --font-sans: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;

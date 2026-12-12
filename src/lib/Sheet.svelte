@@ -152,7 +152,7 @@
   >
     <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
       <button
-        class="grip"
+        class="tb-grip"
         type="button"
         aria-label={STOPS[stop].action}
         onclick={() => (stop = STOPS[stop].next)}
@@ -190,18 +190,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-  }
-  .grip {
-    display: block;
-    width: 100%;
-    min-height: var(--target-min);
-    padding: 0;
-    border: 0;
-    background: none;
-    cursor: inherit;
-  }
-  .grip .tb-handle {
-    display: block;
   }
   .content {
     flex: 1;
