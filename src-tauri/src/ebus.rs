@@ -25,6 +25,7 @@ use crate::domain::{
     RouteLine,
     RouteStop,
     Row,
+    SiteDate,
     SiteTime,
     Station,
     StationPlace,
@@ -83,6 +84,8 @@ pub enum Error {
     Busy,
     #[error("公車網站改版了，這個 app 需要更新")]
     FormatChanged,
+    #[error("公車網站的時刻表還沒有今天的資料")]
+    DayNotInWeek,
 }
 
 const LIVE: Duration = Duration::from_secs(20);
@@ -282,19 +285,20 @@ impl Client {
     }
 
     /// One request covers every **Direction** for today and the next 6 days.
-    pub async fn timetable(&self, group: &RouteGroup, date: &str) -> Result<Timetable, Error> {
+    pub async fn timetable(&self, group: &RouteGroup, date: &SiteDate) -> Result<Timetable, Error> {
         let body = RoutesRequest {
             route_ids: group.0.clone(),
         };
         let raw: WeekTimetable = self
             .post(Purpose::Refresh, "ibus_gis/getRouteWeekTimeTable", &body)
             .await?;
-        raw.into_timetable(date).ok_or_else(|| {
-            tracing::warn!(
-                "getRouteWeekTimeTable: a departure of {} is not HH:MM",
-                group.0
-            );
-            Error::FormatChanged
+        raw.into_timetable(date).inspect_err(|err| {
+            if *err == Error::FormatChanged {
+                tracing::warn!(
+                    "getRouteWeekTimeTable: a departure of {} is not HH:MM",
+                    group.0
+                );
+            }
         })
     }
 
@@ -1183,26 +1187,33 @@ struct RawWeekDay {
 }
 
 impl WeekTimetable {
-    fn into_timetable(self, date: &str) -> Option<Timetable> {
+    fn into_timetable(self, date: &SiteDate) -> Result<Timetable, Error> {
         let directions = self
             .routes
             .into_iter()
             .map(|r| r.into_direction(date))
-            .collect::<Option<_>>()?;
-        Some(Timetable { directions })
+            .collect::<Result<_, _>>()?;
+        Ok(Timetable { directions })
     }
 }
 
 impl RawWeekRoute {
-    fn into_direction(self, date: &str) -> Option<DirectionTimetable> {
-        let days = self
+    fn into_direction(self, date: &SiteDate) -> Result<DirectionTimetable, Error> {
+        let days: Vec<_> = self
             .days
             .into_iter()
-            .skip_while(|d| d.date != date)
+            .skip_while(|d| !date.is(&d.date))
             .take(TIMETABLE_DAYS_SHOWN)
+            .collect();
+        if days.is_empty() {
+            return Err(Error::DayNotInWeek);
+        }
+        let days = days
+            .into_iter()
             .map(RawWeekDay::into_day)
-            .collect::<Option<_>>()?;
-        Some(DirectionTimetable {
+            .collect::<Option<_>>()
+            .ok_or(Error::FormatChanged)?;
+        Ok(DirectionTimetable {
             route_id: RouteId(self.route_id),
             days,
         })
