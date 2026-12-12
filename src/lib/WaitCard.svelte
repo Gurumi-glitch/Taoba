@@ -44,7 +44,7 @@
   const PASSED_SHOWN_ON_ARRIVAL = 4;
 
   const stop = $derived(boarding?.stop);
-  const bus = $derived(following.bus);
+  const bus = $derived(live.freshness === "stale" ? null : following.bus);
   const departedLine = $derived(
     following.departed &&
       `${following.departed.plate} 剛離開 ${wait.stopName}・`,

@@ -2528,6 +2528,26 @@ test("stale data shows idle with its Data age and no countdown, then a skeleton 
   expect(within(card).queryByText("5 分")).toBeNull();
 });
 
+test("past 5 minutes stale the card drops the plate, progress, track and 下一班 with the ETA", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-12T08:00:00+08:00"));
+  routeAnswer = route1({ cityHall: BACKED_BY_2518 });
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_CITY_HALL));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(within(card).getByText("下一班")).toBeTruthy();
+  routeGate = new Promise(() => {});
+
+  await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+
+  expect(within(card).queryByText("5 分")).toBeNull();
+  expect(within(card).queryByText(/^車牌/)).toBeNull();
+  expect(within(card).queryByText(/^已過/)).toBeNull();
+  expect(within(card).queryByText("下一班")).toBeNull();
+  expect(within(card).queryByRole("img")).toBeNull();
+});
+
 test("an answer without the Boarding stop says so and offers 停止等候", async () => {
   const listed = route1({ cityHall: BACKED_BY_2518 });
   const card = waitAtCityHall({
