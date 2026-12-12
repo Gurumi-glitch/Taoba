@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
   import About from "./lib/About.svelte";
+  import { hold, listenForBack } from "./lib/back.svelte";
   import FavoriteList from "./lib/FavoriteList.svelte";
   import {
     addFavorite,
@@ -59,6 +60,7 @@
   let sheetHeight = $state(0);
   let sheetStop = $state<Stop>("half");
   let panel = $state<HTMLElement>();
+  let sheetList = $state<HTMLElement>();
   let station = $state<Station | null>(null);
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
@@ -152,7 +154,27 @@
     nearbyPoller?.now();
   }
 
+  type Under = { sheet: Stop; scrollTop: number };
+  let underStation: Under | null = null;
+  let underRoute: Under | null = null;
+
+  function scroller(): HTMLElement | undefined {
+    return layout === "desktop" ? panel : sheetList;
+  }
+
+  function snapshot(): Under {
+    return { sheet: sheetStop, scrollTop: scroller()?.scrollTop ?? 0 };
+  }
+
+  async function restore(under: Under): Promise<void> {
+    sheetStop = under.sheet;
+    await tick();
+    const list = scroller();
+    if (list) list.scrollTop = under.scrollTop;
+  }
+
   function openStationAt(id: StopId): void {
+    if (openStation === null) underStation = snapshot();
     openStation = id;
     station = null;
     stationUpdatedAt = 0;
@@ -167,28 +189,50 @@
     }
   });
 
-  function closeStation(): void {
-    if (openStation !== null) sheetStop = "half";
+  function leaveStation(): Under | null {
+    const under = openStation === null ? null : underStation;
     openStation = null;
+    underStation = null;
     station = null;
     stationUpdatedAt = 0;
     pole = null;
     rowBus = null;
-    if (panel) panel.scrollTop = 0;
+    return under;
+  }
+
+  function closeStation(): void {
+    const under = leaveStation();
+    if (under) void restore(under);
   }
 
   function openRoute(target: RouteTarget): void {
+    if (!route) underRoute = snapshot();
     route = target;
     pickedStop = null;
     sheetStop = "half";
   }
 
   function closeRoute(): void {
+    const under = route ? underRoute : null;
     route = null;
     routeMap = null;
     pickedStop = null;
-    if (openStation !== null) sheetStop = "station";
+    underRoute = null;
+    if (under) void restore(under);
   }
+
+  listenForBack();
+
+  const stationOpen = $derived(openStation !== null);
+  const routeOpen = $derived(route !== null);
+
+  $effect(() => {
+    if (stationOpen) return hold(closeStation);
+  });
+
+  $effect(() => {
+    if (routeOpen) return hold(closeRoute);
+  });
 
   function pickStop({ stopId, position }: RouteStop): void {
     pickedStop = { stopId, position };
@@ -233,7 +277,8 @@
   function showTab(next: Tab): void {
     tab = next;
     query = "";
-    closeStation();
+    leaveStation();
+    if (panel) panel.scrollTop = 0;
   }
 
   function onmove(centre: Point): void {
@@ -468,6 +513,7 @@
       label={route ? `路線 ${route.routeNo}` : "附近與最愛"}
       bind:stop={sheetStop}
       bind:height={sheetHeight}
+      bind:scroller={sheetList}
     >
       {@render content()}
     </Sheet>
