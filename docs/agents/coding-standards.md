@@ -24,15 +24,15 @@ into every implementer brief. They come from Linus Torvalds' eventfs email:
 - **No layer over a known thing.** Call the existing tool, library or
   function. Add no thin wrapper, renamed re-export or new setting that
   duplicates an existing one.
-- **Fix the cause.** Fix the root cause, not the symptom, even when the
-  change is larger. When a fix grows into a list of special cases, stop and
-  find the input that makes the list necessary.
-- **Sweep the pattern.** A workaround, deprecated API or copied block left in
-  the code is what the next agent copies. Before fixing one, grep for every
-  other place with the same pattern and list them. Fix them all in the same
-  change and delete the old pattern or API. When a mechanical check can catch
-  it, add one so it cannot return: a `forbid` line in `scripts/gate.sh`, an
-  ESLint rule or a Clippy lint. When none can, say so in the PR.
+- **Fix the cause.** Fix the root cause, even when that takes a larger
+  change. When a fix grows into a list of special cases, stop and find the
+  input that makes the list necessary.
+- **Sweep the pattern.** The next agent copies any workaround, deprecated API
+  or copied block left in the code. Before fixing one, grep for every other
+  place with the same pattern and list them in the PR. Fix every hit in the
+  same change and delete the old pattern or API. Then add a check that fails
+  on the pattern, such as a `forbid` line in `scripts/gate.sh`, an ESLint rule
+  or a Clippy lint. When no check can catch it, say so in the PR.
 - **Simple version first.** Ship the plain version: serial over parallel, one
   path over configurable ones. Add complexity only when a case fails, and
   cite that failure. Simple means fewer concepts, not fewer changed lines.
