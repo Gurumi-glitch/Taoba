@@ -253,6 +253,8 @@
           {/if}
         </div>
       {/if}
+    </section>
+    <div class="wait-bar">
       <button
         class="tb-btn"
         class:is-primary={waitButton.primary}
@@ -262,7 +264,7 @@
       >
         {waitButton.label}
       </button>
-    </section>
+    </div>
     {#each items as item (item.key)}
       {#if item.kind === "stop"}
         {@const here = item.stop.stopId === target.fromStop}
@@ -311,7 +313,16 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-4) 0;
+    background: var(--surface-sunken);
+  }
+  .wait-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2) var(--space-4) var(--space-3);
     background: var(--surface-sunken);
     border-bottom: 1px solid var(--line);
   }
