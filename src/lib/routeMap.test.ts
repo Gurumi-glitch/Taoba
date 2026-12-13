@@ -101,6 +101,40 @@ test("the selected Direction's line is marked, the other is not", () => {
   ]);
 });
 
+const halves: RouteLine[] = lines.map((l, i) => ({
+  ...l,
+  routeId: "LHY30301",
+  leg: i === 0 ? "out" : "back",
+}));
+
+test.each([
+  { leg: "out", selected: [true, false] },
+  { leg: "back", selected: [false, true] },
+] as const)(
+  "the $leg half of an out-and-back Route marks only its own line",
+  ({ leg, selected }) => {
+    const direction = { ...go, routeId: "LHY30301", leg };
+
+    const map = routeShape({ direction, lines: halves });
+
+    expect(map.lines.features.map((f) => f.properties.selected)).toEqual(
+      selected,
+    );
+  },
+);
+
+test("a line kept from before the halves split marks under both of them", () => {
+  const kept = halves.map(({ routeId, points }) => ({ routeId, points }));
+  const direction = { ...go, routeId: "LHY30301", leg: "back" as const };
+
+  const map = routeShape({ direction, lines: kept });
+
+  expect(map.lines.features.map((f) => f.properties.selected)).toEqual([
+    true,
+    true,
+  ]);
+});
+
 test("the selected line, which carries the arrows, is the same with and without Vehicles", () => {
   const withBuses = routeShape({ direction: go, lines });
   const without = routeShape({ direction: { ...go, vehicles: [] }, lines });
@@ -189,7 +223,7 @@ test.each([
   ({ freshness, chips }) => {
     const map = rowMap({
       lines: [],
-      routeId: "LHY30101",
+      direction: { routeId: "LHY30101" },
       stopId: "4856",
       routeNo: "5068",
       here: { lon: 121.3, lat: 24.97 },
@@ -207,7 +241,7 @@ test.each([
 test("an open row draws its Direction's line and frames the Station and bus", () => {
   const map = rowMap({
     lines,
-    routeId: "LHY30101",
+    direction: { routeId: "LHY30101" },
     stopId: "4856",
     routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
@@ -228,7 +262,7 @@ test("an open row draws its Direction's line and frames the Station and bus", ()
 test("an open row without a bus draws its line and frames nothing", () => {
   const map = rowMap({
     lines,
-    routeId: "LHY30101",
+    direction: { routeId: "LHY30101" },
     stopId: "4856",
     routeNo: "5068",
     here: { lon: 121.3, lat: 24.97 },
@@ -244,9 +278,24 @@ test("an open row's map names its route and Stop, whatever its bus", () => {
   const row = { lines, routeNo: "5068", here: { lon: 121.3, lat: 24.97 } };
 
   const keys = [
-    rowMap({ ...row, routeId: "LHY30101", stopId: "4856", bus: null }).row,
-    rowMap({ ...row, routeId: "LHY30102", stopId: "4856", bus: null }).row,
-    rowMap({ ...row, routeId: "LHY30101", stopId: "777", bus: null }).row,
+    rowMap({
+      ...row,
+      direction: { routeId: "LHY30101" },
+      stopId: "4856",
+      bus: null,
+    }).row,
+    rowMap({
+      ...row,
+      direction: { routeId: "LHY30102" },
+      stopId: "4856",
+      bus: null,
+    }).row,
+    rowMap({
+      ...row,
+      direction: { routeId: "LHY30101" },
+      stopId: "777",
+      bus: null,
+    }).row,
   ];
 
   expect(new Set(keys).size).toBe(3);

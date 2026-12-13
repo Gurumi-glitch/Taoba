@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   CommandError,
+  DirectionKey,
   Evidence,
   FailureKind,
   Favorite,
@@ -13,7 +14,6 @@ import type {
   Priority,
   Route,
   RouteGroup,
-  RouteId,
   RouteLine,
   Station,
   StopId,
@@ -50,7 +50,7 @@ export function checkRoute(group: RouteGroup): Promise<Route> {
 
 export function evidence(target: {
   group: RouteGroup;
-  routeId: RouteId;
+  direction: DirectionKey;
   stopId: StopId;
   priority: Priority;
 }): Promise<Evidence> {
@@ -76,7 +76,7 @@ export function favorites(): Promise<Favorite[]> {
 export function addFavorite(target: {
   stopId: StopId;
   group: RouteGroup;
-  routeId: RouteId;
+  direction: DirectionKey;
 }): Promise<Favorite[]> {
   return invoke<Favorite[]>("add_favorite", target);
 }
@@ -84,7 +84,7 @@ export function addFavorite(target: {
 export function removeFavorite(target: {
   station: StopId;
   group: RouteGroup;
-  routeIds: RouteId[];
+  directions: DirectionKey[];
 }): Promise<Favorite[]> {
   return invoke<Favorite[]>("remove_favorite", target);
 }

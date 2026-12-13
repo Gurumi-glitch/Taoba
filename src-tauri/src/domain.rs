@@ -29,11 +29,39 @@ pub struct RouteId(pub String);
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteGroup(pub String);
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, TS)]
+#[cfg_attr(test, derive(strum::EnumIter))]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub enum Leg {
+    Out,
+    Back,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct DirectionKey {
+    pub route_id: RouteId,
+    #[serde(default)]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
+}
+
+impl DirectionKey {
+    pub fn names(&self, route_id: &RouteId, leg: Option<Leg>) -> bool {
+        &self.route_id == route_id && self.leg == leg
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
 pub struct RouteLine {
     pub route_id: RouteId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
     pub points: Vec<Point>,
 }
 
@@ -55,6 +83,9 @@ pub struct Route {
 #[ts(export, export_to = "ipc.ts")]
 pub struct Direction {
     pub route_id: RouteId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
     pub destination: String,
     pub stops: Vec<RouteStop>,
     pub vehicles: Vec<Vehicle>,
@@ -326,7 +357,7 @@ impl Station {
     ) -> Self {
         rows.sort_by_key(|row| row.eta.order());
         let mut seen = BTreeSet::new();
-        rows.retain(|row| seen.insert(row.route_id.0.clone()));
+        rows.retain(|row| seen.insert((row.route_id.0.clone(), row.leg)));
         if poles.len() > 1 {
             for (letter, pole) in ('A'..='Z').zip(&mut poles) {
                 pole.letter = Some(letter);
@@ -352,13 +383,14 @@ impl Station {
         self.rows.sort_by_key(|row| row.eta.order());
     }
 
-    pub fn favorite(&self, group: &RouteGroup, route_id: &RouteId) -> Option<Favorite> {
+    pub fn favorite(&self, group: &RouteGroup, direction: &DirectionKey) -> Option<Favorite> {
         let row = self
             .rows
             .iter()
-            .find(|r| &r.route_group == group && &r.route_id == route_id)?;
+            .find(|r| &r.route_group == group && direction.names(&r.route_id, r.leg))?;
         let direction = FavoriteDirection {
             route_id: row.route_id.clone(),
+            leg: row.leg,
             stop_id: row.stop_id.clone(),
             letter: self
                 .poles
@@ -395,6 +427,9 @@ pub struct Favorite {
 #[ts(export, export_to = "ipc.ts")]
 pub struct FavoriteDirection {
     pub route_id: RouteId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
     pub stop_id: StopId,
     pub letter: Option<char>,
     pub destination: String,
@@ -431,6 +466,9 @@ impl FavoriteStation {
 #[ts(export, export_to = "ipc.ts")]
 pub struct FavoriteRow {
     pub route_id: RouteId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
     pub route_group: RouteGroup,
     pub route_no: String,
     pub destination: String,
@@ -495,6 +533,7 @@ impl FavoriteRow {
     fn new(favorite: &Favorite, direction: &FavoriteDirection, eta: Eta) -> Self {
         FavoriteRow {
             route_id: direction.route_id.clone(),
+            leg: direction.leg,
             route_group: favorite.route_group.clone(),
             route_no: favorite.route_no.clone(),
             destination: direction.destination.clone(),
@@ -596,6 +635,9 @@ impl Pole {
 #[ts(export, export_to = "ipc.ts")]
 pub struct Row {
     pub route_id: RouteId,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leg: Option<Leg>,
     pub route_group: RouteGroup,
     pub route_no: String,
     pub destination: String,

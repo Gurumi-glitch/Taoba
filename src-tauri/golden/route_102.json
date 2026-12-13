@@ -2,7 +2,8 @@
   "ageS": 0,
   "directions": [
     {
-      "destination": "統領百貨",
+      "destination": "景雲新村",
+      "leg": "out",
       "routeId": "LHY30301",
       "stops": [
         {
@@ -270,6 +271,44 @@
           "stopId": "1238",
           "vehiclePlate": "526-U7"
         },
+        {
+          "check": {
+            "kind": "backed",
+            "slip": null,
+            "stalledMinutes": null
+          },
+          "eta": {
+            "kind": "minutes",
+            "value": 22
+          },
+          "name": "景雲新村",
+          "position": {
+            "lat": 24.959545335573132,
+            "lon": 121.29475336355043
+          },
+          "stopId": "1239",
+          "vehiclePlate": "526-U7"
+        }
+      ],
+      "vehicles": [
+        {
+          "afterStop": 2,
+          "gpsTime": "2026-12-10T08:59:51Z",
+          "plate": "526-U7",
+          "position": {
+            "lat": 24.989758333333334,
+            "lon": 121.307245
+          },
+          "positionAgeS": 15,
+          "speedKmh": 0.0
+        }
+      ]
+    },
+    {
+      "destination": "桃園",
+      "leg": "back",
+      "routeId": "LHY30301",
+      "stops": [
         {
           "check": {
             "kind": "backed",
@@ -613,19 +652,7 @@
           "vehiclePlate": "526-U7"
         }
       ],
-      "vehicles": [
-        {
-          "afterStop": 2,
-          "gpsTime": "2026-12-10T08:59:51Z",
-          "plate": "526-U7",
-          "position": {
-            "lat": 24.989758333333334,
-            "lon": 121.307245
-          },
-          "positionAgeS": 15,
-          "speedKmh": 0.0
-        }
-      ]
+      "vehicles": []
     }
   ],
   "name": "桃園 - 景雲新村",

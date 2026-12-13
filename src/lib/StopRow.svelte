@@ -3,7 +3,13 @@
 
   export type RowData = Pick<
     Row,
-    "routeGroup" | "routeId" | "routeNo" | "destination" | "eta" | "stopId"
+    | "routeGroup"
+    | "routeId"
+    | "leg"
+    | "routeNo"
+    | "destination"
+    | "eta"
+    | "stopId"
   >;
 </script>
 

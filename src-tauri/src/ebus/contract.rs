@@ -60,6 +60,7 @@ async fn live_site_matches_parser_contract() {
 
     let fav = FavoriteDirection {
         route_id: go,
+        leg: None,
         stop_id,
         letter: None,
         destination: String::new(),

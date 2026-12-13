@@ -10,7 +10,9 @@ export type Clock = { hour: number, minute: number, };
 
 export type CommandError = { kind: FailureKind, message: string, };
 
-export type Direction = { routeId: RouteId, destination: string, stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
+export type Direction = { routeId: RouteId, leg?: Leg, destination: string, stops: Array<RouteStop>, vehicles: Array<Vehicle>, };
+
+export type DirectionKey = { routeId: RouteId, leg?: Leg, };
 
 export type DirectionTimetable = { routeId: RouteId, days: Array<TimetableDay>, };
 
@@ -24,13 +26,15 @@ export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreada
 
 export type Favorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
 
-export type FavoriteDirection = { routeId: RouteId, stopId: StopId, letter: string | null, destination: string, };
+export type FavoriteDirection = { routeId: RouteId, leg?: Leg, stopId: StopId, letter: string | null, destination: string, };
 
-export type FavoriteRow = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, letter: string | null, eta: Eta, tripChangesKnown: boolean, };
+export type FavoriteRow = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, letter: string | null, eta: Eta, tripChangesKnown: boolean, };
 
 export type FavoriteStation = { stopId: StopId, name: string, at: Point, rows: Array<FavoriteRow>, missing: Array<MissingRoute>, };
 
 export type FavoriteTimes = { stations: Array<FavoriteStation>, ageS: number, };
+
+export type Leg = "out" | "back";
 
 export type ListedRoute = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, name: string, };
 
@@ -60,11 +64,11 @@ export type RouteGroup = string;
 
 export type RouteId = string;
 
-export type RouteLine = { routeId: RouteId, points: Array<Point>, };
+export type RouteLine = { routeId: RouteId, leg?: Leg, points: Array<Point>, };
 
 export type RouteStop = { stopId: StopId, name: string, position: Point, eta: Eta, vehiclePlate: string | null, check: Check, };
 
-export type Row = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, pole: PoleId, eta: Eta, tripChangesKnown: boolean, };
+export type Row = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, pole: PoleId, eta: Eta, tripChangesKnown: boolean, };
 
 export type Slip = { times: number, minutes: number, };
 
