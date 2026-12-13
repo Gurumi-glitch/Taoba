@@ -11,6 +11,8 @@ fail() {
 }
 
 [[ $header == Merge\ * ]] && exit 0
+[[ $header != fixup!\ * ]] ||
+	fail "no fixup! commits; amend the last commit or redo the branch's commits"
 [[ $header =~ $header_re ]] ||
 	fail "header must be '<type>(<Scope>)!: <lowercase subject>' with no period"
 ((${#header} <= 100)) || fail "header is over 100 characters"
