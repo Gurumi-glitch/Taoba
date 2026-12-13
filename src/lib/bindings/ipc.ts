@@ -20,7 +20,7 @@ export type EtaRead = { hour: number, minute: number, eta: Eta, };
 
 export type Evidence = { check: Check, vehicle: BackingVehicle | null, history: Array<EtaRead>, ageS: number, };
 
-export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation";
+export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation" | "invalid";
 
 export type Favorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
 

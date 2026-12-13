@@ -5,6 +5,7 @@ mod device_cache;
 mod domain;
 mod ebus;
 mod favorites;
+mod report;
 mod timetables;
 mod trip_changes;
 
@@ -81,6 +82,7 @@ pub fn run() -> tauri::Result<()> {
             app.manage(basemap::Tiles::new(nlsc, &cache_dir)?);
             app.manage(device_cache::DeviceCache::new(cache_dir));
             app.manage(favorites::Favorites::new(&app.path().app_data_dir()?));
+            app.manage(report::Reporter::new(parse_url(report::REPORT_URL)?)?);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol(basemap::SCHEME, |ctx, request, responder| {
@@ -106,7 +108,8 @@ pub fn run() -> tauri::Result<()> {
             commands::favorites,
             commands::add_favorite,
             commands::remove_favorite,
-            commands::favorite_times
+            commands::favorite_times,
+            commands::send_report
         ])
         .run(tauri::generate_context!())
 }

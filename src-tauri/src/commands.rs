@@ -29,6 +29,11 @@ use crate::{
         self,
         Favorites, //
     },
+    report::{
+        self,
+        Report,
+        Reporter, //
+    },
     timetables::Timetables,
     trip_changes::TripChanges, //
 };
@@ -75,6 +80,7 @@ pub enum FailureKind {
     Unreadable,
     NotSaved,
     NotAtStation,
+    Invalid,
 }
 
 impl From<ebus::Error> for CommandError {
@@ -106,6 +112,32 @@ impl From<favorites::Error> for CommandError {
             message: err.to_string(),
         }
     }
+}
+
+impl From<report::Error> for CommandError {
+    fn from(err: report::Error) -> Self {
+        let kind = match err {
+            report::Error::Blank | report::Error::TooLong => FailureKind::Invalid,
+            report::Error::Offline => FailureKind::Offline,
+            report::Error::NotSent => FailureKind::Unavailable,
+        };
+        CommandError {
+            kind,
+            message: err.to_string(),
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn send_report<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    reporter: tauri::State<'_, Reporter>,
+    text: String,
+    screen: String,
+) -> Result<(), CommandError> {
+    let version = app.package_info().version.to_string();
+    let report = Report::new(text, version, screen)?;
+    Ok(reporter.send(&report).await?)
 }
 
 #[tauri::command]
@@ -3388,6 +3420,11 @@ mod tests {
             assert_eq!(error["message"], kind.to_string());
             assert!(error["kind"].is_string());
         }
+        for kind in report::Error::iter() {
+            let error = serde_json::to_value(CommandError::from(kind)).unwrap();
+            assert_eq!(error["message"], kind.to_string());
+            assert!(error["kind"].is_string());
+        }
     }
 
     const WEEK_TIMETABLE: &str = "/ibusWeb/ibus_gis/getRouteWeekTimeTable/";
@@ -3605,5 +3642,75 @@ mod tests {
             ))
         );
         assert!(to_ui(nearby(app.state(), at, TAP).await).is_ok());
+    }
+
+    const RELAY: &str = "/api/report";
+
+    fn relay_app(site: &MockServer) -> tauri::App<tauri::test::MockRuntime> {
+        let url = reqwest::Url::parse(&format!("{}{RELAY}", site.uri())).unwrap();
+        let app = tauri::test::mock_app();
+        app.manage(Reporter::new(url).unwrap());
+        app
+    }
+
+    async fn run_send_report(site: &MockServer, text: &str) -> Result<Value, Value> {
+        let app = relay_app(site);
+        to_ui(
+            send_report(
+                app.handle().clone(),
+                app.state(),
+                text.to_owned(),
+                "候車".to_owned(),
+            )
+            .await,
+        )
+    }
+
+    #[tokio::test]
+    async fn a_report_carries_the_app_version_from_its_package_info() {
+        let site = MockServer::start().await;
+        let version = tauri::test::mock_app().package_info().version.to_string();
+        Mock::given(method("POST"))
+            .and(path(RELAY))
+            .and(body_json(json!({
+                "text": "1 路的時間不對",
+                "version": version,
+                "screen": "候車",
+            })))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(1)
+            .mount(&site)
+            .await;
+
+        assert_eq!(
+            run_send_report(&site, "1 路的時間不對").await,
+            Ok(Value::Null)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_relay_that_refuses_the_report_means_it_was_not_sent() {
+        let site = MockServer::start().await;
+        answer_at(&site, RELAY, ResponseTemplate::new(502)).await;
+
+        assert_eq!(
+            run_send_report(&site, "1 路的時間不對").await,
+            Err(failure("unavailable", "回報沒有送出"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_blank_report_is_refused_before_any_request() {
+        let site = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&site)
+            .await;
+
+        assert_eq!(
+            run_send_report(&site, "  \n ").await,
+            Err(failure("invalid", "回報內容是空的"))
+        );
     }
 }
