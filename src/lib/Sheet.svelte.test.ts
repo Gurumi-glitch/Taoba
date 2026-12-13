@@ -195,3 +195,11 @@ test("a held drag leaves the reported height until the snap", async () => {
 
   expect(shown.height).toBe(168);
 });
+
+test("a released drag hands the body the height of the new stop", async () => {
+  const { zone, sheet } = renderSheet("half");
+
+  await swipe(zone, -30);
+
+  expect(sheet.style.height).toBe("var(--sheet-station)");
+});
