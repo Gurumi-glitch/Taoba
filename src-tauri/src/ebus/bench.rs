@@ -126,6 +126,10 @@ struct Split {
     own_code_ms: f64,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a bench measures real time on purpose"
+)]
 async fn split(
     client: &Client,
     endpoint: &str,

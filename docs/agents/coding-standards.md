@@ -11,23 +11,23 @@ into every implementer brief. They come from Linus Torvalds' eventfs email:
 "you copied that function without understanding why it does what it does".
 
 - **Real problem first.** Every module, setting, branch and abstraction traces
-  to a stated request, an acceptance case or a reproduced bug (file:line or a
-  failing test). Anything without a source goes on a cut list the owner sees,
-  not into the code.
+  to a stated request, an acceptance case or a reproduced bug, cited as
+  file:line or a failing test. Anything without a source goes on a cut list
+  the owner sees, not into the code.
 - **Read before you reuse.** Before importing or copying an existing function,
-  read all of it and pin the assumption you rely on with a test. A function
-  that almost fits is used as is or not at all.
+  read all of it and pin the assumption you rely on with a test. Use a
+  function that almost fits as it is, or not at all.
 - **Port behaviour, not lines.** When porting, start from real input and
   output fixtures. Keep a branch only if you can name why it exists and
   something consumes its output. Never carry over a heuristic you cannot
   explain.
-- **No layer over a known thing.** Call the existing tool, library or function
-  directly: no thin wrappers, renamed re-exports or new settings that
-  duplicate existing ones.
+- **No layer over a known thing.** Call the existing tool, library or
+  function. Add no thin wrapper, renamed re-export or new setting that
+  duplicates an existing one.
 - **Fix the cause.** When a fix grows into a list of special cases, stop and
   find the input that makes the list necessary.
-- **Simple version first.** Ship the plain version (serial over parallel, one
-  path over configurable ones). Add complexity only when a case fails, and
+- **Simple version first.** Ship the plain version: serial over parallel, one
+  path over configurable ones. Add complexity only when a case fails, and
   cite that failure.
 - **Report what you cut.** When you skip or remove something by these rules,
   say so in one line so the owner can overrule it.
@@ -38,10 +38,10 @@ into every implementer brief. They come from Linus Torvalds' eventfs email:
   10 locals. Split it into helpers whose names say what they do.
 - Module-level names are descriptive; local names are short when they cannot be
   misread. No types in names. Say primary/replica and allowlist/denylist.
-- Shared cleanup runs in one place (a guard or `try`/`finally`), not at every
+- Shared cleanup runs in one place, a guard or `try`/`finally`, not at every
   exit.
-- A predicate (`isReady`, `is_ready`) returns a bool. An action reports failure
-  as an error, never as a bool that means it succeeded.
+- A predicate such as `isReady` or `is_ready` returns a bool. An action
+  reports failure as an error, never as a bool that means it succeeded.
 - A recoverable condition gets recovery or a reported error. A condition that
   should never happen logs a warning once, not on every occurrence.
 
@@ -72,7 +72,7 @@ Work never opens a window on the owner's desktop.
 
 - In `ebus.rs` and `basemap.ts`, comment only what the external API does that
   the code cannot show, one short line per fact.
-- Rust has no magic-number lint, so a literal that carries meaning becomes a
+- Rust has no magic-number lint, so a literal with a meaning becomes a
   constant whose name says what it is.
 - Follow `GLOSSARY.md` for domain terms.
 
@@ -135,8 +135,8 @@ the reviewer checks the diff against it.
 - One busy flag shared by several background jobs. Count jobs in flight, or
   keep one flag per job kind.
 - A background result applied to whatever screen is current. Each request
-  carries the route id, or a generation number that a switch bumps, and an
-  outdated result is dropped.
+  carries the route id, or a generation number that a switch bumps. The
+  screen drops an outdated result.
 - A user action gated by a fetch-once flag. Refresh always fetches. Cached data
   only fills the screen until the fetch returns.
 - Follow-up work that runs only on the success path. When an action can change
@@ -158,7 +158,7 @@ the reviewer checks the diff against it.
 - One screen's block (snapshot, close, back entry) copied for the next screen.
   Add the screen as one entry in the table that already drives the others.
 - A fix made in one caller of a shared function and not in the others. When a
-  bug's cause sits in how a shared function is called, grep every caller.
+  bug comes from how a shared function is called, grep every caller.
 - A Svelte `$state` value written from an `$effect` that also reads it, which
   loops until `effect_update_depth_exceeded`. Keep such a registry in a plain
   variable and expose only what must react.
@@ -172,8 +172,8 @@ the reviewer checks the diff against it.
   object in a `.svelte.test.ts` file, or the getter and setter in the literal
   given to `render`.
 - A clean auto-merge that kept both branches' declaration of one name, or a
-  shared constant one branch changed for its own element. After any merge run
-  the gate, grep for names both branches added, and check every user of a
+  shared constant one branch changed for its own element. After any merge, run
+  the gate and grep for names both branches added. Check every user of a
   constant either side changed. Give each drawn element its own constant.
 - A design-system rule overridden with a selector that only ties it, which
   loses because Svelte scopes with `:where()`. Match or exceed the design
@@ -230,7 +230,7 @@ the reviewer checks the diff against it.
   `overflow: hidden`, and check the taps in headless Chromium, since jsdom
   does not show this.
 - Computed pixel values stored in a `Uint8Array`, which wraps values outside
-  0–255. Use `Uint8ClampedArray`.
+  0 to 255. Use `Uint8ClampedArray`.
 - A local class named like a global type class (`eta`, `title`,
   `heading`), so the element also takes that type's font. Give a local
   class a name no type class or `tb-` class uses.
@@ -238,7 +238,7 @@ the reviewer checks the diff against it.
   (`$state.snapshot` inside `{#key}`), so the test passed and proved nothing.
   A freeze break cuts reactivity, for example with `untrack`.
 - A fixture's described geometry taken on trust, such as a bus "1.2 km down
-  the line" that sat 1.2 km off it. Before a test rests on a fixture's
+  the line" that sat 1.2 km off it. Before a test depends on a fixture's
   position, compute its distance to the line and to the Stops.
 - The nearest Stop searched over every Stop ahead, which jumps to the other
   pass of the same road on a back-and-forth or circular Route. Walk forward
@@ -248,8 +248,8 @@ the reviewer checks the diff against it.
   step depends on: a map frame skipped for lack of room was never retried after
   the layout changed. Record the step only once it ran, and key it on every
   input it reads.
-- A doc line that lists what a command leaves out ("every CI check but the
-  secret scan and audit"), which missed one and goes stale with each new
+- A doc line that lists what a command leaves out, such as "every CI check
+  but the secret scan and audit". It missed one and goes stale with each new
   workflow. Name the file that defines what the command runs (`ci.yml`).
 - A variable set for a repeated literal but used in only some of its copies:
   a tool version written three times beside a `name` that held it. Use the
@@ -262,31 +262,20 @@ the reviewer checks the diff against it.
 - A CSP or other `tauri.conf.json` security change checked in `tauri dev`,
   which serves the UI from Vite without the CSP. Check it in the built app
   with `verify-taoba`.
-- A lock held across a wait whose length depends on the holder's priority,
-  such as a request slot. A tap queued on the lock inherits a cross-check's
-  wait. Share the work in flight instead, as `ask_once` does, and let a
-  caller join only work waiting at its own priority or higher.
 - Work another caller may already have done (a session reload) that takes a
   request slot before it checks whether it is still needed. Check before
   taking the slot, and again before sending.
-- Readings remembered by identity alone (a plate), with no time bound, so two
-  reads an hour apart count as one sequence. Store when each was read, and
-  start over after a gap longer than any refresh interval.
-- A failed request that keeps nothing, so every refresh asks again and spends
-  the budget the screen's own refresh needs. Keep the failure with a retry
-  time, and keep the last known answer until then.
-- An age or a rate window measured with `std::time::Instant` or
-  `tokio::time::Instant`, which stop in deep sleep on Linux and Android. Read
-  the client's `SystemClock` (`ebus/schedule.rs`), which counts sleep.
-- A `catch` that rethrows rejections it does not recognise, leaving a loading
-  state on screen forever. Every rejection ends the loading state; turn
-  unknown ones into the app-failure message with `commandErrorOf`.
-- A test that asserts on wall-clock time (`elapsed < 2 s`); it fails on a
-  loaded machine. Drive the fake clock instead.
 - A ticket line that changes behaviour an earlier owner decision set, written
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
   read its reason.
+- A permit, slot or lock (a `Semaphore`, a request slot) held across a wait,
+  so a higher-priority caller queued behind it inherits the holder's wait.
+  Clippy rejects only Mutex and RwLock guards; share the work in flight as
+  `Client::ask_once` does.
+- A `catch` that rethrows, so a loading state stays on screen forever. Every
+  rejection ends the loading state. The gate catches only the one-line
+  `if (!isCommandError(x)) throw`.
 
 ## Performance
 
@@ -305,18 +294,18 @@ cache, one zoom step, one zoom step without animation onto tiles already in
 the tile cache, and frame time while panning with route 1's line and buses
 on the Map.
 The `basemap` protocol does not exist in Chromium, so a stand-in answers its
-URLs the way the Rust side does: from a tile folder that starts empty each run,
-fetching a missing tile from NLSC. NLSC is replayed from tiles recorded once
-under `src-tauri/target/bench/nlsc/`, each answered after `NLSC_LATENCY_MS`,
-the warm NLSC latency measured on 2026-12-11. `node scripts/map-bench.mjs
-record` records them from the live site, and a tile missing from the recording
-fails the run with its URL. The empty-cache open and both zoom rows report the
-tile count; the empty-cache open and the animated zoom also report the slowest
-tile.
+URLs the way the Rust side does. It reads a tile folder that starts empty each
+run and fetches a missing tile from NLSC. The bench replays NLSC from tiles
+recorded once under `src-tauri/target/bench/nlsc/`, and answers each after
+`NLSC_LATENCY_MS`, the warm NLSC latency measured on 2026-12-11.
+`node scripts/map-bench.mjs record` records the tiles from the live site. A
+tile missing from the recording fails the run with its URL. The empty-cache
+open and both zoom rows report the tile count. The empty-cache open and the
+animated zoom also report the slowest tile.
 
 A performance ticket names the bench case that isolates its change, and any
 prototype for it measures that same case.
 
 The golden test pins each command's output to `src-tauri/golden/`. Rewrite
-those files with `UPDATE_GOLDEN=1 cargo test` only when the output is meant to
-change.
+those files with `UPDATE_GOLDEN=1 cargo test` only when you mean to change the
+output.

@@ -54,6 +54,9 @@ forbid '/home/|env::temp_dir|"/tmp' "use a TempDir guard, not a fixed path" \
 forbid '#[0-9a-fA-F]{3,8}\b' "use a var(--...) token from tokens.css" \
 	'src/*.svelte' 'src/*.css' 'src/*.ts'
 forbid 'bigint' "no u64 or i64 in types sent to the UI" src/lib/bindings
+forbid 'if \(!isCommandError\([^)]*\)\) throw' \
+	"turn an unknown rejection into a message with commandErrorOf, so no loading state stays forever" \
+	src
 for commit in $(git rev-list --no-merges origin/main..HEAD); do
 	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
 		bad=1

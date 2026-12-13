@@ -12,8 +12,8 @@
   import {
     addFavorite,
     answeredAtMs,
+    commandErrorOf,
     favorites,
-    isCommandError,
     nearby,
     removeFavorite,
     route as fetchRoute,
@@ -477,8 +477,7 @@
       saved = await change;
       favoritesError = null;
     } catch (err) {
-      if (!isCommandError(err)) throw err;
-      favoritesError = err.message;
+      favoritesError = commandErrorOf(err).message;
     }
   }
 
@@ -578,9 +577,8 @@
         if (current) placeFix(found);
       },
       (err: unknown) => {
-        if (!isCommandError(err)) throw err;
         if (!current) return;
-        favoritesError = err.message;
+        favoritesError = commandErrorOf(err).message;
         tab ??= "nearby";
       },
     );

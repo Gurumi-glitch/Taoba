@@ -260,6 +260,10 @@ mod tests {
 
     #[tokio::test]
     #[ignore = "calls NLSC: run it by hand"]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a bench measures real time on purpose"
+    )]
     async fn disk_hit_and_nlsc_fetch_apart() {
         let dir = TempDir::new().unwrap();
         let tiles = Tiles::new(NLSC_WMTS.to_owned(), dir.path()).unwrap();

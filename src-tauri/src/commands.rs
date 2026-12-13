@@ -1488,22 +1488,33 @@ mod tests {
         assert_eq!(ids.len(), 34);
     }
 
+    async fn sch_changes_sent(site: &MockServer, count: usize) {
+        while route_ids_sent(site, SCH_CHANGE).await.len() < count {
+            tokio::task::yield_now().await;
+        }
+    }
+
     #[tokio::test]
     async fn trip_change_batches_are_asked_at_the_same_time() {
-        const SCH_CHANGE_DELAY: Duration = Duration::from_secs(1);
+        const SCH_CHANGE_NEVER_ANSWERS: Duration = Duration::from_secs(60);
+        const SOONER_THAN_THE_CLIENT_TIMEOUT: Duration = Duration::from_secs(5);
         let site = fake_site().await;
         let arrivals = station_101_waits_for("2026-12-10T18:05:00", "27分");
         answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
         let sch = ResponseTemplate::new(200)
             .set_body_json(sample("schChange.json"))
-            .set_delay(SCH_CHANGE_DELAY);
+            .set_delay(SCH_CHANGE_NEVER_ANSWERS);
         answer_at(&site, SCH_CHANGE, sch).await;
-        let started = std::time::Instant::now();
 
-        run_station(&site, "13209").await.unwrap();
+        let all_sent = tokio::select! {
+            _ = run_station(&site, "13209") => panic!("a Station answered without its trip changes"),
+            sent = tokio::time::timeout(
+                SOONER_THAN_THE_CLIENT_TIMEOUT,
+                sch_changes_sent(&site, 3),
+            ) => sent,
+        };
 
-        assert_eq!(route_ids_sent(&site, SCH_CHANGE).await.len(), 3);
-        assert!(started.elapsed() < SCH_CHANGE_DELAY * 2);
+        assert!(all_sent.is_ok(), "a batch waited for the one before it");
     }
 
     struct SessionPerLoad(std::sync::atomic::AtomicUsize);
@@ -2928,6 +2939,10 @@ mod tests {
             b.await;
             running.set(running.get() - 1);
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a hang guard bounds real time, which the fake clock cannot"
+        )]
         let drive = async {
             let give_up = std::time::Instant::now() + Duration::from_secs(30);
             while running.get() > 0 {
