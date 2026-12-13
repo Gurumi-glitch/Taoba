@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+import report, { parseReport, reportEmail, TEXT_MAX_CHARS } from "./api/report";
+
+const REPORT = { text: "1 路的時間不對", version: "0.1.0", screen: "附近" };
+
+test("the email wraps the rider's text in issue tags and names version and screen", () => {
+  expect(
+    reportEmail({
+      report: REPORT,
+      domain: "example.org",
+      to: "dev@example.org",
+    }),
+  ).toEqual({
+    from: "桃吧回報 <report@example.org>",
+    to: "dev@example.org",
+    subject: "桃吧 問題回報",
+    text: "<issue>\n1 路的時間不對\n</issue>\n\n桃吧 0.1.0 · 從「附近」回報",
+  });
+});
+
+test("a report with text, version and screen is read as is", () => {
+  expect(parseReport(REPORT)).toEqual(REPORT);
+});
+
+test("blank, too long or missing fields are refused", () => {
+  const longest = "站".repeat(TEXT_MAX_CHARS);
+  expect(parseReport({ ...REPORT, text: longest })).not.toBeNull();
+  for (const bad of [
+    null,
+    "text",
+    { ...REPORT, text: " \n " },
+    { ...REPORT, text: `${longest}站` },
+    { ...REPORT, version: 1 },
+    { ...REPORT, screen: "站".repeat(65) },
+    { text: REPORT.text, version: REPORT.version },
+  ]) {
+    expect(parseReport(bad)).toBeNull();
+  }
+});
+
+test("only POST is accepted, and a bad body is a 400", async () => {
+  const get = await report.fetch(new Request("https://relay.test/api/report"));
+  expect(get.status).toBe(405);
+
+  const bad = await report.fetch(
+    new Request("https://relay.test/api/report", {
+      method: "POST",
+      body: "not json",
+    }),
+  );
+  expect(bad.status).toBe(400);
+});
