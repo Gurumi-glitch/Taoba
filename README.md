@@ -6,7 +6,7 @@
 
 <sub>個人開源專案，與桃園市政府無關。到站時間來自桃園市政府公車動態系統，是預估值。</sub>
 
-![「附近」分頁列出使用者附近的站和各站下一班車](docs/screenshot.png)
+https://github.com/user-attachments/assets/77dbd173-ccdf-4390-b6b7-905c5e7765ed
 
 ## 簡單、快速、好用
 
