@@ -1,5 +1,6 @@
 export const TEXT_MAX_CHARS = 4000;
 const FIELD_MAX_CHARS = 64;
+const ISSUE_TAG = /<(\s*\/?\s*issue\b[^<>]*)>/gi;
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
 const SUBJECT = "桃吧 問題回報";
 const BAD_REQUEST = 400;
@@ -34,6 +35,10 @@ export function parseReport(body: unknown): Report | null {
   return { text, version, screen };
 }
 
+function withoutIssueTags(text: string): string {
+  return text.replace(ISSUE_TAG, "＜$1＞");
+}
+
 export function reportEmail({
   report,
   domain,
@@ -48,7 +53,7 @@ export function reportEmail({
     from: `桃吧回報 <report@${domain}>`,
     to,
     subject: SUBJECT,
-    text: `<issue>\n${text}\n</issue>\n\n桃吧 ${version} · 從「${screen}」回報`,
+    text: `<issue>\n${withoutIssueTags(text)}\n</issue>\n\n桃吧 ${version} · 從「${screen}」回報`,
   };
 }
 

@@ -8,9 +8,20 @@ says why it exists.
 ## Request
 
 `POST /api/report` with JSON `{ "text", "version", "screen" }`. `text` is not
-blank and at most 4000 characters, the same limit the app's `send_report`
-command checks. `version` and `screen` are not blank and at most 64
-characters.
+blank and at most 4000 characters. `version` and `screen` are not blank and
+at most 64 characters.
+
+The limits come in pairs that must match, one on each side:
+
+| Relay (`api/report.ts`) | App (`src-tauri/src/report.rs`) | App side |
+|---|---|---|
+| `TEXT_MAX_CHARS` 4000 | `TEXT_MAX_CHARS` | Refuses longer text; the form's field takes no more |
+| `FIELD_MAX_CHARS` 64 | `SCREEN_MAX_CHARS` | Cuts a longer screen name to 64 characters |
+
+The email puts the rider's text between `<issue>` and `</issue>`. Any
+`<issue>` or `</issue>` tag inside the text, in any case, has its angle
+brackets turned into full-width ＜ ＞, so the text cannot close the wrapper.
+Other `<`, as in `<5分`, stays as typed.
 
 | Answer | When |
 |---|---|
