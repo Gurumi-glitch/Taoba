@@ -112,6 +112,12 @@ struct Answer<T> {
     age_s: u32,
 }
 
+struct RawAnswer {
+    value: serde_json::Value,
+    age_s: u32,
+    fresh: bool,
+}
+
 type Shared = tokio::sync::OnceCell<Result<serde_json::Value, Error>>;
 
 struct Asking {
@@ -364,9 +370,14 @@ impl Client {
             "{endpoint} {}",
             serde_json::to_string(body).unwrap_or_default()
         );
-        let answer = self.ask_once(purpose, endpoint, body, key).await?;
+        let answer = self.ask_once(purpose, endpoint, body, &key).await?;
+        let raw = answer.fresh.then(|| answer.value.clone());
+        let value = decode(endpoint, answer.value)?;
+        if let Some(raw) = raw {
+            self.keep(key, raw);
+        }
         Ok(Answer {
-            value: decode(endpoint, answer.value)?,
+            value,
             age_s: answer.age_s,
         })
     }
@@ -376,14 +387,14 @@ impl Client {
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
-        key: String,
-    ) -> Result<Answer<serde_json::Value>, Error> {
+        key: &str,
+    ) -> Result<RawAnswer, Error> {
         let shared = {
             let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(kept) = self.kept(&key) {
+            if let Some(kept) = self.kept(key) {
                 return Ok(kept);
             }
-            let entry = asking.entry(key.clone()).or_insert_with(|| Asking {
+            let entry = asking.entry(key.to_owned()).or_insert_with(|| Asking {
                 leader: purpose,
                 answer: Arc::default(),
             });
@@ -393,9 +404,6 @@ impl Client {
         };
         let fetch = || async {
             let answer: Result<serde_json::Value, _> = self.post(purpose, endpoint, body).await;
-            if let Ok(value) = &answer {
-                self.keep(key.clone(), value.clone());
-            }
             answer
         };
         let value = match shared {
@@ -403,24 +411,29 @@ impl Client {
                 let ask = || async {
                     let answer = fetch().await;
                     let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-                    asking.remove(&key);
+                    asking.remove(key);
                     answer
                 };
                 shared.get_or_init(ask).await.clone()?
             }
             None => fetch().await?,
         };
-        Ok(Answer { value, age_s: 0 })
+        Ok(RawAnswer {
+            value,
+            age_s: 0,
+            fresh: true,
+        })
     }
 
-    fn kept(&self, key: &str) -> Option<Answer<serde_json::Value>> {
+    fn kept(&self, key: &str) -> Option<RawAnswer> {
         let now = self.schedule.now();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = live.get(key).filter(|k| now < k.at + LIVE)?;
         let age = now.saturating_sub(kept.at).as_secs();
-        Some(Answer {
+        Some(RawAnswer {
             value: kept.body.clone(),
             age_s: u32::try_from(age).unwrap_or(u32::MAX),
+            fresh: false,
         })
     }
 

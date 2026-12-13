@@ -3572,4 +3572,38 @@ mod tests {
         let week = run_timetable(&app, ROUTE_1, SAMPLE_TODAY).await.unwrap();
         assert_golden("timetable_1", &week);
     }
+
+    #[tokio::test]
+    async fn an_unparseable_live_answer_is_not_cached_for_retry() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(NEARBY))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({"broken": true})))
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(&site)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(NEARBY))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_json(sample("nearby_taoyuanStation_300m.json")),
+            )
+            .expect(1)
+            .mount(&site)
+            .await;
+        let app = app_for(&site);
+        let at = Point {
+            lat: 24.989,
+            lon: 121.3133,
+        };
+
+        assert_eq!(
+            to_ui(nearby(app.state(), at, TAP).await),
+            Err(failure(
+                "formatChanged",
+                "公車網站改版了，這個 app 需要更新"
+            ))
+        );
+        assert!(to_ui(nearby(app.state(), at, TAP).await).is_ok());
+    }
 }
