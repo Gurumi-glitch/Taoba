@@ -71,11 +71,15 @@ function renderSheet(stop: Stop) {
   };
 }
 
-async function drag(from: Element, dy: number): Promise<void> {
+async function hold(from: Element, dy: number): Promise<void> {
   const at = { pointerId: 1, clientY: 500 };
   await fireEvent.pointerDown(from, at);
   await fireEvent.pointerMove(from, { ...at, clientY: 500 + dy });
-  await fireEvent.pointerUp(from, { ...at, clientY: 500 + dy });
+}
+
+async function drag(from: Element, dy: number): Promise<void> {
+  await hold(from, dy);
+  await fireEvent.pointerUp(from, { pointerId: 1, clientY: 500 + dy });
 }
 
 async function swipe(from: Element, dy: number): Promise<void> {
@@ -172,4 +176,22 @@ test("the sheet reports the height of the stop it snaps to as the snap starts", 
   await swipe(zone, -30);
 
   expect(shown.height).toBe(704);
+});
+
+test("a held drag up stretches the body down to the screen bottom", async () => {
+  const { zone, sheet } = renderSheet("peek");
+
+  await hold(zone, -200);
+
+  expect(parentOf(sheet).style.getPropertyValue("--drag-dy")).toBe("-200px");
+  expect(sheet.style.height).toBe("calc(var(--sheet-peek) - var(--drag-dy))");
+});
+
+test("a held drag leaves the reported height until the snap", async () => {
+  const { shown, zone } = renderSheet("peek");
+  await tick();
+
+  await hold(zone, -200);
+
+  expect(shown.height).toBe(168);
 });

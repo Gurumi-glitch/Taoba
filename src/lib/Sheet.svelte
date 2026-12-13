@@ -41,6 +41,7 @@
     full: 0,
   });
   let drag = $state<Drag | null>(null);
+  const bodyHeight = $derived(drag ? `calc(${at} - var(--drag-dy))` : at);
   let listAtTop = $state(true);
   let swiped = false;
 
@@ -116,7 +117,7 @@
       bind:offsetHeight={px[s]}
     ></div>
   {/each}
-  <section class="body" aria-label={label} style:height={at}>
+  <section class="body" aria-label={label} style:height={bodyHeight}>
     <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
       <button
         class="tb-grip"
