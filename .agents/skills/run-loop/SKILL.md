@@ -14,7 +14,9 @@ Orchestrate Taoba's delivery loop from GitHub issue to merged pull request.
 Follow `docs/agents/workflow.md`, `docs/agents/coding-standards.md`,
 `docs/agents/commit-format.md`, `docs/agents/pr-format.md`,
 `docs/agents/issue-tracker.md`, and `docs/agents/triage-labels.md` as the
-single source of truth for their rules.
+single source of truth for their rules. Write every owner-facing message in
+Traditional Chinese (zh-TW), including final summaries and handbacks, while
+keeping GitHub issues, PRs, commits, and docs in English.
 
 ## Modes
 
@@ -39,13 +41,22 @@ Classify each issue along two axes:
   or icons (`src/**/*.svelte`, `*.css`, `docs/design/**`,
   `src-tauri/icons/**`); **non-visual** otherwise.
 
-Leave a concise triage comment recording verified cause, scope, surface, and
-checkable acceptance criteria.
+Post the triage result as a GitHub issue comment so every run's findings
+live in the ticket tracker rather than only in chat:
 
-**Done when** every issue has a verified cause, acceptance criteria, and its
-label. Stop and hand back if the mode is triage-only, or if the issue is
-`needs-info`, `wontfix`, `ready-for-human`, or a visual redesign that needs
-design-artifact approval before coding (`docs/agents/workflow.md`).
+- **Ready to build** (`ready-for-agent`): record verified cause (`file:line`),
+  scope, surface, and checkable acceptance criteria.
+- **Needs owner decision or design artifact** (`needs-info`,
+  `ready-for-human`, or a visual redesign needing design-artifact approval):
+  record verified code evidence (`file:line` and prior commits), candidate
+  options with trade-offs, and the specific decisions needed from the owner,
+  so a local follow-up can resume discussion and design directly from the
+  issue comments without re-investigating the codebase.
+
+**Done when** every issue has its triage comment and label on GitHub. Stop
+and hand back if the mode is triage-only, or if the issue is `needs-info`,
+`wontfix`, `ready-for-human`, or a visual redesign awaiting design-artifact
+approval (`docs/agents/workflow.md`).
 
 ## 2. Implement in an isolated worktree
 
