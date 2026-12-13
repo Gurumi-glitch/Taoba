@@ -293,6 +293,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "app_info":
         return { version: "1.2.3" };
       case "log_warning":
+      case "send_report":
         return undefined;
       case "nearby":
         return found;
@@ -621,6 +622,66 @@ test("on a desktop 設定 opens in the panel with its own ‹ 返回（Esc）", 
   expect(back.title).toBe("返回（Esc）");
   await fireEvent.click(back);
   expect(within(panel).queryByRole("heading", { name: "設定" })).toBeNull();
+});
+
+async function report(text: string): Promise<HTMLElement> {
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  const field = await screen.findByRole("textbox", {
+    name: "哪裡不對，或你希望怎麼改",
+  });
+  await fireEvent.input(field, { target: { value: text } });
+  return field;
+}
+
+test("回報問題 on the map opens the report over 附近, and back returns", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await report("1 路的時間不對");
+
+  const sheet = screen.getByRole("region", { name: "回報問題" });
+  expect(sheet.style.height).toBe("var(--sheet-full)");
+  expect(within(sheet).getByRole("heading", { name: "回報問題" })).toBeTruthy();
+  expect(
+    await within(sheet).findByText(/App 版本 1\.2\.3 和目前畫面「附近」/),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "回報問題" })).toBeNull();
+  await pressEsc();
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "回報問題" })).toBeTruthy();
+});
+
+test("a sent report names the screen it came from, and 完成 closes it", async () => {
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" });
+
+  await report("站名不對");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+
+  expect(asks("send_report")).toEqual([
+    { text: "站名不對", screen: "復興中正路口(桃園火車站)" },
+  ]);
+  expect(
+    await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+  ).toBeTruthy();
+});
+
+test("on a desktop 回報問題 sits with the map controls and opens in the panel", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+
+  await report("地圖太暗");
+
+  expect(within(panel).getByRole("heading", { name: "回報問題" })).toBeTruthy();
+  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  expect(within(panel).queryByRole("heading", { name: "回報問題" })).toBeNull();
 });
 
 test("credits the basemap on the map", () => {

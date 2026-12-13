@@ -57,6 +57,7 @@
   import TimetableView, {
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
+  import Report from "./lib/Report.svelte";
   import RouteView, {
     ROUTE_REFRESH_MS,
     type RouteTarget,
@@ -142,6 +143,7 @@
   let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
   let settingsOpen = $state(false);
+  let reportFrom = $state<string | null>(null);
   let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
@@ -243,6 +245,7 @@
     "timetable",
     "search",
     "settings",
+    "report",
     "waitStops",
     "pickedStop",
   ] as const;
@@ -254,6 +257,10 @@
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
       search: { isOpen: () => searchOpen, clear: clearSearch },
       settings: { isOpen: () => settingsOpen, clear: clearSettings },
+      report: {
+        isOpen: () => reportFrom !== null,
+        clear: () => (reportFrom = null),
+      },
       waitStops: { isOpen: () => waitStopsOpen, clear: clearWaitStops },
       pickedStop: {
         isOpen: () => pickedStop !== null,
@@ -351,13 +358,20 @@
   }
 
   function openSettings(): void {
-    cover("settings");
+    cover("settings", leave("report") ?? snapshot());
     settingsOpen = true;
     sheetStop = "full";
   }
 
   function clearSettings(): void {
     settingsOpen = false;
+  }
+
+  function openReport(): void {
+    const from = viewName;
+    cover("report", leave("settings") ?? snapshot());
+    reportFrom = from;
+    sheetStop = "full";
   }
 
   function openWaitStops(): void {
@@ -381,7 +395,7 @@
       sheetStop = "full";
       return;
     }
-    cover("search", leave("settings") ?? snapshot());
+    cover("search", leave("settings") ?? leave("report") ?? snapshot());
     searchOpen = true;
     sheetStop = "full";
   }
@@ -416,8 +430,10 @@
 
   const viewOpen = $derived(routeOpen || stationOpen);
   const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
+  const toolOpen = $derived(settingsOpen || reportFrom !== null);
   const sheetHead = $derived.by(() => {
     if (settingsOpen) return settingsHead;
+    if (reportFrom !== null) return reportHead;
     if (showSearch) return undefined;
     if (timetable) return timetableHead;
     if (route) return routeHead;
@@ -426,15 +442,15 @@
     return waitStopsOpen ? waitStopsHead : waitHead;
   });
 
-  function openStationOverSettings(id: StopId): void {
-    const under = leave("settings");
+  function openStationOverTool(id: StopId): void {
+    const under = leave("settings") ?? leave("report");
     if (under) cover("station", under);
     openStationAt(id);
   }
 
   function openStationFromMap(id: StopId): void {
     if (showSearch) void openFromSearch(() => openStationAt(id));
-    else if (settingsOpen) openStationOverSettings(id);
+    else if (toolOpen) openStationOverTool(id);
     else openStationAt(id);
   }
 
@@ -541,7 +557,7 @@
   }
 
   $effect(() => {
-    if (tab !== "nearby" || openStation !== null || showSearch || settingsOpen)
+    if (tab !== "nearby" || openStation !== null || showSearch || toolOpen)
       return;
     const poller = untrack(() => poll(refresh, NEARBY_REFRESH_MS));
     nearbyPoller = poller;
@@ -552,8 +568,7 @@
   });
 
   $effect(() => {
-    if (!wait || tab !== "wait" || viewOpen || showSearch || settingsOpen)
-      return;
+    if (!wait || tab !== "wait" || viewOpen || showSearch || toolOpen) return;
     const { routeGroup } = wait;
     return waitLive.start(
       (priority) => fetchRoute(routeGroup, priority),
@@ -635,16 +650,23 @@
   const sheetLabel = $derived.by(() => {
     if (showSearch) return "搜尋";
     if (settingsOpen) return "設定";
+    if (reportFrom !== null) return "回報問題";
     if (timetable) return "時刻表";
     if (waitStopsOpen && !viewOpen) return "沿途站牌";
     return route ? `路線 ${route.routeNo}` : tabName;
   });
 
+  const viewName = $derived(
+    stationOpen && !route && !showSearch && !toolOpen && station
+      ? station.name
+      : sheetLabel,
+  );
+
   const offerSearchArea = $derived(
     tab === "nearby" &&
       !route &&
       !showSearch &&
-      !settingsOpen &&
+      !toolOpen &&
       openStation === null &&
       metresBetween({ from: searched, to: mapCentre }) > PAN_TO_OFFER_SEARCH_M,
   );
@@ -719,6 +741,15 @@
     {layout}
     onback={() => close("settings")}
     title="設定"
+  />
+{/snippet}
+
+{#snippet reportHead()}
+  <ViewHead
+    backLabel="返回"
+    {layout}
+    onback={() => close("report")}
+    title="回報問題"
   />
 {/snippet}
 
@@ -800,6 +831,11 @@
       {@render settingsHead()}
     {/if}
     <Settings {appearance} onchoose={chooseAppearance} />
+  {:else if reportFrom !== null}
+    {#if layout === "desktop"}
+      {@render reportHead()}
+    {/if}
+    <Report screen={reportFrom} ondone={() => close("report")} />
   {:else if route && timetable}
     {#if layout === "desktop"}
       {@render timetableHead()}
@@ -922,6 +958,7 @@
         {onmove}
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
+        onreport={reportFrom === null ? openReport : undefined}
         route={route ? routeMap : waitShown ? waitMap.current : rowBus}
         open={opened}
         picked={pickedStop}
