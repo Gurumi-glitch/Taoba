@@ -41,6 +41,10 @@ site sends them.
   panel under the row shows the bus, its position and the age of the data.
 - A cancelled trip and 今日停駛 show on the row with the operator's reason.
 - 設定 > 外觀 follows the system's dark mode or stays light or dark.
+- 回報問題 on the map sends a note to the developer with the app version and
+  the name of the screen it was opened from, never the phone model, the
+  system version or your position. The send goes through a relay that keeps
+  nothing (`relay/`, ADR-0004). A failed send keeps the text for another try.
 - The app keeps every map tile it draws, so an area you viewed once draws
   again without a network.
 

@@ -1531,3 +1531,29 @@ test("an open Station shows no 回到我的位置", async () => {
 
   expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
 });
+
+test("回報問題 stacks above 回到我的位置 when both fit, else takes its place", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  const props = $state(
+    mapProps("light", rider, { coveredBottomPx: 422, onreport: () => {} }),
+  );
+  render(MapView, props);
+  await tick();
+  const report = () => screen.queryByRole("button", { name: "回報問題" });
+  expect(report()?.style.bottom).toBe(
+    "calc(422px + var(--space-3) + 44px + var(--space-2))",
+  );
+
+  props.coveredBottomPx = 604;
+  await tick();
+  expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+  expect(report()).toBeNull();
+
+  props.rider = { kind: "none" };
+  await tick();
+  expect(report()?.style.bottom).toBe("calc(604px + var(--space-3))");
+
+  props.onreport = undefined;
+  await tick();
+  expect(report()).toBeNull();
+});

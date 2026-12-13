@@ -25,6 +25,13 @@ export function appInfo(): Promise<AppInfo> {
   return invoke<AppInfo>("app_info");
 }
 
+export function sendReport(report: {
+  text: string;
+  screen: string;
+}): Promise<void> {
+  return invoke("send_report", report);
+}
+
 export function station(stopId: StopId, priority: Priority): Promise<Station> {
   return invoke<Station>("station", { stopId, priority });
 }
@@ -115,6 +122,7 @@ export function isCommandError(err: unknown): err is CommandError {
     unreadable: true,
     notSaved: true,
     notAtStation: true,
+    invalid: true,
   };
   return (
     typeof err.kind === "string" &&

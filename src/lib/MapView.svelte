@@ -72,6 +72,7 @@
     onmove,
     onlocate,
     onsearch,
+    onreport,
     route,
     open,
     picked,
@@ -90,6 +91,7 @@
     onmove: (centre: Point) => void;
     onlocate: () => Promise<void>;
     onsearch?: () => void;
+    onreport?: () => void;
     route: RouteMap | null;
     open: Opened;
     picked: PickedStop | null;
@@ -359,9 +361,21 @@
   }
 
   let innerHeight = $state(window.innerHeight);
-  const locateFits = $derived(
-    innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx >=
-      LOCATE_BUTTON_PX + LOCATE_GAP_PX,
+  const freeMapPx = $derived(
+    innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx,
+  );
+  const locateShown = $derived(
+    rider.kind === "found" &&
+      freeMapPx >= LOCATE_BUTTON_PX + LOCATE_GAP_PX &&
+      open.kind !== "station",
+  );
+  const reportFits = $derived(
+    freeMapPx >= (locateShown ? 2 : 1) * (LOCATE_BUTTON_PX + LOCATE_GAP_PX),
+  );
+  const reportBottom = $derived(
+    locateShown
+      ? `calc(${coveredBottomPx}px + var(--space-3) + ${LOCATE_BUTTON_PX}px + var(--space-2))`
+      : `calc(${coveredBottomPx}px + var(--space-3))`,
   );
 
   function hasRoomForMark(): boolean {
@@ -417,6 +431,32 @@
 </script>
 
 <svelte:window bind:innerHeight />
+
+{#snippet reportButton(report: () => void, bottom?: string)}
+  <button
+    class="tb-mapbtn report label"
+    class:floating={bottom !== undefined}
+    type="button"
+    style:bottom
+    onclick={report}
+  >
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+      ></path>
+      <path d="M12 7v2"></path>
+      <path d="M12 13h.01"></path>
+    </svg>
+    回報問題
+  </button>
+{/snippet}
 
 <div class="map" bind:this={container}>
   {#if failed}
@@ -534,10 +574,16 @@
         <path d="M5 12h14"></path>
       </svg>
     </button>
+    {#if onreport}
+      {@render reportButton(onreport)}
+    {/if}
   </div>
   <span class="tb-attrib attrib at-corner">{NLSC_CREDIT}</span>
 {:else}
-  {#if rider.kind === "found" && locateFits && open.kind !== "station"}
+  {#if onreport && reportFits}
+    {@render reportButton(onreport, reportBottom)}
+  {/if}
+  {#if locateShown}
     <button
       class="tb-mapbtn locate"
       type="button"
@@ -586,6 +632,7 @@
     right: var(--space-4);
     display: flex;
     flex-direction: column;
+    align-items: flex-end;
     gap: var(--space-2);
   }
   .attrib {
@@ -630,9 +677,16 @@
         var(--space-2)
     );
   }
-  .locate {
+  .locate,
+  .floating {
     position: absolute;
     right: var(--space-4);
+  }
+  .report {
+    width: auto;
+    gap: var(--space-1);
+    padding: 0 var(--space-4) 0 var(--space-3);
+    color: var(--brand);
   }
   .fallback {
     margin: 0;
