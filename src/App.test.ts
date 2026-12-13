@@ -2041,6 +2041,14 @@ function mine(): HTMLElement {
   return screen.getByRole("region", { name: "我這站" });
 }
 
+function waitButton(label: string): HTMLElement {
+  const button = screen.getByRole("button", {
+    name: /^(在這等車|改等這站|等候中 ›)$/,
+  });
+  expect(button.textContent.trim()).toBe(label);
+  return button;
+}
+
 test("a Station row's Route page shows 我這站 with its ETA; 在這等車 starts the Wait on 候車", async () => {
   taipeiTime("2026-12-12T00:30:00");
   render(App);
@@ -2049,7 +2057,9 @@ test("a Station row's Route page shows 我這站 with its ETA; 在這等車 star
   const row = await screen.findByRole("region", { name: "我這站" });
   expect(within(row).getByText("桃園火車站")).toBeTruthy();
   expect(within(row).getByText("4 分")).toBeTruthy();
-  await fireEvent.click(within(row).getByRole("button", { name: "在這等車" }));
+  const button = waitButton("在這等車");
+  expect(row.contains(button)).toBe(false);
+  await fireEvent.click(button);
 
   expect(storedWait()).toEqual(WAIT_AT_13209);
   expect(navItem("候車").getAttribute("aria-current")).toBe("page");
@@ -2090,7 +2100,7 @@ test("a Route page from 候車 or search asks for a Stop until a Stop row is tap
 
   await screen.findByRole("region", { name: "我這站" });
   expect(within(mine()).getByText("點下方站牌，選你上車的站")).toBeTruthy();
-  const button = within(mine()).getByRole("button", { name: "在這等車" });
+  const button = waitButton("在這等車");
   expect(button.hasAttribute("disabled")).toBe(true);
   await fireEvent.click(screen.getByRole("button", { name: /^桃園火車站/ }));
 
@@ -2144,25 +2154,19 @@ test("等候中 › only switches to 候車; 改等這站 replaces the Wait with
   render(App);
   await openT105();
   await screen.findByRole("region", { name: "我這站" });
-  await fireEvent.click(
-    within(mine()).getByRole("button", { name: "在這等車" }),
-  );
+  await fireEvent.click(waitButton("在這等車"));
   await fireEvent.click(navItem("附近"));
   await openT105();
 
   await screen.findByRole("region", { name: "我這站" });
-  await fireEvent.click(
-    within(mine()).getByRole("button", { name: "等候中 ›" }),
-  );
+  await fireEvent.click(waitButton("等候中 ›"));
   expect(navItem("候車").getAttribute("aria-current")).toBe("page");
   expect(storedWait()).toEqual(WAIT_AT_13209);
   await fireEvent.click(navItem("附近"));
   await openT105();
   await screen.findByRole("region", { name: "我這站" });
   await fireEvent.click(screen.getByRole("button", { name: /^桃園區公所/ }));
-  await fireEvent.click(
-    within(mine()).getByRole("button", { name: "改等這站" }),
-  );
+  await fireEvent.click(waitButton("改等這站"));
 
   expect(storedWait()).toEqual({
     ...WAIT_AT_13209,
@@ -2546,9 +2550,7 @@ test("the card's track and 已過 line move with the bus on every 20 s answer", 
   await fireEvent.click(within(all).getByRole("button", { name: "1" }));
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
-  await fireEvent.click(
-    within(mine()).getByRole("button", { name: "在這等車" }),
-  );
+  await fireEvent.click(waitButton("在這等車"));
   await vi.advanceTimersByTimeAsync(0);
   const card = screen.getByRole("region", { name: "候車" });
   expect(within(card).getByText("已過 中山國小 · 還有 4 站")).toBeTruthy();
@@ -3211,9 +3213,7 @@ test("the 剛離開 line goes when the Wait ends, even if the same Stop is chose
   await fireEvent.click(within(all).getByRole("button", { name: "1" }));
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
-  await fireEvent.click(
-    within(mine()).getByRole("button", { name: "在這等車" }),
-  );
+  await fireEvent.click(waitButton("在這等車"));
   await vi.advanceTimersByTimeAsync(0);
 
   const card = screen.getByRole("region", { name: "候車" });
