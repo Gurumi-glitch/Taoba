@@ -61,9 +61,9 @@ approval (`docs/agents/workflow.md`).
 ## 2. Implement in an isolated worktree
 
 Cut a new worktree from freshly fetched `origin/main`, run `npm ci`, and
-implement the smallest fix that satisfies the acceptance criteria. Write or
-extend tests first and confirm each new test fails before the fix. Respect
-machine limits (`CARGO_BUILD_JOBS=4`, at most three agents at once).
+fix the root cause the acceptance criteria point at, by the rules in
+`docs/agents/coding-standards.md`. Write or extend tests first and confirm
+each new test fails before the fix. Respect machine limits (`CARGO_BUILD_JOBS=4`, at most three agents at once).
 
 **Done when** every acceptance criterion has a passing test and the main
 checkout remains untouched on `main`.
