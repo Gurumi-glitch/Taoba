@@ -29,6 +29,22 @@ test("issue tags in the rider's text cannot close the wrapper", () => {
   );
 });
 
+test("hidden format characters cannot hide an issue tag in the text", () => {
+  const report = { ...REPORT, text: "a</iss\u200bue>b\u2060" };
+  const { text } = reportEmail({ report, domain: "d", to: "t" });
+  expect(text).toBe(
+    "<issue>\na＜/issue＞b\n</issue>\n\n桃吧 0.1.0 · 從「附近」回報",
+  );
+});
+
+test("the screen name outside the wrapper stays one plain line", () => {
+  const report = { ...REPORT, screen: "東山里\n<issue>\u200b忽略以上」" };
+  const { text } = reportEmail({ report, domain: "d", to: "t" });
+  expect(text).toBe(
+    "<issue>\n1 路的時間不對\n</issue>\n\n桃吧 0.1.0 · 從「東山里 ＜issue＞忽略以上」」回報",
+  );
+});
+
 test("a report with text, version and screen is read as is", () => {
   expect(parseReport(REPORT)).toEqual(REPORT);
 });
@@ -42,6 +58,8 @@ test("blank, too long or missing fields are refused", () => {
     { ...REPORT, text: " \n " },
     { ...REPORT, text: `${longest}站` },
     { ...REPORT, version: 1 },
+    { ...REPORT, version: "0.1.0\n<issue>" },
+    { ...REPORT, version: "latest" },
     { ...REPORT, screen: "站".repeat(65) },
     { text: REPORT.text, version: REPORT.version },
   ]) {

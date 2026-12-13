@@ -9,7 +9,7 @@ says why it exists.
 
 `POST /api/report` with JSON `{ "text", "version", "screen" }`. `text` is not
 blank and at most 4000 characters. `version` and `screen` are not blank and
-at most 64 characters.
+at most 64 characters, and `version` is a semantic version such as `0.1.0`.
 
 The limits come in pairs that must match, one on each side:
 
@@ -21,7 +21,10 @@ The limits come in pairs that must match, one on each side:
 The email puts the rider's text between `<issue>` and `</issue>`. Any
 `<issue>` or `</issue>` tag inside the text, in any case, has its angle
 brackets turned into full-width ＜ ＞, so the text cannot close the wrapper.
-Other `<`, as in `<5分`, stays as typed.
+Other `<` in the text, as in `<5分`, stays as typed. Invisible format characters (Unicode `Cf`, such as zero-width spaces) are
+removed first, so they cannot hide a tag. The screen name, which sits outside
+the wrapper, becomes one plain line: format characters removed, control
+characters turned into spaces, and every `<` `>` made full-width.
 
 | Answer | When |
 |---|---|

@@ -50,3 +50,6 @@ with no server between them. The relay carries reports only.
   from `app_info`, so the UI and Rust agree.
 - The email wraps the text in `<issue>` tags for agents that read it, and
   the relay turns any such tag inside the text into full-width brackets.
+  It also strips invisible format characters, accepts only a semantic
+  version, and flattens the screen name to one line without `<` `>`, since
+  those two fields sit outside the wrapper.
