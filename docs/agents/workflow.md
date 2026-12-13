@@ -7,7 +7,8 @@ Rules the owner set for every agent on this repo, whatever tool it runs in.
 - Write everything the owner reads in Traditional Chinese (zh-TW): replies,
   status lines and the short notes before a command. Never Simplified Chinese.
   Code, paths, commands and quoted output stay as they are. Issues, PRs,
-  commits and docs stay in English.
+  commits and docs stay in English, except `README.md`, which is written in
+  Traditional Chinese for riders.
 - The repo is public. Never write the owner's phone model, OS version, serial
   number or measured pixel ratio in anything pushed to GitHub: issues, PR
   bodies, commits, docs, branches. Write "an Android phone" or "smartphones in
