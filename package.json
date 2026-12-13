@@ -12,6 +12,7 @@
     "build": "vite build",
     "tauri": "tauri",
     "test": "vitest run",
+    "test:e2e": "python3 scripts/e2e-smoke.py",
     "gate": "bash scripts/gate.sh",
     "prepare": "git config core.hooksPath scripts/hooks",
     "version": "cargo set-version --manifest-path src-tauri/Cargo.toml $npm_package_version && git add src-tauri/Cargo.toml src-tauri/Cargo.lock"
