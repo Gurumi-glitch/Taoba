@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod bench;
+#[cfg(test)]
+mod contract;
 pub mod schedule;
 
 use crate::domain::{
