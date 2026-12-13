@@ -144,6 +144,7 @@
   let searchInput = $state<HTMLInputElement>();
   let settingsOpen = $state(false);
   let reportFrom = $state<string | null>(null);
+  let reportDraft = $state("");
   let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
@@ -369,7 +370,7 @@
 
   function openReport(): void {
     const from = viewName;
-    cover("report", leave("settings") ?? snapshot());
+    cover("report", leave("settings") ?? leave("search") ?? snapshot());
     reportFrom = from;
     sheetStop = "full";
   }
@@ -657,8 +658,8 @@
   });
 
   const viewName = $derived(
-    stationOpen && !route && !showSearch && !toolOpen && station
-      ? station.name
+    stationOpen && !route && !showSearch && !toolOpen
+      ? (station?.name ?? "站牌")
       : sheetLabel,
   );
 
@@ -835,7 +836,11 @@
     {#if layout === "desktop"}
       {@render reportHead()}
     {/if}
-    <Report screen={reportFrom} ondone={() => close("report")} />
+    <Report
+      screen={reportFrom}
+      bind:text={reportDraft}
+      ondone={() => close("report")}
+    />
   {:else if route && timetable}
     {#if layout === "desktop"}
       {@render timetableHead()}

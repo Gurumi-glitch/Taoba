@@ -45,6 +45,7 @@ use ts_rs::TS;
 #[ts(export, export_to = "ipc.ts")]
 pub struct AppInfo {
     pub version: String,
+    pub report_max_chars: u16,
 }
 
 #[tauri::command]
@@ -52,9 +53,10 @@ pub struct AppInfo {
     clippy::needless_pass_by_value,
     reason = "Tauri injects the AppHandle by value"
 )]
-pub fn app_info(app: tauri::AppHandle) -> AppInfo {
+pub fn app_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
+        report_max_chars: report::TEXT_MAX_CHARS,
     }
 }
 
@@ -136,7 +138,7 @@ pub async fn send_report<R: tauri::Runtime>(
     screen: String,
 ) -> Result<(), CommandError> {
     let version = app.package_info().version.to_string();
-    let report = Report::new(text, version, screen)?;
+    let report = Report::new(text, version, &screen)?;
     Ok(reporter.send(&report).await?)
 }
 
@@ -3664,6 +3666,13 @@ mod tests {
             )
             .await,
         )
+    }
+
+    #[test]
+    fn app_info_gives_the_report_text_limit() {
+        let app = tauri::test::mock_app();
+        let info = serde_json::to_value(app_info(app.handle().clone())).unwrap();
+        assert_eq!(info["reportMaxChars"], report::TEXT_MAX_CHARS);
     }
 
     #[tokio::test]

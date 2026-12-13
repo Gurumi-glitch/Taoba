@@ -291,7 +291,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
     sent.push({ cmd, args });
     switch (cmd) {
       case "app_info":
-        return { version: "1.2.3" };
+        return { version: "1.2.3", reportMaxChars: 4000 };
       case "log_warning":
       case "send_report":
         return undefined;
@@ -682,6 +682,57 @@ test("on a desktop 回報問題 sits with the map controls and opens in the pane
   expect(within(panel).getByRole("heading", { name: "回報問題" })).toBeTruthy();
   await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
   expect(within(panel).queryByRole("heading", { name: "回報問題" })).toBeNull();
+});
+
+test("回報問題 over search results closes the search and shows the form", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.input(box, { target: { value: "T105" } });
+  await screen.findByRole("button", { name: /T105/ });
+
+  await report("搜尋找不到");
+
+  const panel = screen.getByRole("complementary", { name: "站牌與路線" });
+  expect(within(panel).getByRole("heading", { name: "回報問題" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /T105/ })).toBeNull();
+  expect(
+    screen.getByRole("searchbox", { name: "搜尋路線或站名" }),
+  ).toHaveProperty("value", "");
+});
+
+test("a draft outlasts 設定 replacing the report, and goes once sent", async () => {
+  render(App);
+  await report("草稿");
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+  await pressEsc();
+
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  const field = await screen.findByRole("textbox", {
+    name: "哪裡不對，或你希望怎麼改",
+  });
+  expect(field).toHaveProperty("value", "草稿");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  expect(
+    await screen.findByRole("textbox", { name: "哪裡不對，或你希望怎麼改" }),
+  ).toHaveProperty("value", "");
+});
+
+test("a report from a Station that failed to load names 站牌", async () => {
+  stationFailure = { kind: "unavailable", message: "公車網站暫時沒有回應" };
+  render(App);
+  await fireEvent.click(
+    await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await screen.findByText("公車網站暫時沒有回應");
+
+  await report("打不開");
+
+  expect(await screen.findByText(/和目前畫面「站牌」/)).toBeTruthy();
 });
 
 test("credits the basemap on the map", () => {

@@ -434,7 +434,7 @@
 
 {#snippet reportButton(report: () => void, bottom?: string)}
   <button
-    class="tb-mapbtn report"
+    class="tb-mapbtn report label"
     class:floating={bottom !== undefined}
     type="button"
     style:bottom
@@ -687,10 +687,6 @@
     gap: var(--space-1);
     padding: 0 var(--space-4) 0 var(--space-3);
     color: var(--brand);
-    font: inherit;
-    font-size: 14px;
-    line-height: 20px;
-    font-weight: 500;
   }
   .fallback {
     margin: 0;

@@ -5,7 +5,9 @@ use crate::ebus;
 
 pub const REPORT_URL: &str = "https://report.snugglykit.com/api/report";
 
-pub const TEXT_MAX_CHARS: usize = 4000;
+pub const TEXT_MAX_CHARS: u16 = 4000;
+
+pub const SCREEN_MAX_CHARS: u16 = 64;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -30,17 +32,17 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn new(text: String, version: String, screen: String) -> Result<Self, Error> {
+    pub fn new(text: String, version: String, screen: &str) -> Result<Self, Error> {
         if text.trim().is_empty() {
             return Err(Error::Blank);
         }
-        if text.chars().count() > TEXT_MAX_CHARS {
+        if text.chars().count() > usize::from(TEXT_MAX_CHARS) {
             return Err(Error::TooLong);
         }
         Ok(Report {
             text,
             version,
-            screen,
+            screen: screen.chars().take(usize::from(SCREEN_MAX_CHARS)).collect(),
         })
     }
 }
@@ -86,7 +88,7 @@ mod tests {
     use super::*;
 
     fn report_of(text: &str) -> Result<Report, Error> {
-        Report::new(text.to_owned(), "1.2.3".to_owned(), "附近".to_owned())
+        Report::new(text.to_owned(), "1.2.3".to_owned(), "附近")
     }
 
     #[test]
@@ -98,11 +100,21 @@ mod tests {
 
     #[test]
     fn text_is_limited_in_characters_not_bytes() {
-        let longest = "站".repeat(TEXT_MAX_CHARS);
+        let longest = "站".repeat(usize::from(TEXT_MAX_CHARS));
         assert!(report_of(&longest).is_ok());
 
         let over = format!("{longest}站");
         assert_eq!(report_of(&over).unwrap_err(), Error::TooLong);
+    }
+
+    #[test]
+    fn a_long_screen_name_is_cut_to_the_relay_limit() {
+        let name = "復興中正路口(桃園火車站)".repeat(5);
+        let report = Report::new("站名不對".to_owned(), "1.2.3".to_owned(), &name).unwrap();
+        let sent = serde_json::to_value(&report).unwrap();
+        let expected: String = name.chars().take(usize::from(SCREEN_MAX_CHARS)).collect();
+        assert_eq!(sent["screen"], expected.as_str());
+        assert_eq!(expected.chars().count(), 64);
     }
 
     #[test]

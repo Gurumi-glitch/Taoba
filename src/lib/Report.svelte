@@ -1,50 +1,76 @@
 <script lang="ts">
-  import { appInfo, logWarning, sendReport } from "./api";
+  import type { AppInfo } from "./bindings/ipc";
+  import { appInfo, commandErrorOf, logWarning, sendReport } from "./api";
 
-  let { screen, ondone }: { screen: string; ondone: () => void } = $props();
+  let {
+    screen,
+    text = $bindable(""),
+    ondone,
+  }: { screen: string; text?: string; ondone: () => void } = $props();
 
-  type Phase = "editing" | "sending" | "failed" | "sent";
-  const BUTTON_LABELS: Record<Phase, string> = {
+  type Phase =
+    | { kind: "editing" }
+    | { kind: "sending" }
+    | { kind: "failed" }
+    | { kind: "refused"; message: string }
+    | { kind: "sent" };
+  const BUTTON_LABELS: Record<Phase["kind"], string> = {
     editing: "送出",
     sending: "送出中",
     failed: "再試一次",
+    refused: "送出",
     sent: "完成",
   };
+  const FIELD_ROWS = 5;
+  const RETRY_NOTE = "送不出去，內容還在，稍後再試一次";
   const uid = $props.id();
 
-  let text = $state("");
-  let phase = $state<Phase>("editing");
-  let version = $state("…");
+  let phase = $state<Phase>({ kind: "editing" });
+  let info = $state<AppInfo | null>(null);
 
   appInfo().then(
-    (info) => (version = info.version),
+    (answer) => (info = answer),
     (err: unknown) => void logWarning(String(err)),
   );
 
   const hint = $derived(
-    `送出後會傳給開發者，會一起附上 App 版本 ${version} 和目前畫面「${screen}」。不附手機型號、系統版本或你的位置。`,
+    `送出後會傳給開發者，會一起附上 App 版本 ${info?.version ?? "…"} 和目前畫面「${screen}」。不附手機型號、系統版本或你的位置。`,
   );
-  const buttonLabel = $derived(BUTTON_LABELS[phase]);
+  const buttonLabel = $derived(BUTTON_LABELS[phase.kind]);
   const canPress = $derived(
-    phase === "sent" || (text.trim() !== "" && phase !== "sending"),
+    phase.kind === "sent" || (text.trim() !== "" && phase.kind !== "sending"),
   );
+  const note = $derived.by(() => {
+    if (phase.kind === "failed") return RETRY_NOTE;
+    if (phase.kind === "refused") return phase.message;
+    return null;
+  });
+
+  function failureOf(err: unknown): Phase {
+    const error = commandErrorOf(err);
+    if (error.kind === "invalid") {
+      return { kind: "refused", message: error.message };
+    }
+    return { kind: "failed" };
+  }
 
   async function send(): Promise<void> {
-    phase = "sending";
+    phase = { kind: "sending" };
     try {
       await sendReport({ text, screen });
-      phase = "sent";
-    } catch {
-      phase = "failed";
+      text = "";
+      phase = { kind: "sent" };
+    } catch (err) {
+      phase = failureOf(err);
     }
   }
 </script>
 
 <div class="report">
-  {#if phase === "sent"}
+  {#if phase.kind === "sent"}
     <p class="body">已送出，謝謝你的回報。</p>
   {:else}
-    {#if phase === "failed"}
+    {#if note}
       <span class="tb-note is-doubt" role="note">
         <svg
           viewBox="0 0 24 24"
@@ -61,12 +87,15 @@
           <path d="M12 9v4"></path>
           <path d="M12 17h.01"></path>
         </svg>
-        送不出去，內容還在，稍後再試一次
+        {note}
       </span>
     {/if}
     <label class="body" for={uid}>哪裡不對，或你希望怎麼改</label>
     <textarea
       id={uid}
+      class="body"
+      rows={FIELD_ROWS}
+      maxlength={info?.reportMaxChars}
       placeholder="例：1 路在東山里顯示 4 分，車 10 分後才到。"
       bind:value={text}></textarea>
     <p class="tb-hint">{hint}</p>
@@ -75,7 +104,7 @@
     class="tb-btn is-primary"
     type="button"
     disabled={!canPress}
-    onclick={phase === "sent" ? ondone : send}
+    onclick={phase.kind === "sent" ? ondone : send}
   >
     {buttonLabel}
   </button>
@@ -96,17 +125,12 @@
     font-weight: 500;
   }
   textarea {
-    box-sizing: border-box;
     width: 100%;
-    min-height: 132px;
     padding: var(--space-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
-    font: inherit;
-    font-size: 16px;
-    line-height: 24px;
     resize: none;
   }
   textarea:focus-visible {

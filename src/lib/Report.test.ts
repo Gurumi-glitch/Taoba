@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test, vi } from "vitest";
 import Report from "./Report.svelte";
@@ -10,7 +10,7 @@ let reports: unknown[] = [];
 function relay(answer: () => Promise<null>): void {
   reports = [];
   mockIPC((cmd, args) => {
-    if (cmd === "app_info") return { version: "1.2.3" };
+    if (cmd === "app_info") return { version: "1.2.3", reportMaxChars: 4000 };
     if (cmd !== "send_report") return undefined;
     reports.push(args);
     return answer();
@@ -88,4 +88,33 @@ test("a failed send keeps the text and offers 再試一次", async () => {
   expect(retry).toHaveProperty("disabled", false);
   await fireEvent.click(retry);
   expect(reports).toHaveLength(2);
+});
+
+test("the field takes no more than the command's limit", async () => {
+  relay(() => Promise.resolve(null));
+  render(Report, { screen: "附近", ondone: () => {} });
+
+  await waitFor(() => expect(field().maxLength).toBe(4000));
+});
+
+test("a report the command refuses shows why, with no retry", async () => {
+  relay(() =>
+    Promise.reject({ kind: "invalid", message: "回報內容超過 4000 字" }),
+  );
+  render(Report, { screen: "附近", ondone: () => {} });
+  await fireEvent.input(field(), { target: { value: TYPED } });
+
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+
+  expect(await screen.findByText("回報內容超過 4000 字")).toBeTruthy();
+  expect(screen.queryByText("送不出去，內容還在，稍後再試一次")).toBeNull();
+  expect(screen.queryByRole("button", { name: "再試一次" })).toBeNull();
+  expect(field().value).toBe(TYPED);
+});
+
+test("the field starts from the draft it is given", () => {
+  relay(() => Promise.resolve(null));
+  render(Report, { screen: "附近", text: TYPED, ondone: () => {} });
+
+  expect(field().value).toBe(TYPED);
 });
