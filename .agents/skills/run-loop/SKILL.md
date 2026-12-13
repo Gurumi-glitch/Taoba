@@ -1,0 +1,116 @@
+---
+name: run-loop
+description: >-
+  Run Taoba's end-to-end delivery loop on GitHub issues: triage issues,
+  implement in an isolated worktree, verify with gate and offline E2E,
+  review, open and watch PRs, and merge on approval or green CI. Use when the
+  owner invokes run-loop, asks to run the loop on an issue or batch of issues,
+  or asks to triage and ship tickets.
+---
+
+# Run loop
+
+Orchestrate Taoba's delivery loop from GitHub issue to merged pull request.
+Follow `docs/agents/workflow.md`, `docs/agents/coding-standards.md`,
+`docs/agents/commit-format.md`, `docs/agents/pr-format.md`,
+`docs/agents/issue-tracker.md`, and `docs/agents/triage-labels.md` as the
+single source of truth for their rules.
+
+## Modes
+
+- **Triage only** (`run-loop triage` or `run-loop triage #N...`): run Step 1
+  on open `needs-triage` issues (or the named issues), report the
+  classification, and stop before writing code.
+- **Full loop** (`run-loop #N...`, default): run Steps 1 through 6 on the
+  named issues. Group unrelated issues into separate worktrees and PRs per
+  `docs/agents/workflow.md`.
+
+## 1. Explore and triage
+
+Read each issue through `gh` and check every claim against the codebase.
+Search prior owner decisions with `git log -S` before changing existing
+behaviour.
+
+Classify each issue along two axes:
+
+- **Readiness**: apply the matching label from `docs/agents/triage-labels.md`
+  (`ready-for-agent`, `ready-for-human`, `needs-info`, `wontfix`).
+- **Surface**: **visual** if the fix touches UI, layout, CSS, design tokens,
+  or icons (`src/**/*.svelte`, `*.css`, `docs/design/**`,
+  `src-tauri/icons/**`); **non-visual** otherwise.
+
+Leave a concise triage comment recording verified cause, scope, surface, and
+checkable acceptance criteria.
+
+**Done when** every issue has a verified cause, acceptance criteria, and its
+label. Stop and hand back if the mode is triage-only, or if the issue is
+`needs-info`, `wontfix`, `ready-for-human`, or a visual redesign that needs
+design-artifact approval before coding (`docs/agents/workflow.md`).
+
+## 2. Implement in an isolated worktree
+
+Cut a new worktree from freshly fetched `origin/main`, run `npm ci`, and
+implement the smallest fix that satisfies the acceptance criteria. Write or
+extend tests first and confirm each new test fails before the fix. Respect
+machine limits (`CARGO_BUILD_JOBS=4`, at most three agents at once).
+
+**Done when** every acceptance criterion has a passing test and the main
+checkout remains untouched on `main`.
+
+## 3. Local deterministic gates
+
+Run every applicable check in the worktree with `CARGO_BUILD_JOBS=4`:
+
+1. `scripts/gate.sh`
+2. `npm run test:e2e` (offline desktop smoke test against `samples/`)
+3. Android library clippy whenever `src-tauri/` changed:
+
+   ```sh
+   toolchain="$(find ~/Android/Sdk/ndk -maxdepth 1 -mindepth 1 | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin"
+   api_clang="$(find "$toolchain" -maxdepth 1 -name 'aarch64-linux-android*-clang' | sort -V | head -n 1)"
+   CC_aarch64_linux_android="$api_clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
+     cargo clippy --manifest-path src-tauri/Cargo.toml --lib --target aarch64-linux-android -- -D warnings
+   ```
+
+**Done when** every applicable check exits 0 with zero warnings.
+
+## 4. Review, visual proof, and lesson encoding
+
+- Run the `code-review` skill on `origin/main..HEAD` and fix every confirmed
+  finding, re-running Step 3 after any code edit.
+- For **visual** changes: capture headless proof with
+  `.agents/skills/verify-taoba/SKILL.md` (and `docs/design/board-vs-app.md`
+  when a canvas board applies) and push screenshots to `pr-screenshot-files`
+  per `docs/agents/pr-format.md`.
+- If this run uncovered a recurring or mechanically enforceable mistake: run
+  `/no-prose` Steps 1–2 only (encode the rule into lint, `scripts/gate.sh`,
+  or a test, verify it fails on a violation, and delete replaced prose; skip
+  Step 3 ablation unless explicitly requested).
+
+**Done when** review findings are resolved and visual changes have pinned
+screenshots.
+
+## 5. Open PR and watch CI
+
+Commit atomically per `docs/agents/commit-format.md` (including `Refs: #<n>`).
+Push without `--no-verify` so `scripts/check-ci-security.sh` runs. Validate
+the PR body with `scripts/check-pr-body.sh`, open and link the PR, and watch
+it until every check completes.
+
+**Done when** every check (`gate`, `android-check`, `check`, `secret-scan`,
+`audit`) reports success.
+
+## 6. Merge and clean up
+
+- **Visual changes, agent/rule docs, `.github/workflows/`, or security
+  boundaries**: pause and present the PR link (and screenshots if visual) for
+  owner approval before merging.
+- **Non-visual code changes**: pause for owner confirmation unless the owner
+  explicitly authorized merging on green CI in this run's prompt.
+
+Once approved or authorized: merge with a merge commit (`--merge`), delete the
+remote and local branch, remove the worktree, fast-forward local `main` to
+`origin/main`, and unwatch the PR.
+
+**Done when** `git worktree list` shows only the clean main checkout on the
+merged commit.
