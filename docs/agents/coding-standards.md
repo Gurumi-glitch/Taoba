@@ -265,12 +265,6 @@ the reviewer checks the diff against it.
 - Work another caller may already have done (a session reload) that takes a
   request slot before it checks whether it is still needed. Check before
   taking the slot, and again before sending.
-- Readings remembered by identity alone (a plate), with no time bound, so two
-  reads an hour apart count as one sequence. Store when each was read, and
-  start over after a gap longer than any refresh interval.
-- A failed request that keeps nothing, so every refresh asks again and spends
-  the budget the screen's own refresh needs. Keep the failure with a retry
-  time, and keep the last known answer until then.
 - A ticket line that changes behaviour an earlier owner decision set, written
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
