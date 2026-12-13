@@ -48,14 +48,22 @@ Set them in the Vercel project, never in this repo.
 
 ## Deploy
 
-1. Create a Vercel project from this repo with **Root Directory** `relay` and
-   framework preset **Other**. There is no build step and no dependency.
-2. Set the three environment variables above for Production.
-3. Add the domain `report.snugglykit.com` to the project and point its DNS
-   record at Vercel as the dashboard shows. The app posts to
-   `https://report.snugglykit.com/api/report` (`REPORT_URL` in `report.rs`).
-4. Verify `REPORT_DOMAIN` in Resend (SPF and DKIM records) before the first
-   report.
+The relay is the Vercel project `taoba-report`, deployed from this folder with
+the Vercel CLI. It is not connected to GitHub, so a merge does not deploy it:
+after any change under `relay/`, run from this folder, with Node 22 or newer,
+
+```sh
+npx vercel deploy --prod
+```
+
+`vercel link --project taoba-report` connects a fresh checkout first; it
+writes `.vercel/` and a short-lived token in `.env.local`, both ignored by
+`relay/.gitignore`.
+
+The project has the three environment variables above for Production and the
+domain `report.snugglykit.com`. The app posts to
+`https://report.snugglykit.com/api/report` (`REPORT_URL` in `report.rs`).
+`REPORT_DOMAIN` is verified in Resend with its SPF and DKIM records.
 
 `.vercelignore` keeps the test file and this README out of the deployment.
 
