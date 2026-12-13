@@ -4,10 +4,20 @@ import type {
   Route,
   RouteLine,
   StopId,
+  Vehicle,
 } from "./bindings/ipc";
 
 export function isSameDirection(a: DirectionKey, b: DirectionKey): boolean {
   return a.routeId === b.routeId && a.leg === b.leg;
+}
+
+export function isSavedFor(saved: DirectionKey, shown: DirectionKey): boolean {
+  const legs = !saved.leg || saved.leg === shown.leg;
+  return saved.routeId === shown.routeId && legs;
+}
+
+export function routeVehicles(route: Route): Vehicle[] {
+  return route.directions.flatMap((d) => d.vehicles);
 }
 
 export function directionKey({ routeId, leg }: DirectionKey): string {

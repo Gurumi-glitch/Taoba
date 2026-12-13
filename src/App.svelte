@@ -24,6 +24,7 @@
     DirectionKey,
     FailureKind,
     Favorite,
+    FavoriteDirection,
     ListedStation,
     Nearby,
     Point,
@@ -48,7 +49,7 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
-  import { isSameDirection } from "./lib/direction";
+  import { isSavedFor } from "./lib/direction";
   import { LiveAnswer } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
@@ -453,14 +454,17 @@
     if (e.key === "Enter" && !e.isComposing) e.currentTarget.blur();
   }
 
-  function savedAt(target: StarTarget): Favorite | undefined {
-    return saved.find(
-      (f) =>
-        f.routeGroup === target.routeGroup &&
-        f.directions.some(
-          (d) => isSameDirection(d, target) && d.stopId === target.stopId,
-        ),
-    );
+  type SavedStar = { favorite: Favorite; direction: FavoriteDirection };
+
+  function savedAt(target: StarTarget): SavedStar | undefined {
+    for (const favorite of saved) {
+      if (favorite.routeGroup !== target.routeGroup) continue;
+      const direction = favorite.directions.find(
+        (d) => isSavedFor(d, target) && d.stopId === target.stopId,
+      );
+      if (direction) return { favorite, direction };
+    }
+    return undefined;
   }
 
   const starsInFlight = new SvelteMap<string, boolean>();
@@ -488,10 +492,11 @@
       const { stopId, routeGroup: group, routeId, leg } = target;
       return addFavorite({ stopId, group, direction: { routeId, leg } });
     }
+    const { routeId, leg } = found.direction;
     return removeFavorite({
-      station: found.station,
-      group: found.routeGroup,
-      directions: [{ routeId: target.routeId, leg: target.leg }],
+      station: found.favorite.station,
+      group: found.favorite.routeGroup,
+      directions: [{ routeId, leg }],
     });
   }
 

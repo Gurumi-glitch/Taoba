@@ -1024,17 +1024,35 @@ fn one_list_directions(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> V
         return into_direction(stops, vehicles).into_iter().collect();
     };
     let back_from = turn + usize::from(stops[turn].back_stop_shared == Some(false));
-    let back_stops = stops[back_from..].to_vec();
-    let out_stops = stops[..=turn].to_vec();
-    let turn_idx = stops[turn].idx;
-    let (back_vehicles, out_vehicles) = vehicles
-        .into_iter()
-        .partition(|v| v.leg(turn_idx) == Leg::Back);
     let out_to = headsign_or(&stops[0], &stops[turn].name);
     let back_to = headsign_or(&stops[turn], &stops[0].name);
-    let out = half_of(out_stops, out_vehicles, Leg::Out, out_to);
-    let back = half_of(back_stops, back_vehicles, Leg::Back, back_to);
+    let halves = Halves {
+        out: stops[..=turn].to_vec(),
+        back: stops[back_from..].to_vec(),
+    };
+    let buses = vehicles_by_half(vehicles, stops[turn].idx, &halves);
+    let out = half_of(halves.out, buses.out, Leg::Out, out_to);
+    let back = half_of(halves.back, buses.back, Leg::Back, back_to);
     out.into_iter().chain(back).collect()
+}
+
+struct Halves<T> {
+    out: T,
+    back: T,
+}
+
+fn vehicles_by_half(
+    vehicles: Vec<RawVehicle>,
+    turn_idx: u32,
+    stops: &Halves<Vec<RawRouteStop>>,
+) -> Halves<Vec<RawVehicle>> {
+    let (back, out): (Vec<_>, Vec<_>) = vehicles
+        .into_iter()
+        .partition(|v| v.leg(turn_idx) == Leg::Back);
+    Halves {
+        out: out.into_iter().map(|v| v.kept_on(&stops.out)).collect(),
+        back: back.into_iter().map(|v| v.kept_on(&stops.back)).collect(),
+    }
 }
 
 fn turning_stop(stops: &[RawRouteStop]) -> Option<usize> {
@@ -1072,6 +1090,14 @@ impl RawVehicle {
             None if self.after_idx.is_some_and(|after| after > turn_idx) => Leg::Back,
             None => Leg::Out,
         }
+    }
+
+    /// `afterIdx` can lag a turn, still naming a **Stop** of the other half.
+    fn kept_on(mut self, stops: &[RawRouteStop]) -> Self {
+        if let (Some(first), Some(last)) = (stops.first(), stops.last()) {
+            self.after_idx = self.after_idx.map(|after| after.clamp(first.idx, last.idx));
+        }
+        self
     }
 
     fn into_vehicle(self, idxs: &[u32], stops: &[RouteStop]) -> Vehicle {

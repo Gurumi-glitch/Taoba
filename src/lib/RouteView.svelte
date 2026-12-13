@@ -21,7 +21,7 @@
   import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
-  import { directionOf } from "./direction";
+  import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
   import { liveRouteMap } from "./liveRouteMap.svelte";
@@ -135,9 +135,12 @@
     StopItem | { kind: "bus"; key: string; vehicle: Vehicle; ageS: number };
 
   const items: Item[] = $derived.by(() => {
-    if (!direction) return [];
+    if (!direction || !live.answer) return [];
     const ages = new Map(
-      direction.vehicles.map((v) => [v.plate, v.positionAgeS + live.elapsedS]),
+      routeVehicles(live.answer).map((v) => [
+        v.plate,
+        v.positionAgeS + live.elapsedS,
+      ]),
     );
     return direction.stops.flatMap((stop, i): Item[] => {
       const ageS = stop.vehiclePlate ? ages.get(stop.vehiclePlate) : undefined;

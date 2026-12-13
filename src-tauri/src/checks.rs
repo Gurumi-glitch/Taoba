@@ -95,10 +95,14 @@ impl Checks {
         key: &DirectionKey,
         stop_id: &StopId,
     ) -> Option<Evidence> {
+        let stops_there = |d: &&Direction| {
+            d.route_id == key.route_id && d.stops.iter().any(|s| &s.stop_id == stop_id)
+        };
         let direction = route
             .directions
             .iter()
-            .find(|d| key.names(&d.route_id, d.leg))?;
+            .find(|d| key.names(&d.route_id, d.leg))
+            .or_else(|| route.directions.iter().find(stops_there))?;
         let index = direction.stops.iter().position(|s| &s.stop_id == stop_id)?;
         let stop = &direction.stops[index];
         let vehicle = stop

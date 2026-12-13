@@ -10,7 +10,7 @@
     RouteGroup,
     StopId,
   } from "./bindings/ipc";
-  import { directionKey, directionOf } from "./direction";
+  import { directionKey, directionOf, routeVehicles } from "./direction";
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
@@ -150,7 +150,9 @@
     const direction = found && directionAt(found.route, row);
     const stop = direction?.stops.find((s) => s.stopId === row.stopId);
     if (!found || !direction || !stop) return { check: UNCHECKED, aging: null };
-    const bus = direction.vehicles.find((v) => v.plate === stop.vehiclePlate);
+    const bus = routeVehicles(found.route).find(
+      (v) => v.plate === stop.vehiclePlate,
+    );
     const ageS = bus
       ? bus.positionAgeS + secondsSince({ at: found.at, now: now() })
       : 0;

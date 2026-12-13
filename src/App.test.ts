@@ -1446,6 +1446,25 @@ test("opens on 附近 with no Favorite; an empty 最愛 offers 看附近站牌",
   expect(await screen.findByText("大林延平路口")).toBeTruthy();
 });
 
+test("a Favorite saved before its Route split stays starred on its Stop's half, and unstars", async () => {
+  saved = [T105_AT_13209];
+  const rows = STATION_13209.rows.map((r) => ({ ...r, leg: "back" as const }));
+  stationAnswer = { ...STATION_13209, rows };
+  render(App);
+  await fireEvent.click(navItem("附近"));
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  );
+
+  expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
+    station: "13209",
+    group: "LHY10501",
+    directions: [{ routeId: "LHY10501" }],
+  });
+});
+
 test("a Station row's star saves its route there, and tapping again removes it", async () => {
   render(App);
   await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
@@ -2846,7 +2865,12 @@ const DOME_AND_BACK: Route = {
   ...ROUTE_1_TO_DOME,
   directions: DOME
     ? [
-        { ...DOME, leg: "out", stops: DOME.stops.slice(0, 5), vehicles: [] },
+        {
+          ...DOME,
+          leg: "out",
+          stops: DOME.stops.slice(0, 5),
+          vehicles: DOME.vehicles.filter((v) => (v.afterStop ?? 0) < 4),
+        },
         {
           ...DOME,
           leg: "back",
@@ -2873,6 +2897,29 @@ test.each([
     expect(await within(card).findByText("5 分")).toBeTruthy();
   },
 );
+
+test("a Wait on the way back shows the bus on the way out that backs its ETA", async () => {
+  const [out, back] = DOME_AND_BACK.directions;
+  const backedBy3333 = back && {
+    ...back,
+    stops: back.stops.map((s) =>
+      s.stopId === "c5" ? { ...s, vehiclePlate: "EAL-3333" } : s,
+    ),
+  };
+  routeAnswer = {
+    ...DOME_AND_BACK,
+    directions: out && backedBy3333 ? [out, backedBy3333] : [],
+  };
+  taipeiTime("2026-12-12T08:00:00");
+  localStorage.setItem("wait", JSON.stringify({ ...WAIT_AT_C5, leg: "back" }));
+  render(App);
+  const card = screen.getByRole("region", { name: "候車" });
+
+  expect(
+    await within(card).findByText("車牌 EAL-3333 · 位置 8 秒前"),
+  ).toBeTruthy();
+  expect(within(card).queryByText(/^已過/)).toBeNull();
+});
 
 async function openWaitStops(answer = ROUTE_1_TO_DOME): Promise<void> {
   routeAnswer = answer;

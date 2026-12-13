@@ -1041,16 +1041,38 @@ mod tests {
         );
     }
 
-    type Half<'a> = (&'a Value, &'a Value, usize, &'a Value, &'a Value);
+    #[derive(Debug, PartialEq)]
+    struct Half {
+        leg: Value,
+        to: Value,
+        stops: usize,
+        first: Value,
+        last: Value,
+    }
 
-    fn halves(route: &Value) -> Vec<Half<'_>> {
+    fn half(leg: &str, to: &str, stops: usize, first: &str, last: &str) -> Half {
+        Half {
+            leg: json!(leg),
+            to: json!(to),
+            stops,
+            first: json!(first),
+            last: json!(last),
+        }
+    }
+
+    fn halves(route: &Value) -> Vec<Half> {
         let directions = route["directions"].as_array().unwrap();
         directions
             .iter()
             .map(|d| {
                 let stops = d["stops"].as_array().unwrap();
-                let ends = (&stops[0]["name"], &stops[stops.len() - 1]["name"]);
-                (&d["leg"], &d["destination"], stops.len(), ends.0, ends.1)
+                Half {
+                    leg: d["leg"].clone(),
+                    to: d["destination"].clone(),
+                    stops: stops.len(),
+                    first: stops[0]["name"].clone(),
+                    last: stops[stops.len() - 1]["name"].clone(),
+                }
             })
             .collect()
     }
@@ -1065,13 +1087,11 @@ mod tests {
     async fn route_102_turns_back_into_two_directions_sharing_the_turning_stop() {
         let route = route_from(&sample("routeLive_route102_withShape.json")).await;
 
-        let (out, back) = (json!("out"), json!("back"));
-        let (town, village) = (json!("桃園公車站"), json!("景雲新村"));
         assert_eq!(
             halves(&route),
             [
-                (&out, &village, 16, &town, &village),
-                (&back, &json!("桃園"), 19, &village, &json!("統領百貨")),
+                half("out", "景雲新村", 16, "桃園公車站", "景雲新村"),
+                half("back", "桃園", 19, "景雲新村", "統領百貨"),
             ]
         );
         assert_eq!(route["directions"][1]["routeId"], "LHY30301");
@@ -1081,12 +1101,13 @@ mod tests {
     async fn route_101_turns_back_into_two_directions() {
         let route = route_from(&sample("routeLive.json")).await;
 
-        let to: Vec<(&Value, &Value)> = halves(&route).iter().map(|h| (h.1, h.4)).collect();
+        let halves = halves(&route);
+        let to: Vec<[&Value; 2]> = halves.iter().map(|h| [&h.to, &h.last]).collect();
         assert_eq!(
             to,
             [
-                (&json!("果菜市場"), &json!("果菜市場")),
-                (&json!("桃園巨蛋"), &json!("桃園巨蛋")),
+                [&json!("果菜市場"), &json!("果菜市場")],
+                [&json!("桃園巨蛋"), &json!("桃園巨蛋")],
             ]
         );
     }
@@ -1098,10 +1119,8 @@ mod tests {
 
         let route = route_from(&live).await;
 
-        assert_eq!(
-            (halves(&route)[1].2, halves(&route)[1].3),
-            (18, &json!("福國街"))
-        );
+        let halves = halves(&route);
+        assert_eq!((halves[1].stops, &halves[1].first), (18, &json!("福國街")));
     }
 
     #[tokio::test]
@@ -1121,13 +1140,11 @@ mod tests {
         );
     }
 
-    fn buses_by_half(route: &Value) -> Vec<Vec<(&Value, &Value)>> {
-        fn buses(direction: &Value) -> Vec<(&Value, &Value)> {
+    fn buses_by_half(route: &Value) -> Vec<Vec<Value>> {
+        fn buses(direction: &Value) -> Vec<Value> {
             let vehicles = direction["vehicles"].as_array().unwrap();
-            vehicles
-                .iter()
-                .map(|v| (&v["plate"], &v["afterStop"]))
-                .collect()
+            let bus = |v: &Value| json!([v["plate"], v["afterStop"]]);
+            vehicles.iter().map(bus).collect()
         }
         route["directions"]
             .as_array()
@@ -1154,15 +1171,29 @@ mod tests {
         let route = route_from(&sample("routeLive_route102_withShape.json")).await;
 
         let buses = buses_by_half(&route);
-        assert_eq!((buses[0][0].0, buses[1].len()), (&json!("526-U7"), 0));
+        assert_eq!((&buses[0][0][0], buses[1].len()), (&json!("526-U7"), 0));
     }
 
     #[tokio::test]
     async fn a_bus_on_the_way_back_shows_on_it_after_its_local_stop() {
         let route = route_from(&on_the_way_back(|_| {})).await;
 
-        let plate = json!("526-U7");
-        assert_eq!(buses_by_half(&route), [vec![], vec![(&plate, &json!(5))]]);
+        assert_eq!(buses_by_half(&route), [vec![], vec![json!(["526-U7", 5])]]);
+    }
+
+    #[tokio::test]
+    async fn a_bus_just_turned_whose_after_idx_lags_has_passed_the_turning_stop() {
+        let live = sample("routeLive_route102_withShape.json");
+        let turn = live["go"][15].clone();
+        let live = on_the_way_back(|bus| {
+            bus["afterIdx"] = json!(15);
+            bus["lat"] = turn["lat"].clone();
+            bus["lon"] = turn["lon"].clone();
+        });
+
+        let route = route_from(&live).await;
+
+        assert_eq!(buses_by_half(&route)[1], [json!(["526-U7", 0])]);
     }
 
     #[tokio::test]
@@ -1185,6 +1216,27 @@ mod tests {
             (&way_back["name"], &way_back["check"]),
             (&json!("大湳站(G04)"), &backed())
         );
+    }
+
+    #[tokio::test]
+    async fn evidence_asked_without_a_leg_finds_the_half_with_its_stop() {
+        let site = fake_site().await;
+        answer_route(&site, &sample("routeLive_route102_withShape.json")).await;
+        let app = app_for(&site);
+        let group = RouteGroup("LHY30301".to_owned());
+        let stop = StopId("576".to_owned());
+
+        let found = evidence(
+            app.state(),
+            app.state(),
+            group,
+            whole("LHY30301"),
+            stop,
+            TAP,
+        )
+        .await;
+
+        assert_eq!(to_ui(found).unwrap()["check"], backed());
     }
 
     #[tokio::test]
