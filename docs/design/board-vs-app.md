@@ -3,7 +3,7 @@
 Every UI ticket puts a screenshot of the app beside the canvas board it
 builds, both at 390×844 and in the same theme, so the owner can judge the
 screen by looking at it. This file says how to make that pair. The agent that
-runs `/verify-taoba` at the end of a ticket follows it.
+runs the `verify-taoba` skill at the end of a ticket follows it.
 
 ## 1. Fetch the board
 
@@ -52,7 +52,7 @@ runtime cannot fetch a `file:` URL; the board still renders.
 
 ## 3. Shoot the app in the same state
 
-Use the `verify-taoba` skill (`.claude/skills/verify-taoba/SKILL.md`):
+Use the `verify-taoba` skill (`.agents/skills/verify-taoba/SKILL.md`):
 
 ```sh
 $H launch $RUN dark        # or light, to match the board
@@ -60,7 +60,7 @@ $H size $RUN 390x844       # phone layout
 ```
 
 Then drive the app to the state the board shows, as the feature's recipe in
-`.claude/skills/verify-taoba/features/` says: same tab, same sheet height,
+`.agents/skills/verify-taoba/features/` says: same tab, same sheet height,
 same view, same theme. Shoot with
 `$H shot $RUN $RUN/evidence/<feature>-app.png`.
 
@@ -88,7 +88,7 @@ The board is `Nearby-Peek-dark.dc.html` (附近 · 收合（peek） · 深色), 
 height, centred on 桃園火車站.
 
 ```sh
-H=.claude/skills/verify-taoba/taoba-verify
+H=.agents/skills/verify-taoba/taoba-verify
 $H launch $RUN dark
 $H size $RUN 390x844
 $H wait $RUN '//span[contains(.,"秒前更新")]'

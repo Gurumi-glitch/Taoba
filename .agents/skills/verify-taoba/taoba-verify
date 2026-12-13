@@ -84,7 +84,7 @@ def source_fingerprint():
     Docs and this skill never reach the build, so editing them leaves the
     running app current.
     """
-    paths = ["--", ".", ":!.claude", ":!*.md"]
+    paths = ["--", ".", ":!.agents", ":!.claude", ":!*.md"]
     parts = [["log", "-1", "--format=%H", *paths],
              ["status", "--porcelain", *paths], ["diff", "HEAD", *paths]]
     digest = hashlib.sha256()
