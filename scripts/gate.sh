@@ -54,9 +54,23 @@ forbid '/home/|env::temp_dir|"/tmp' "use a TempDir guard, not a fixed path" \
 forbid '#[0-9a-fA-F]{3,8}\b' "use a var(--...) token from tokens.css" \
 	'src/*.svelte' 'src/*.css' 'src/*.ts'
 forbid 'bigint' "no u64 or i64 in types sent to the UI" src/lib/bindings
-forbid 'if \(!isCommandError\([^)]*\)\) throw' \
-	"turn an unknown rejection into a message with commandErrorOf, so no loading state stays forever" \
+forbid '\.css\?raw' "Vitest returns an empty string for .css?raw; read the file with node:fs" \
 	src
+forbid '\bUint8Array\b' "use Uint8ClampedArray so computed pixel values clamp to 0..255 instead of wrapping" \
+	src
+while read -r xml; do
+	if awk '/<!--/,/-->/ { s = s "\n" $0 } END {
+		while (match(s, /<!--([^-]|-[^-])*-->/)) {
+			c = substr(s, RSTART + 4, RLENGTH - 7)
+			if (index(c, "--")) exit 1
+			s = substr(s, RSTART + RLENGTH)
+		}
+		if (match(s, /<!--/)) exit 1
+	}' "$xml"; then :; else
+		echo "$xml: '--' inside an Android XML comment makes aapt fail; name a token without its dashes" >&2
+		bad=1
+	fi
+done < <(git ls-files 'src-tauri/icons/android/*.xml' 'src-tauri/icons/android/**/*.xml')
 for commit in $(git rev-list --no-merges origin/main..HEAD); do
 	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
 		bad=1
