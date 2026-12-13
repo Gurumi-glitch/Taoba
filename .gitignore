@@ -6,4 +6,3 @@ BRIEF.md
 node_modules/
 dist/
 .claude/worktrees/
-.vercel/
