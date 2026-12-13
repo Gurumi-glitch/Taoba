@@ -34,8 +34,8 @@ runs `scripts/check-ci-security.sh`.
 
 ## Reviews of subagent work
 
-When subagents implement tickets, the orchestrator runs
-`/mattpocock-skills:code-review` and `/verify-taoba` once, after the last
-ticket, on the branch the PR will merge, before it opens that PR. Implementer
-subagents run neither; they stop at the gates in
+When subagents implement tickets, the orchestrator runs the `code-review` skill
+and the `verify-taoba` skill (`.agents/skills/verify-taoba/SKILL.md`) once,
+after the last ticket, on the branch the PR will merge, before it opens that
+PR. Implementer subagents run neither; they stop at the gates in
 `docs/agents/coding-standards.md`. Put this rule in every implementer brief.

@@ -13,7 +13,7 @@ display. Every window opens on that display and none on the owner's desktop
 Every step goes through one helper, `taoba-verify`, run from the repo root:
 
 ```sh
-H=.claude/skills/verify-taoba/taoba-verify
+H=.agents/skills/verify-taoba/taoba-verify
 RUN=<scratch dir>/verify-<ticket>  # a new, empty dir per run
 ```
 
