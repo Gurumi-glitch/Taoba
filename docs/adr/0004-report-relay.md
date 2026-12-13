@@ -44,5 +44,9 @@ with no server between them. The relay carries reports only.
 - Anyone can post to the relay's URL. It sends only to the one recipient and
   limits the text to 4000 characters, so the worst abuse is unwanted mail to
   the developer. Rate limits can be added on Vercel if that happens.
-- The 4000-character limit lives in two places, `report.rs` and
-  `relay/api/report.ts`, each checked by its own tests.
+- The text limit (4000 characters) and the screen name limit (64) live in
+  two places, `report.rs` and `relay/api/report.ts`, each checked by its own
+  tests; `relay/README.md` lists the pairs. The form reads the text limit
+  from `app_info`, so the UI and Rust agree.
+- The email wraps the text in `<issue>` tags for agents that read it, and
+  the relay turns any such tag inside the text into full-width brackets.

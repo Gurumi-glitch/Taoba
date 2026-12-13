@@ -49,7 +49,7 @@ size cap.
 | `favorites` | Keeps the rider's **Favorites** in `favorites.json` in the app data folder. Never changes the file except on the rider's add or remove. |
 | `basemap` | Serves the `basemap` protocol: `basemap://localhost/<layer>/<z>/<x>/<y>` on desktop Linux and macOS, `http://basemap.localhost/...` on Android and Windows. Answers only the layers `EMAP6_OPENDATA` and `EMAP16` with integer tile numbers. Reads a kept tile from `tiles/` in the app cache folder; otherwise fetches it from NLSC's WMTS, writes it through a temporary file, then answers. A failed fetch answers 502 and keeps nothing, so the next request asks NLSC again. NLSC is not the ebus site, so the 12-a-minute budget does not apply. |
 | `device_cache` | Keeps the station list, the route list and route lines as files for 7 days, and serves an older copy when the site fails. |
-| `report` | Posts a rider's report (text, screen name, app version from the package info) to the report relay, `relay/api/report.ts`, which mails it through Resend and keeps nothing (ADR-0004). Refuses blank text and text over 4000 characters before any request. Not the ebus site, so the 12-a-minute budget does not apply. |
+| `report` | Posts a rider's report (text, screen name, app version from the package info) to the report relay, `relay/api/report.ts`, which mails it through Resend and keeps nothing (ADR-0004). Refuses blank text and text over 4000 characters before any request, and cuts the screen name to 64 characters. `app_info` gives the text limit to the form. Not the ebus site, so the 12-a-minute budget does not apply. |
 
 ## TypeScript side (`src/`)
 
