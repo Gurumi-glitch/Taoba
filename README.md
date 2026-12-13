@@ -1,12 +1,38 @@
 # 桃吧！ (Taoba)
 
-桃吧！告訴在桃園搭公車的人，下一班車什麼時候到站。
+在桃園等公車，打開就看。
 
-這是個人專案，與桃園市政府無關，市府也沒有參與。到站時間來自市府的公車網站「桃園市政府公車動態系統」（`ebus.tycg.gov.tw`），App 照網站給的資料顯示。
+[下載 Android 版](https://github.com/Gurumi-glitch/Taoba/releases/latest) · [Linux 安裝方式](#linux) · 免費、MIT 開源
 
-![「附近」分頁列出使用者附近的站和各站下一班車](docs/screenshot.png)
+<sub>個人開源專案，與桃園市政府無關。到站時間來自桃園市政府公車動態系統，是預估值。</sub>
 
-## 功能
+https://github.com/user-attachments/assets/77dbd173-ccdf-4390-b6b7-905c5e7765ed
+
+## 簡單、快速、好用
+
+- **簡單**：沒有廣告，不用註冊，也不收集使用資料。畫面只放等車用得到的東西。
+- **快速**：打開先看到你的最愛；正在等車時，直接回到候車卡片。看過的地圖沒有網路也畫得出來。
+- **好用**：每個到站預估都拿去對照車輛位置。預估延後、車停著不動或找不到對應的車，那一列直接註明，不用自己猜準不準。
+
+## 等車時，你可以
+
+- **看附近**：列出 300 公尺內的站，每站附上下一班幾分到。
+- **找路線**：用號碼或名稱搜尋，在地圖上看路線、站牌和車開到哪了，附上今天的首末班和時刻表。
+- **在這等車**：選好上車的站，候車卡片跟著那輛車，顯示車牌和它開到哪裡。當天重開 App，候車仍在。
+- **存最愛**：常搭的路線收進最愛，打開 App 就先看到。
+- **看停駛**：停駛的班次和「今日停駛」顯示在列上，附上業者寫的原因。
+
+<details>
+<summary>查看操作示範</summary>
+
+| 下一班幾分到 | 車開到哪了 | 跟著這班車 | 常搭的，收進最愛 |
+|---|---|---|---|
+| ![從「附近」點進一個站，各路線列出幾分到站](docs/demo/1-nearby.gif) | ![搜尋路線 1，地圖畫出路線和路上的公車，再切換方向](docs/demo/2-route.gif) | ![選一個站牌按「在這等車」，候車卡片跟著那輛車](docs/demo/3-wait.gif) | ![把路線加入最愛，再到設定把外觀換成淺色](docs/demo/4-fav-theme.gif) |
+
+</details>
+
+<details>
+<summary>完整功能說明</summary>
 
 - 「附近」列出你 300 公尺內的站，每站附上下一班車。
 - 點進一個站，可以看到停靠這站的每條路線和到站預估。
@@ -23,9 +49,7 @@
 - 「設定 > 外觀」可以跟著系統的深色模式，或固定淺色、深色。
 - App 會留下畫過的每一張地圖圖磚，看過一次的區域，沒有網路也畫得出來。
 
-## App 怎麼使用公車網站
-
-App 在任何 60 秒內最多向網站送 12 個請求，連線初始化也算在內。20 秒內要同一份即時資料的畫面，共用一個請求。過去 60 秒已送出 8 個請求時，畫面的自動更新會先等，讓你點擊時仍然拿得到資料。
+</details>
 
 ## 安裝
 
@@ -35,7 +59,12 @@ App 在任何 60 秒內最多向網站送 12 個請求，連線初始化也算�
 
 用手機下載 `Taoba_<version>_arm64.apk` 並打開。Android 詢問時，允許瀏覽器或 GitHub App 安裝應用程式。新版 APK 會直接覆蓋舊版，最愛會保留；解除安裝會清掉最愛。
 
-### Arch Linux
+### Linux
+
+<details>
+<summary>Arch Linux、Debian 和 Ubuntu、Fedora</summary>
+
+#### Arch Linux
 
 把 `PKGBUILD` 和 `Taoba_<version>_x86_64.tar.gz` 下載到同一個空資料夾，在那個資料夾執行：
 
@@ -43,13 +72,13 @@ App 在任何 60 秒內最多向網站送 12 個請求，連線初始化也算�
 makepkg -si
 ```
 
-### Debian 和 Ubuntu
+#### Debian 和 Ubuntu
 
 ```sh
 sudo apt install ./Taoba_<version>_amd64.deb
 ```
 
-### Fedora
+#### Fedora
 
 ```sh
 sudo dnf install ./Taoba-<version>-1.x86_64.rpm
@@ -61,7 +90,15 @@ sudo dnf install ./Taoba-<version>-1.x86_64.rpm
 sudo rpm -U --nosignature ./Taoba-<version>-1.x86_64.rpm
 ```
 
-## 從原始碼建置
+</details>
+
+## 資料來源
+
+桃吧！是個人專案，與桃園市政府無關，市府也沒有參與。到站時間來自市府的公車網站「桃園市政府公車動態系統」（`ebus.tycg.gov.tw`），App 照網站給的資料顯示。
+
+App 在任何 60 秒內最多向網站送 12 個請求，連線初始化也算在內。20 秒內要同一份即時資料的畫面，共用一個請求。過去 60 秒已送出 8 個請求時，畫面的自動更新會先等，讓你點擊時仍然拿得到資料。
+
+## 開發
 
 需要 Node.js 22.22.2、24.15.0 或 26 以上，Rust，以及 Tauri [事前準備](https://v2.tauri.app/start/prerequisites/)列出的、你的平台需要的系統套件。然後執行：
 
@@ -71,11 +108,7 @@ npm run tauri dev   # 啟動 App
 npm run gate        # 執行 CI 工作流程（ci.yml）會跑的檢查
 ```
 
-## 貢獻
-
 目前不接受外部貢獻者的 pull request。
-
-## 文件
 
 - [`docs/architecture.md`](docs/architecture.md) 說明資料怎麼從網站走到畫面上。
 - [`GLOSSARY.md`](GLOSSARY.md) 定義程式碼和 issue 裡用的名詞。
