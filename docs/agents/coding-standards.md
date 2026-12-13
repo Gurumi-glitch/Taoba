@@ -191,10 +191,6 @@ the reviewer checks the diff against it.
 - A format-change test that broke data the code never reads, so it guarded
   nothing. Mutate fixture data the code under test parses, and see the test
   fail once.
-- `--` written inside an Android XML resource comment; aapt rejects it and the
-  APK build fails. Name a token without its dashes there.
-- A Vitest test that imports a `.css` file with `?raw`; Vitest hands it an
-  empty string. Read such files with `node:fs`.
 - A map framing, grouping or bubble change judged by unit tests alone, with
   one-letter names in the fixtures. Re-shoot the screen with real names from
   the golden stub and look: count bubbles, read the plates.
@@ -229,8 +225,6 @@ the reviewer checks the diff against it.
   it, so it takes taps meant for that element. Clip its container with
   `overflow: hidden`, and check the taps in headless Chromium, since jsdom
   does not show this.
-- Computed pixel values stored in a `Uint8Array`, which wraps values outside
-  0 to 255. Use `Uint8ClampedArray`.
 - A local class named like a global type class (`eta`, `title`,
   `heading`), so the element also takes that type's font. Give a local
   class a name no type class or `tb-` class uses.
@@ -257,8 +251,6 @@ the reviewer checks the diff against it.
 - Two independent checks as steps of one CI job, so the first failure skips
   the second and hides its result. Give the later step
   `if: ${{ !cancelled() }}`, or split the job.
-- A `git commit --fixup` on a branch; the commit-msg hook rejects the
-  `fixup!` header. Amend the last commit, or redo the branch's commits.
 - A CSP or other `tauri.conf.json` security change checked in `tauri dev`,
   which serves the UI from Vite without the CSP. Check it in the built app
   with `verify-taoba`.
@@ -273,9 +265,6 @@ the reviewer checks the diff against it.
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
   `Client::ask_once` does.
-- A `catch` that rethrows, so a loading state stays on screen forever. Every
-  rejection ends the loading state. The gate catches only the one-line
-  `if (!isCommandError(x)) throw`.
 
 ## Performance
 

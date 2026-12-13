@@ -78,6 +78,21 @@ export default ts.config(
     },
   },
   {
+    files: ["src/**/*.ts", "src/**/*.svelte"],
+    ignores: ["**/*.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            ":matches(FunctionDeclaration, FunctionExpression, ArrowFunctionExpression)[async=true] CatchClause ThrowStatement",
+          message:
+            "Turn an unknown rejection into a message with commandErrorOf instead of rethrowing, so no loading state stays forever.",
+        },
+      ],
+    },
+  },
+  {
     files: ["**/*.test.ts"],
     rules: { "@typescript-eslint/no-magic-numbers": "off" },
   },
