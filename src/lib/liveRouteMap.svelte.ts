@@ -2,11 +2,11 @@ import { routeLine } from "./api";
 import type {
   Direction,
   RouteGroup,
-  RouteId,
   RouteLine,
   StopId,
   Vehicle,
 } from "./bindings/ipc";
+import { directionKey } from "./direction";
 import { routeBuses, routeShape, type MapBus, type RouteMap } from "./routeMap";
 
 export type DrawnRoute = {
@@ -17,7 +17,7 @@ export type DrawnRoute = {
   elapsedS: number;
 };
 
-type Frame = Pick<RouteMap, "bounds" | "closer"> & { routeId: RouteId };
+type Frame = Pick<RouteMap, "bounds" | "closer"> & { key: string };
 
 const drawWithoutLine = () => {};
 
@@ -44,12 +44,12 @@ export function liveRouteMap(source: () => DrawnRoute | null): {
   let firstFrame: Frame | null = null;
   const shape = $derived.by(() => {
     if (!direction) return null;
-    const { routeId } = direction;
+    const key = directionKey(direction);
     const next = routeShape({ direction, lines, here });
-    if (firstFrame?.routeId !== routeId && next.bounds) {
-      firstFrame = { routeId, bounds: next.bounds, closer: next.closer };
+    if (firstFrame?.key !== key && next.bounds) {
+      firstFrame = { key, bounds: next.bounds, closer: next.closer };
     }
-    if (firstFrame?.routeId !== routeId) return next;
+    if (firstFrame?.key !== key) return next;
     return { ...next, bounds: firstFrame.bounds, closer: firstFrame.closer };
   });
 

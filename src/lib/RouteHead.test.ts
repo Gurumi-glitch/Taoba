@@ -60,7 +60,7 @@ test("Direction tabs are named by destination, the shown one selected", async ()
     "true",
   ]);
   await fireEvent.click(screen.getByRole("tab", { name: "往 桃園巨蛋" }));
-  expect(onselect).toHaveBeenCalledWith("LHY30101");
+  expect(onselect).toHaveBeenCalledWith({ routeId: "LHY30101" });
 });
 
 test("before the route loads, only the route number shows", () => {
@@ -86,4 +86,32 @@ test("without a back action there is no back button", () => {
   render(RouteHead, { props: { route: ROUTE, target, onselect: () => {} } });
 
   expect(screen.queryByRole("button", { name: /回到/ })).toBeNull();
+});
+
+test("the halves of an out-and-back Route are two tabs, one selected", async () => {
+  const onselect = vi.fn();
+  const half = (leg: "out" | "back", destination: string): Direction => ({
+    ...direction("LHY30301", destination),
+    leg,
+  });
+  const route = {
+    ...ROUTE,
+    directions: [half("out", "景雲新村"), half("back", "桃園")],
+  };
+  render(RouteHead, {
+    props: {
+      route,
+      target: { ...target, routeId: "LHY30301", leg: "back" as const },
+      onselect,
+    },
+  });
+
+  const tabs = screen.getAllByRole("tab");
+  expect(tabs.map((t) => t.getAttribute("aria-selected"))).toEqual([
+    "false",
+    "true",
+  ]);
+  expect(screen.getByRole("heading", { name: "往 桃園" })).toBeTruthy();
+  await fireEvent.click(screen.getByRole("tab", { name: "往 景雲新村" }));
+  expect(onselect).toHaveBeenCalledWith({ routeId: "LHY30301", leg: "out" });
 });

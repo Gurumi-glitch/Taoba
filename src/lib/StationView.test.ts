@@ -131,6 +131,27 @@ test("tapping a row opens its route from the stop that row is at", async () => {
   );
 });
 
+test("each half of an out-and-back Route is its own row, opening its own half", async () => {
+  const half = (leg: "out" | "back", minutes: number): Row => ({
+    ...row("130", "1341", { kind: "minutes", value: minutes }),
+    leg,
+    destination: leg === "out" ? "榮民之家" : "桃園",
+    stopId: `130-${leg}`,
+  });
+  serve({ ...THREE_POLES, rows: [half("back", 56), half("out", 60)] });
+  const onroute = vi.fn();
+  const { container } = render(StationView, { onroute, stopId: "13209" });
+
+  await screen.findByText("往 榮民之家");
+  expect(rowsShown(container)).toEqual(["130", "130"]);
+  await fireEvent.click(screen.getByText("往 桃園"));
+
+  expect(onroute).toHaveBeenCalledWith(
+    expect.objectContaining({ leg: "back", stopId: "130-back" }),
+    "復興中正路口(桃園火車站)",
+  );
+});
+
 test("a single-Pole Station has no Pole chips", async () => {
   serve({
     stopId: "4856",
@@ -533,7 +554,12 @@ describe("the Evidence panel", () => {
     const container = await open("5068");
 
     expect(checked).toEqual([
-      { group: "R5068", routeId: "R5068", stopId: "3504-1", priority: "tap" },
+      {
+        group: "R5068",
+        direction: { routeId: "R5068" },
+        stopId: "3504-1",
+        priority: "tap",
+      },
     ]);
     expect(panelTexts(container)).toEqual([
       "車牌",

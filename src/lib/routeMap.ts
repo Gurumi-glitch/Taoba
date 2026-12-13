@@ -7,15 +7,16 @@ import type {
 import type { GeoJSONSource, Map } from "maplibre-gl";
 import type {
   Direction,
+  DirectionKey,
   Point,
   RouteGroup,
-  RouteId,
   RouteLine,
   Row,
   RouteStop,
   StopId,
   Vehicle,
 } from "./bindings/ipc";
+import { directionKey, isLineOf } from "./direction";
 import { freshnessOf, type Freshness } from "./EtaCell.svelte";
 import { MS_PER_SECOND } from "./units";
 
@@ -153,14 +154,14 @@ export function approachingBuses({
 
 export function rowMap({
   lines,
-  routeId,
+  direction,
   stopId,
   routeNo,
   here,
   bus,
 }: {
   lines: RouteLine[];
-  routeId: RouteId;
+  direction: DirectionKey;
   stopId: StopId;
   routeNo: string;
   here: Point;
@@ -179,7 +180,7 @@ export function rowMap({
     lines: {
       type: "FeatureCollection",
       features: lines
-        .filter((l) => l.routeId === routeId)
+        .filter((l) => isLineOf(l, direction))
         .map((l) => ({
           type: "Feature",
           geometry: { type: "LineString", coordinates: l.points.map(point) },
@@ -191,15 +192,12 @@ export function rowMap({
     bounds,
     closer: [],
     whole: null,
-    row: rowKey({ routeId, stopId }),
+    row: rowKey({ ...direction, stopId }),
   };
 }
 
-export function rowKey({
-  routeId,
-  stopId,
-}: Pick<Row, "routeId" | "stopId">): string {
-  return `${routeId} ${stopId}`;
+export function rowKey(row: Pick<Row, "routeId" | "leg" | "stopId">): string {
+  return `${directionKey(row)} ${row.stopId}`;
 }
 
 type RouteShape = Omit<RouteMap, "buses">;
@@ -213,7 +211,7 @@ export function routeShape({
   lines: RouteLine[];
   here?: StopId;
 }): RouteShape {
-  const selected = lines.filter((l) => l.routeId === direction.routeId);
+  const selected = lines.filter((l) => isLineOf(l, direction));
   const whole = boundsOf(selected.flatMap((l) => l.points));
   const [nearStop, ...closer] = here ? stopFrames({ direction, here }) : [];
   return {
@@ -222,7 +220,7 @@ export function routeShape({
       features: lines.map((l) => ({
         type: "Feature",
         geometry: { type: "LineString", coordinates: l.points.map(point) },
-        properties: { selected: l.routeId === direction.routeId },
+        properties: { selected: isLineOf(l, direction) },
       })),
     },
     stops: {

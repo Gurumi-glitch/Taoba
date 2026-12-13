@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { Route, RouteId } from "./bindings/ipc";
-  import { directionOf, toward, type RouteTarget } from "./RouteView.svelte";
+  import type { DirectionKey, Route } from "./bindings/ipc";
+  import { directionKey, directionOf, isSameDirection } from "./direction";
+  import { toward, type RouteTarget } from "./RouteView.svelte";
   import type { Layout } from "./MapView.svelte";
   import ViewHead from "./ViewHead.svelte";
 
@@ -13,12 +14,12 @@
   }: {
     route: Route | null;
     target: RouteTarget;
-    onselect: (id: RouteId) => void;
+    onselect: (key: DirectionKey) => void;
     layout?: Layout;
     onback?: () => void;
   } = $props();
 
-  const direction = $derived(route && directionOf(route, target.routeId));
+  const direction = $derived(route && directionOf(route, target));
   const caption = $derived(
     route && direction
       ? `${route.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
@@ -28,7 +29,7 @@
   const title = $derived(direction ? toward(direction.destination) : "");
   const tabs = $derived(
     route?.directions.map((d) => ({
-      id: d.routeId,
+      key: { routeId: d.routeId, leg: d.leg },
       label: toward(d.destination),
     })) ?? [],
   );
@@ -41,14 +42,15 @@
 </ViewHead>
 {#if route && direction}
   <div class="tb-tabs tabs" role="tablist">
-    {#each tabs as tab (tab.id)}
+    {#each tabs as tab (directionKey(tab.key))}
+      {@const active = isSameDirection(tab.key, direction)}
       <button
         class="tb-tab"
-        class:is-active={tab.id === direction.routeId}
+        class:is-active={active}
         type="button"
         role="tab"
-        aria-selected={tab.id === direction.routeId}
-        onclick={() => onselect(tab.id)}
+        aria-selected={active}
+        onclick={() => onselect(tab.key)}
       >
         {tab.label}
       </button>

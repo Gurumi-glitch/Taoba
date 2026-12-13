@@ -14,6 +14,11 @@ One way along a **Route**, named by its destination, with an ordered list of
 **Stops**.
 _Avoid_: 去程/返程 when the destination name is available
 
+**Out-and-back route** (折返線):
+A **Route** the site sends as one list of **Stops** that turns back partway,
+such as 102. The app shows its two halves as two **Directions**.
+_Avoid_: circular route (a circular **Route** never turns back)
+
 **Stop** (站牌):
 A place where a **Route** picks up riders, at one position in a
 **Direction**'s order.

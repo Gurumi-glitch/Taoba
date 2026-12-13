@@ -10,6 +10,7 @@
     RouteGroup,
     StopId,
   } from "./bindings/ipc";
+  import { directionKey, directionOf, routeVehicles } from "./direction";
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
@@ -91,11 +92,13 @@
 
   const colours = $derived(routeColours(favorites.map((f) => f.routeGroup)));
 
+  function directionAt(route: Route, row: FavoriteRow) {
+    return directionOf(route, { ...row, fromStop: row.stopId });
+  }
+
   function busesOf(row: FavoriteRow): MapBus[] {
     const found = checked[row.routeGroup];
-    const direction = found?.route.directions.find(
-      (d) => d.routeId === row.routeId,
-    );
+    const direction = found && directionAt(found.route, row);
     const colour = colours[row.routeGroup];
     if (!found || !direction || !colour) return [];
     const elapsedS = secondsSince({ at: found.at, now: now() });
@@ -144,12 +147,12 @@
 
   function checkOf(row: FavoriteRow): { check: Check; aging: string | null } {
     const found = checked[row.routeGroup];
-    const direction = found?.route.directions.find(
-      (d) => d.routeId === row.routeId,
-    );
+    const direction = found && directionAt(found.route, row);
     const stop = direction?.stops.find((s) => s.stopId === row.stopId);
     if (!found || !direction || !stop) return { check: UNCHECKED, aging: null };
-    const bus = direction.vehicles.find((v) => v.plate === stop.vehiclePlate);
+    const bus = routeVehicles(found.route).find(
+      (v) => v.plate === stop.vehiclePlate,
+    );
     const ageS = bus
       ? bus.positionAgeS + secondsSince({ at: found.at, now: now() })
       : 0;
@@ -207,7 +210,7 @@
         <span>{distanceText(metres)}</span>
       {/if}
     </a>
-    {#each station.rows as row (row.routeId)}
+    {#each station.rows as row (directionKey(row))}
       {@const open = openRow.isOpen(row)}
       {@const found =
         open && openRow.evidence
