@@ -192,6 +192,7 @@
         "kind": "minutes",
         "value": 27
       },
+      "leg": "back",
       "pole": "1340",
       "routeGroup": "LHY34201",
       "routeId": "LHY34201",
@@ -200,11 +201,12 @@
       "tripChangesKnown": true
     },
     {
-      "destination": "復興中正路口(桃園火車站)",
+      "destination": "桃園",
       "eta": {
         "kind": "minutes",
         "value": 56
       },
+      "leg": "back",
       "pole": "1341",
       "routeGroup": "LHY1301",
       "routeId": "LHY1301",
@@ -239,11 +241,12 @@
       "tripChangesKnown": true
     },
     {
-      "destination": "復興中正路口(桃園火車站)",
+      "destination": "桃園",
       "eta": {
         "kind": "minutes",
         "value": 79
       },
+      "leg": "back",
       "pole": "1340",
       "routeGroup": "LHY501421",
       "routeId": "LHY501421",
@@ -257,6 +260,7 @@
         "kind": "minutes",
         "value": 80
       },
+      "leg": "back",
       "pole": "1340",
       "routeGroup": "LHY31201",
       "routeId": "LHY31201",
@@ -265,12 +269,28 @@
       "tripChangesKnown": true
     },
     {
-      "destination": "桃客總站",
+      "destination": "榮民之家",
+      "eta": {
+        "hour": 18,
+        "kind": "scheduled",
+        "minute": 20
+      },
+      "leg": "out",
+      "pole": "1341",
+      "routeGroup": "LHY1301",
+      "routeId": "LHY1301",
+      "routeNo": "130",
+      "stopId": "3469",
+      "tripChangesKnown": true
+    },
+    {
+      "destination": "福山宮",
       "eta": {
         "hour": 18,
         "kind": "scheduled",
         "minute": 43
       },
+      "leg": "out",
       "pole": "1340",
       "routeGroup": "LHY50681",
       "routeId": "LHY50681",
@@ -313,6 +333,7 @@
         "kind": "scheduled",
         "minute": 5
       },
+      "leg": "back",
       "pole": "1340",
       "routeGroup": "LHY129001",
       "routeId": "LHY129001",

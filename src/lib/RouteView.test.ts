@@ -232,6 +232,59 @@ test("switching Direction shows it without fetching the route again", async () =
   expect(routeCalls).toBe(1);
 });
 
+const turnOut: Direction = {
+  ...go,
+  leg: "out",
+  destination: "自立新村",
+  stops: go.stops.slice(0, 4),
+};
+
+const turnBack: Direction = {
+  routeId: "LHY30101",
+  leg: "back",
+  destination: "中原",
+  stops: [
+    stop("自立新村", { kind: "minutes", value: 9 }),
+    stop("內壢", { kind: "minutes", value: 12 }),
+  ],
+  vehicles: [],
+};
+
+const outAndBack: Route = { ...route, directions: [turnOut, turnBack] };
+
+test("opens an out-and-back Route on the half the rider tapped", async () => {
+  served = outAndBack;
+  const { container } = show({ ...target, leg: "back" });
+
+  await screen.findByText("內壢");
+  expect(listed(container)).toEqual(["自立新村 9 分", "內壢 12 分"]);
+});
+
+test("a target saved without a leg opens the half that stops where it came from", async () => {
+  served = outAndBack;
+  const { container } = show({ ...target, fromStop: "內壢" });
+
+  await screen.findByRole("button", { name: /^內壢/ });
+  expect(listed(container)).toHaveLength(2);
+});
+
+test("the way back's timetable is the shared one, timed at the way out's start", async () => {
+  served = outAndBack;
+  const ontimetable = vi.fn();
+  render(RouteView, {
+    props: { target: { ...target, leg: "back" }, ontimetable },
+  });
+
+  await fireEvent.click(await screen.findByRole("button", { name: /時刻表/ }));
+
+  const days = week.directions.find((d) => d.routeId === "LHY30101")?.days;
+  expect(ontimetable).toHaveBeenCalledWith({
+    days,
+    origin: "中原",
+    destination: "中原",
+  });
+});
+
 test("refreshes the route every 20 s", async () => {
   vi.useFakeTimers();
   show();

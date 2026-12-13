@@ -1,7 +1,10 @@
 <script lang="ts" module>
   import type { Row } from "./bindings/ipc";
 
-  export type StarTarget = Pick<Row, "routeGroup" | "routeId" | "stopId">;
+  export type StarTarget = Pick<
+    Row,
+    "routeGroup" | "routeId" | "leg" | "stopId"
+  >;
 </script>
 
 <script lang="ts">

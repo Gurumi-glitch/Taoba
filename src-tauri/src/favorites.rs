@@ -1,9 +1,9 @@
 use crate::{
     device_cache,
     domain::{
+        DirectionKey,
         Favorite,
         RouteGroup,
-        RouteId,
         StopId, //
     }, //
 };
@@ -62,7 +62,7 @@ impl Favorites {
                 if !saved
                     .directions
                     .iter()
-                    .any(|d| d.route_id == direction.route_id)
+                    .any(|d| d.route_id == direction.route_id && d.leg == direction.leg)
                 {
                     saved.directions.push(direction);
                 }
@@ -76,7 +76,7 @@ impl Favorites {
         &self,
         station: StopId,
         group: RouteGroup,
-        route_ids: Vec<RouteId>,
+        directions: Vec<DirectionKey>,
     ) -> Result<Vec<Favorite>, Error> {
         self.change(move |list| {
             let before: usize = list.iter().map(|f| f.directions.len()).sum();
@@ -84,7 +84,7 @@ impl Favorites {
                 if favorite.station == station && favorite.route_group == group {
                     favorite
                         .directions
-                        .retain(|d| !route_ids.contains(&d.route_id));
+                        .retain(|d| !directions.iter().any(|k| k.names(&d.route_id, d.leg)));
                 }
             }
             list.retain(|f| !f.directions.is_empty());

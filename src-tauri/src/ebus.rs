@@ -12,6 +12,7 @@ use crate::domain::{
     DirectionTimetable,
     Eta,
     FavoriteDirection,
+    Leg,
     ListedRoute,
     ListedStation,
     Nearby,
@@ -683,6 +684,12 @@ struct RawRoute {
     route_ids: String,
     route_no: String,
     dest: String,
+    /// Names the destination of a `segment`; `dest` is the far end of both.
+    #[serde(default)]
+    headsign: Option<String>,
+    /// Absent unless the **Route** is out-and-back.
+    #[serde(default)]
+    segment: Option<u8>,
     /// `[zh, en]`, such as `["5分", "5 min"]`.
     #[serde(default)]
     time: Option<Vec<String>>,
@@ -732,12 +739,15 @@ struct StopPlace {
 
 impl RawRoute {
     fn into_row(self, place: &StopPlace) -> Row {
+        let leg = self.segment.and_then(leg_of);
+        let headsign = self.headsign.filter(|h| leg.is_some() && !h.is_empty());
         Row {
             eta: eta_of(self.time.as_deref()),
             route_id: RouteId(self.route_id),
+            leg,
             route_group: RouteGroup(self.route_ids),
             route_no: self.route_no,
-            destination: self.dest,
+            destination: headsign.unwrap_or(self.dest),
             stop_id: place.stop_id.clone(),
             pole: place.pole.clone(),
             trip_changes_known: true,
@@ -877,7 +887,7 @@ struct RouteLiveRequest<'a> {
     with_shape: bool,
 }
 
-/// `back` is missing for one-way and circular **Routes**.
+/// `back` is missing for one-way, circular and out-and-back **Routes**.
 #[derive(Deserialize)]
 struct RouteLive {
     /// Taipei time, such as `2026-12-10T16:40:14`.
@@ -896,7 +906,7 @@ struct RawVehicles {
     back: Vec<RawVehicle>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawRouteStop {
     /// 1-based place in the **Direction**, matched by `afterIdx`.
@@ -915,6 +925,15 @@ struct RawRouteStop {
     /// `""` when no **Vehicle** is tied to the ETA.
     #[serde(rename = "car_no", default)]
     car_no: String,
+    /// True from the **Stop** where an out-and-back **Route** turns back.
+    #[serde(default)]
+    is_return: Option<bool>,
+    /// The destination of this **Stop**'s half of an out-and-back **Route**.
+    #[serde(default)]
+    headsign: Option<String>,
+    /// False when the way back starts after the turning **Stop**.
+    #[serde(default)]
+    back_stop_shared: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -929,6 +948,9 @@ struct RawVehicle {
     after_idx: Option<u32>,
     /// km/h.
     speed: f64,
+    /// 1 or 2: the half of an out-and-back **Route** the **Vehicle** drives.
+    #[serde(default)]
+    segment: Option<u8>,
 }
 
 impl RouteLive {
@@ -937,17 +959,31 @@ impl RouteLive {
         let first = self.go.first()?;
         let number = first.route_no.clone();
         let name = first.display_name.clone();
-        let mut directions = vec![into_direction(self.go, self.vehicles.go)];
-        if !self.back.is_empty() {
-            directions.push(into_direction(self.back, self.vehicles.back));
-        }
+        let directions = if self.back.is_empty() {
+            one_list_directions(self.go, self.vehicles.go)
+        } else {
+            let go = into_direction(self.go, self.vehicles.go);
+            let back = into_direction(self.back, self.vehicles.back);
+            go.into_iter().chain(back).collect()
+        };
         Some(Route {
             number,
             name,
-            directions: directions.into_iter().flatten().collect(),
+            directions,
             age_s: 0,
             site_time,
         })
+    }
+}
+
+const OUT_SEGMENT: u8 = 1;
+const BACK_SEGMENT: u8 = 2;
+
+fn leg_of(segment: u8) -> Option<Leg> {
+    match segment {
+        OUT_SEGMENT => Some(Leg::Out),
+        BACK_SEGMENT => Some(Leg::Back),
+        _ => None,
     }
 }
 
@@ -963,10 +999,54 @@ fn into_direction(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> Option
         .collect();
     Some(Direction {
         route_id,
+        leg: None,
         destination,
         stops,
         vehicles,
     })
+}
+
+fn half_of(
+    stops: Vec<RawRouteStop>,
+    vehicles: Vec<RawVehicle>,
+    leg: Leg,
+    destination: String,
+) -> Option<Direction> {
+    let mut direction = into_direction(stops, vehicles)?;
+    direction.leg = Some(leg);
+    direction.destination = destination;
+    Some(direction)
+}
+
+/// The site sends an out-and-back **Route** as one `go` list, like a circular one.
+fn one_list_directions(stops: Vec<RawRouteStop>, vehicles: Vec<RawVehicle>) -> Vec<Direction> {
+    let Some(turn) = turning_stop(&stops) else {
+        return into_direction(stops, vehicles).into_iter().collect();
+    };
+    let back_from = turn + usize::from(stops[turn].back_stop_shared == Some(false));
+    let back_stops = stops[back_from..].to_vec();
+    let out_stops = stops[..=turn].to_vec();
+    let turn_idx = stops[turn].idx;
+    let (back_vehicles, out_vehicles) = vehicles
+        .into_iter()
+        .partition(|v| v.leg(turn_idx) == Leg::Back);
+    let out_to = headsign_or(&stops[0], &stops[turn].name);
+    let back_to = headsign_or(&stops[turn], &stops[0].name);
+    let out = half_of(out_stops, out_vehicles, Leg::Out, out_to);
+    let back = half_of(back_stops, back_vehicles, Leg::Back, back_to);
+    out.into_iter().chain(back).collect()
+}
+
+fn turning_stop(stops: &[RawRouteStop]) -> Option<usize> {
+    let turn = stops.iter().position(|s| s.is_return == Some(true))?;
+    (turn > 0 && turn + 1 < stops.len()).then_some(turn)
+}
+
+fn headsign_or(stop: &RawRouteStop, name: &str) -> String {
+    stop.headsign
+        .clone()
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| name.to_owned())
 }
 
 impl RawRouteStop {
@@ -986,6 +1066,14 @@ impl RawRouteStop {
 }
 
 impl RawVehicle {
+    fn leg(&self, turn_idx: u32) -> Leg {
+        match self.segment.and_then(leg_of) {
+            Some(leg) => leg,
+            None if self.after_idx.is_some_and(|after| after > turn_idx) => Leg::Back,
+            None => Leg::Out,
+        }
+    }
+
     fn into_vehicle(self, idxs: &[u32], stops: &[RouteStop]) -> Vehicle {
         let position = Point {
             lon: self.lon,
@@ -1044,24 +1132,26 @@ struct Shape {
     /// WKT, lon first: `LINESTRING(121.2 24.9,121.3 25.0)`.
     geometry: String,
     route_id: String,
-    /// Where a circular **Route** turns back, as an index into the points.
+    /// Where an out-and-back **Route** turns back, as an index into the points.
     split_index: Option<usize>,
 }
 
 impl Shape {
     fn into_lines(self) -> Option<Vec<RouteLine>> {
         let points = parse_wkt(&self.geometry)?;
-        let parts = match self.split_index {
-            Some(i) if 0 < i && i + 1 < points.len() => {
-                vec![points[..=i].to_vec(), points[i..].to_vec()]
-            }
-            _ => vec![points],
-        };
-        let lines = parts.into_iter().map(|points| RouteLine {
+        let line = |leg, points: &[Point]| RouteLine {
             route_id: RouteId(self.route_id.clone()),
-            points,
-        });
-        Some(lines.collect())
+            leg,
+            points: points.to_vec(),
+        };
+        let lines = match self.split_index {
+            Some(i) if 0 < i && i + 1 < points.len() => vec![
+                line(Some(Leg::Out), &points[..=i]),
+                line(Some(Leg::Back), &points[i..]),
+            ],
+            _ => vec![line(None, &points)],
+        };
+        Some(lines)
     }
 }
 

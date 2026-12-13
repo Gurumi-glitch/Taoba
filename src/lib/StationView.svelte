@@ -5,6 +5,7 @@
   import { freshnessOf, TIMES_HIDDEN } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
   import { OpenRow } from "./openRow.svelte";
+  import { directionKey } from "./direction";
   import { rowKey, type RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import StopRow, { type RowData } from "./StopRow.svelte";
@@ -150,7 +151,7 @@
     <div class="tb-section">{TIMES_HIDDEN}</div>
     <SkeletonRows />
   {:else if live.answer}
-    {#each rows as row (row.routeId)}
+    {#each rows as row (directionKey(row))}
       {@render stopRow(row)}
     {/each}
   {:else if !live.error}

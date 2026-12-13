@@ -1,10 +1,18 @@
-import type { Direction, Route, Row, RouteStop, Vehicle } from "./bindings/ipc";
+import type {
+  Direction,
+  Leg,
+  Route,
+  Row,
+  RouteStop,
+  Vehicle,
+} from "./bindings/ipc";
+import { directionOf, isSameDirection } from "./direction";
 import { positionAge, type Freshness } from "./EtaCell.svelte";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
   Row,
-  "routeGroup" | "routeId" | "routeNo" | "stopId" | "destination"
+  "routeGroup" | "routeId" | "leg" | "routeNo" | "stopId" | "destination"
 > & { stopName: string; date: string };
 
 const WAIT_KEY = "wait";
@@ -18,10 +26,15 @@ const WAIT_FIELDS = [
   "date",
 ] as const satisfies readonly (keyof Wait)[];
 
+const LEGS: Record<Leg, true> = { out: true, back: true };
+
 function isWait(value: unknown): value is Wait {
   if (typeof value !== "object" || value === null) return false;
   const record: Record<string, unknown> = { ...value };
-  return WAIT_FIELDS.every((field) => typeof record[field] === "string");
+  const { leg } = record;
+  const hasLeg =
+    leg === undefined || (typeof leg === "string" && Object.hasOwn(LEGS, leg));
+  return hasLeg && WAIT_FIELDS.every((f) => typeof record[f] === "string");
 }
 
 function readWait(): Wait | null {
@@ -48,9 +61,9 @@ export function forgetWait(): void {
 
 export function isWaitingAt(
   wait: Wait | null,
-  at: Pick<Wait, "routeId" | "stopId">,
+  at: Pick<Wait, "routeId" | "leg" | "stopId">,
 ): boolean {
-  return wait?.routeId === at.routeId && wait.stopId === at.stopId;
+  return !!wait && isSameDirection(wait, at) && wait.stopId === at.stopId;
 }
 
 export type Boarding = {
@@ -61,9 +74,9 @@ export type Boarding = {
 
 export function boardingOf(
   route: Route,
-  at: Pick<Wait, "routeId" | "stopId">,
+  at: Pick<Wait, "routeId" | "leg" | "stopId">,
 ): Boarding | null {
-  const direction = route.directions.find((d) => d.routeId === at.routeId);
+  const direction = directionOf(route, { ...at, fromStop: at.stopId });
   const index = direction?.stops.findIndex((s) => s.stopId === at.stopId) ?? -1;
   const stop = direction?.stops[index];
   return direction && stop ? { direction, index, stop } : null;

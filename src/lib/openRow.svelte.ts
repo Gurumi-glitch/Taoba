@@ -8,6 +8,7 @@ import type {
   RouteGroup,
   RouteLine,
 } from "./bindings/ipc";
+import { isSameDirection } from "./direction";
 import { freshnessOf, positionAge } from "./EtaCell.svelte";
 import { LiveAnswer } from "./liveAnswer.svelte";
 import { rowMap, type RouteMap } from "./routeMap";
@@ -15,7 +16,10 @@ import { MS_PER_SECOND } from "./units";
 
 const CHECK_MS = 60_000;
 
-type Target = Pick<Row, "routeGroup" | "routeId" | "routeNo" | "stopId">;
+type Target = Pick<
+  Row,
+  "routeGroup" | "routeId" | "leg" | "routeNo" | "stopId"
+>;
 type Opened = Target & { here: Point };
 
 export class OpenRow {
@@ -56,8 +60,9 @@ export class OpenRow {
   }
 
   isOpen(row: Target): boolean {
+    const { opened } = this;
     return (
-      this.opened?.routeId === row.routeId && this.opened.stopId === row.stopId
+      !!opened && isSameDirection(opened, row) && opened.stopId === row.stopId
     );
   }
 
@@ -66,6 +71,7 @@ export class OpenRow {
     this.opened = {
       routeGroup: row.routeGroup,
       routeId: row.routeId,
+      leg: row.leg,
       routeNo: row.routeNo,
       stopId: row.stopId,
       here,
@@ -88,7 +94,7 @@ export class OpenRow {
       (priority) =>
         evidenceOf({
           group: target.routeGroup,
-          routeId: target.routeId,
+          direction: { routeId: target.routeId, leg: target.leg },
           stopId: target.stopId,
           priority,
         }),
@@ -114,7 +120,7 @@ export class OpenRow {
     const vehicle = this.evidence?.vehicle;
     return rowMap({
       lines: this.#lines,
-      routeId: opened.routeId,
+      direction: opened,
       stopId: opened.stopId,
       routeNo: opened.routeNo,
       here: opened.here,

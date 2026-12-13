@@ -2,6 +2,7 @@ use crate::{
     checks::Checks,
     device_cache::DeviceCache,
     domain::{
+        DirectionKey,
         Evidence,
         Favorite,
         FavoriteDirection,
@@ -13,7 +14,6 @@ use crate::{
         Priority,
         Route,
         RouteGroup,
-        RouteId,
         RouteLine,
         SiteDate,
         Station,
@@ -121,11 +121,11 @@ pub async fn add_favorite(
     favorites: tauri::State<'_, Favorites>,
     stop_id: StopId,
     group: RouteGroup,
-    route_id: RouteId,
+    direction: DirectionKey,
 ) -> Result<Vec<Favorite>, CommandError> {
     let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
-        .favorite(&group, &route_id)
+        .favorite(&group, &direction)
         .ok_or(favorites::Error::NotAtStation)?;
     Ok(favorites.add(favorite).await?)
 }
@@ -135,9 +135,9 @@ pub async fn remove_favorite(
     favorites: tauri::State<'_, Favorites>,
     station: StopId,
     group: RouteGroup,
-    route_ids: Vec<RouteId>,
+    directions: Vec<DirectionKey>,
 ) -> Result<Vec<Favorite>, CommandError> {
-    Ok(favorites.remove(station, group, route_ids).await?)
+    Ok(favorites.remove(station, group, directions).await?)
 }
 
 #[tauri::command]
@@ -223,16 +223,22 @@ pub async fn evidence(
     ebus: tauri::State<'_, ebus::Client>,
     checks: tauri::State<'_, Checks>,
     group: RouteGroup,
-    route_id: RouteId,
+    direction: DirectionKey,
     stop_id: StopId,
     priority: Priority,
 ) -> Result<Evidence, CommandError> {
     let mut route = ebus.route_live(&group, priority.into()).await?;
     checks.check(&mut route);
-    checks.evidence(&route, &route_id, &stop_id).ok_or_else(|| {
-        tracing::warn!("routeLive: {} has no Stop {}", route_id.0, stop_id.0);
-        ebus::Error::FormatChanged.into()
-    })
+    checks
+        .evidence(&route, &direction, &stop_id)
+        .ok_or_else(|| {
+            tracing::warn!(
+                "routeLive: {} has no Stop {}",
+                direction.route_id.0,
+                stop_id.0
+            );
+            ebus::Error::FormatChanged.into()
+        })
 }
 
 #[tauri::command]
@@ -279,7 +285,13 @@ pub async fn routes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ebus::schedule::Timer;
+    use crate::{
+        domain::{
+            Leg,
+            RouteId, //
+        },
+        ebus::schedule::Timer, //
+    };
     use serde_json::{
         Value,
         json, //
@@ -306,6 +318,13 @@ mod tests {
     };
 
     const STOP_ARRIVALS: &str = "/ibusWeb/api/stopArrivals/";
+
+    fn whole(route_id: &str) -> DirectionKey {
+        DirectionKey {
+            route_id: RouteId(route_id.to_owned()),
+            leg: None,
+        }
+    }
 
     fn sample(name: &str) -> Value {
         let file = format!("{}/../samples/{name}", env!("CARGO_MANIFEST_DIR"));
@@ -721,7 +740,7 @@ mod tests {
         let app = app_for(&site);
         let group = || RouteGroup(ROUTE_1.to_owned());
         let stop = || StopId(STOP_16.to_owned());
-        let direction = || RouteId("LHY30101".to_owned());
+        let direction = || whole("LHY30101");
 
         let mut shown =
             to_ui(route(app.state(), app.state(), app.state(), group(), TAP).await).unwrap();
@@ -828,7 +847,7 @@ mod tests {
             app.state(),
             app.state(),
             RouteGroup(ROUTE_1.to_owned()),
-            RouteId("LHY30101".to_owned()),
+            whole("LHY30101"),
             StopId(stop_id.to_owned()),
             TAP,
         )
@@ -1010,21 +1029,181 @@ mod tests {
     #[tokio::test]
     async fn a_route_with_no_buses_has_no_vehicles() {
         let site = fake_site().await;
-        answer_at(
-            &site,
-            ROUTE_LIVE,
-            ResponseTemplate::new(200).set_body_json(sample("routeLive.json")),
-        )
-        .await;
+        answer_route(&site, &sample("routeLive.json")).await;
 
         let route = run_route(&site, "LHY34201").await.unwrap();
 
         let directions = route["directions"].as_array().unwrap();
-        assert_eq!(directions.len(), 1);
-        assert_eq!(directions[0]["vehicles"], json!([]));
+        assert!(directions.iter().all(|d| d["vehicles"] == json!([])));
         assert_eq!(
             directions[0]["stops"][0]["eta"],
             json!({"kind": "scheduled", "hour": 16, "minute": 0})
+        );
+    }
+
+    type Half<'a> = (&'a Value, &'a Value, usize, &'a Value, &'a Value);
+
+    fn halves(route: &Value) -> Vec<Half<'_>> {
+        let directions = route["directions"].as_array().unwrap();
+        directions
+            .iter()
+            .map(|d| {
+                let stops = d["stops"].as_array().unwrap();
+                let ends = (&stops[0]["name"], &stops[stops.len() - 1]["name"]);
+                (&d["leg"], &d["destination"], stops.len(), ends.0, ends.1)
+            })
+            .collect()
+    }
+
+    async fn route_from(live: &Value) -> Value {
+        let site = fake_site().await;
+        answer_route(&site, live).await;
+        run_route(&site, "R").await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn route_102_turns_back_into_two_directions_sharing_the_turning_stop() {
+        let route = route_from(&sample("routeLive_route102_withShape.json")).await;
+
+        let (out, back) = (json!("out"), json!("back"));
+        let (town, village) = (json!("桃園公車站"), json!("景雲新村"));
+        assert_eq!(
+            halves(&route),
+            [
+                (&out, &village, 16, &town, &village),
+                (&back, &json!("桃園"), 19, &village, &json!("統領百貨")),
+            ]
+        );
+        assert_eq!(route["directions"][1]["routeId"], "LHY30301");
+    }
+
+    #[tokio::test]
+    async fn route_101_turns_back_into_two_directions() {
+        let route = route_from(&sample("routeLive.json")).await;
+
+        let to: Vec<(&Value, &Value)> = halves(&route).iter().map(|h| (h.1, h.4)).collect();
+        assert_eq!(
+            to,
+            [
+                (&json!("果菜市場"), &json!("果菜市場")),
+                (&json!("桃園巨蛋"), &json!("桃園巨蛋")),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_turning_stop_not_shared_starts_the_way_back_after_it() {
+        let mut live = sample("routeLive_route102_withShape.json");
+        live["go"][15]["backStopShared"] = json!(false);
+
+        let route = route_from(&live).await;
+
+        assert_eq!(
+            (halves(&route)[1].2, halves(&route)[1].3),
+            (18, &json!("福國街"))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_route_that_never_turns_back_stays_one_circular_direction() {
+        let mut live = sample("routeLive.json");
+        for stop in live["go"].as_array_mut().unwrap() {
+            stop["isReturn"] = json!(false);
+        }
+
+        let route = route_from(&live).await;
+
+        let directions = route["directions"].as_array().unwrap();
+        assert_eq!(directions.len(), 1);
+        assert_eq!(
+            (directions[0].get("leg"), &directions[0]["destination"]),
+            (None, &json!("桃園巨蛋"))
+        );
+    }
+
+    fn buses_by_half(route: &Value) -> Vec<Vec<(&Value, &Value)>> {
+        fn buses(direction: &Value) -> Vec<(&Value, &Value)> {
+            let vehicles = direction["vehicles"].as_array().unwrap();
+            vehicles
+                .iter()
+                .map(|v| (&v["plate"], &v["afterStop"]))
+                .collect()
+        }
+        route["directions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(buses)
+            .collect()
+    }
+
+    fn on_the_way_back(edit: impl FnOnce(&mut Value)) -> Value {
+        let mut live = sample("routeLive_route102_withShape.json");
+        let next = live["go"][21].clone();
+        let bus = &mut live["vehicles"]["go"][0];
+        bus["afterIdx"] = json!(21);
+        bus["segment"] = json!(2);
+        bus["lat"] = next["lat"].clone();
+        bus["lon"] = next["lon"].clone();
+        edit(bus);
+        live
+    }
+
+    #[tokio::test]
+    async fn a_bus_on_the_way_out_shows_only_on_the_way_out() {
+        let route = route_from(&sample("routeLive_route102_withShape.json")).await;
+
+        let buses = buses_by_half(&route);
+        assert_eq!((buses[0][0].0, buses[1].len()), (&json!("526-U7"), 0));
+    }
+
+    #[tokio::test]
+    async fn a_bus_on_the_way_back_shows_on_it_after_its_local_stop() {
+        let route = route_from(&on_the_way_back(|_| {})).await;
+
+        let plate = json!("526-U7");
+        assert_eq!(buses_by_half(&route), [vec![], vec![(&plate, &json!(5))]]);
+    }
+
+    #[tokio::test]
+    async fn a_bus_without_a_segment_past_the_turning_stop_is_on_the_way_back() {
+        let live = on_the_way_back(|bus| {
+            bus.as_object_mut().unwrap().remove("segment");
+        });
+
+        let route = route_from(&live).await;
+
+        assert_eq!(buses_by_half(&route)[1].len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_bus_on_the_way_out_backs_etas_on_the_way_back() {
+        let route = route_from(&sample("routeLive_route102_withShape.json")).await;
+
+        let way_back = &route["directions"][1]["stops"][5];
+        assert_eq!(
+            (&way_back["name"], &way_back["check"]),
+            (&json!("大湳站(G04)"), &backed())
+        );
+    }
+
+    #[tokio::test]
+    async fn evidence_on_the_way_back_counts_stops_from_the_way_out() {
+        let site = fake_site().await;
+        answer_route(&site, &sample("routeLive_route102_withShape.json")).await;
+        let app = app_for(&site);
+        let way_back = DirectionKey {
+            route_id: RouteId("LHY30301".to_owned()),
+            leg: Some(Leg::Back),
+        };
+        let group = RouteGroup("LHY30301".to_owned());
+        let stop = StopId("576".to_owned());
+
+        let found = to_ui(evidence(app.state(), app.state(), group, way_back, stop, TAP).await);
+
+        assert_eq!(
+            found.unwrap()["vehicle"]["passed"],
+            json!({"name": "南華街口", "stopsAway": 18})
         );
     }
 
@@ -1191,6 +1370,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn each_half_of_an_out_and_back_route_has_its_own_row_and_destination() {
+        let site = site_at_13209().await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let halves: Vec<(&Value, &Value, &Value)> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["routeNo"] == "130")
+            .map(|r| (&r["stopId"], &r["leg"], &r["destination"]))
+            .collect();
+        assert_eq!(
+            halves,
+            [
+                (&json!("3490"), &json!("back"), &json!("桃園")),
+                (&json!("3469"), &json!("out"), &json!("榮民之家")),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_row_of_a_route_not_out_and_back_keeps_its_dest() {
+        let site = site_at_13209().await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let row = row_of(&station, "5065");
+        assert_eq!(
+            (&row["destination"], row.get("leg")),
+            (&json!("桃客總站"), None)
+        );
+    }
+
+    #[tokio::test]
     async fn a_station_with_one_pole_has_no_letter() {
         let site = fake_site().await;
         answer(
@@ -1222,16 +1436,16 @@ mod tests {
             .map(|r| r["routeNo"].as_str().unwrap())
             .collect();
         assert_eq!(
-            route_nos[..23],
+            route_nos[..24],
             [
                 "9023", "T105", "9009", "1", "5023", "9069A", "5022", "9069", "5301", "101", "130",
-                "5020", "5022A", "5014B", "139", "5068", "5057", "NL", "129", "220A", "5016",
-                "5071", "5073",
+                "5020", "5022A", "5014B", "139", "130", "5068", "5057", "NL", "129", "220A",
+                "5016", "5071", "5073",
             ]
         );
-        assert_eq!(rows.len(), 34);
+        assert_eq!(rows.len(), 35);
         assert!(
-            rows[23..]
+            rows[24..]
                 .iter()
                 .all(|r| r["eta"] == json!({"kind": "lastBusGone"}))
         );
@@ -1250,7 +1464,7 @@ mod tests {
         );
         assert_eq!(rows[10]["eta"], json!({"kind": "minutes", "value": 56}));
         assert_eq!(
-            rows[15]["eta"],
+            rows[16]["eta"],
             json!({"kind": "scheduled", "hour": 18, "minute": 43})
         );
     }
@@ -1416,7 +1630,7 @@ mod tests {
             .iter()
             .map(|r| r["routeNo"].as_str().unwrap())
             .collect();
-        assert_eq!(route_nos, ["139", "101", "5068", "5057"]);
+        assert_eq!(route_nos, ["139", "101", "130", "5068"]);
     }
 
     async fn suspended_site(time: &str) -> MockServer {
@@ -1851,6 +2065,13 @@ mod tests {
             line_lengths(&lines),
             [(&json!("LHY30301"), 133), (&json!("LHY30301"), 159)]
         );
+        let legs: Vec<&Value> = lines
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|l| &l["leg"])
+            .collect();
+        assert_eq!(legs, [&json!("out"), &json!("back")]);
         let split = json!({"lon": 121.294_752_74, "lat": 24.959_515_06});
         assert_eq!(
             (&lines[0]["points"][132], &lines[1]["points"][0]),
@@ -2394,14 +2615,14 @@ mod tests {
         app: &tauri::App<tauri::test::MockRuntime>,
         stop_id: &str,
         group: &str,
-        route_id: &str,
+        direction: DirectionKey,
     ) -> Result<Value, Value> {
         let result = add_favorite(
             app.state(),
             app.state(),
             StopId(stop_id.to_owned()),
             RouteGroup(group.to_owned()),
-            RouteId(route_id.to_owned()),
+            direction,
         )
         .await;
         to_ui(result)
@@ -2437,7 +2658,9 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+        run_add(&app, "10", ROUTE_5065, whole("LHY50652"))
+            .await
+            .unwrap();
 
         assert_eq!(
             run_favorites(&app).await.unwrap(),
@@ -2450,9 +2673,13 @@ mod tests {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
-        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+        run_add(&app, "10", ROUTE_5065, whole("LHY50652"))
+            .await
+            .unwrap();
 
-        let saved = run_add(&app, "9", ROUTE_5065, "LHY50651").await.unwrap();
+        let saved = run_add(&app, "9", ROUTE_5065, whole("LHY50651"))
+            .await
+            .unwrap();
 
         assert_eq!(saved, json!([favorite_5065()]));
     }
@@ -2461,16 +2688,13 @@ mod tests {
         app: &tauri::App<tauri::test::MockRuntime>,
         station: &str,
         group: &str,
-        route_ids: &[&str],
+        directions: &[DirectionKey],
     ) -> Result<Value, Value> {
         let result = remove_favorite(
             app.state(),
             StopId(station.to_owned()),
             RouteGroup(group.to_owned()),
-            route_ids
-                .iter()
-                .map(|id| RouteId((*id).to_owned()))
-                .collect(),
+            directions.to_vec(),
         )
         .await;
         to_ui(result)
@@ -2482,7 +2706,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let app = app_with_saved(&site, &dir, &json!([favorite_5065()]));
 
-        let left = run_remove(&app, "13209", ROUTE_5065, &["LHY50651"])
+        let left = run_remove(&app, "13209", ROUTE_5065, &[whole("LHY50651")])
             .await
             .unwrap();
 
@@ -2495,17 +2719,59 @@ mod tests {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
-        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
-        run_add(&app, "13209", "LHY53011,LHY53012", "LHY53011")
+        run_add(&app, "10", ROUTE_5065, whole("LHY50652"))
+            .await
+            .unwrap();
+        run_add(&app, "13209", "LHY53011,LHY53012", whole("LHY53011"))
             .await
             .unwrap();
 
-        let left = run_remove(&app, "13209", "LHY53011,LHY53012", &["LHY53011"])
+        let left = run_remove(&app, "13209", "LHY53011,LHY53012", &[whole("LHY53011")])
             .await
             .unwrap();
 
         assert_eq!(left, json!([favorite_5065_to_taoke()]));
         assert_eq!(run_favorites(&app).await.unwrap(), left);
+    }
+
+    fn route_130(leg: Leg) -> DirectionKey {
+        DirectionKey {
+            route_id: RouteId("LHY1301".to_owned()),
+            leg: Some(leg),
+        }
+    }
+
+    #[tokio::test]
+    async fn both_halves_of_an_out_and_back_route_are_starred_apart() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "13209", "LHY1301", route_130(Leg::Out))
+            .await
+            .unwrap();
+        let both = run_add(&app, "13209", "LHY1301", route_130(Leg::Back))
+            .await
+            .unwrap();
+
+        let left = run_remove(&app, "13209", "LHY1301", &[route_130(Leg::Out)])
+            .await
+            .unwrap();
+
+        let halves = |saved: &Value| -> Vec<(Value, Value, Value)> {
+            let directions = saved[0]["directions"].as_array().unwrap();
+            let half = |d: &Value| {
+                (
+                    d["leg"].clone(),
+                    d["stopId"].clone(),
+                    d["destination"].clone(),
+                )
+            };
+            directions.iter().map(half).collect()
+        };
+        let out = (json!("out"), json!("3469"), json!("榮民之家"));
+        let back = (json!("back"), json!("3490"), json!("桃園"));
+        assert_eq!(halves(&both), [out, back.clone()]);
+        assert_eq!(halves(&left), [back]);
     }
 
     #[tokio::test]
@@ -2522,9 +2788,14 @@ mod tests {
     async fn favorites_are_kept_in_favorites_json_across_restarts() {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
-        run_add(&favorites_app(&site, &dir), "10", ROUTE_5065, "LHY50652")
-            .await
-            .unwrap();
+        run_add(
+            &favorites_app(&site, &dir),
+            "10",
+            ROUTE_5065,
+            whole("LHY50652"),
+        )
+        .await
+        .unwrap();
 
         let restarted = favorites_app(&site, &dir);
 
@@ -2544,9 +2815,11 @@ mod tests {
         let site = site_at_13209().await;
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
-        run_add(&app, "10", ROUTE_5065, "LHY50652").await.unwrap();
+        run_add(&app, "10", ROUTE_5065, whole("LHY50652"))
+            .await
+            .unwrap();
 
-        let saved = run_add(&app, "13209", ROUTE_5065, "LHY50652")
+        let saved = run_add(&app, "13209", ROUTE_5065, whole("LHY50652"))
             .await
             .unwrap();
 
@@ -2559,8 +2832,8 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "13209", "LHY99901,LHY99902", "LHY99901").await;
-        let other_group = run_add(&app, "13209", ROUTE_5065, "LHY53011").await;
+        let refused = run_add(&app, "13209", "LHY99901,LHY99902", whole("LHY99901")).await;
+        let other_group = run_add(&app, "13209", ROUTE_5065, whole("LHY53011")).await;
 
         assert_eq!(refused, Err(failure("notAtStation", "這個站沒有這條路線")));
         assert_eq!(other_group, refused);
@@ -2575,7 +2848,7 @@ mod tests {
         std::fs::write(&file, "[{").unwrap();
         let app = favorites_app(&site, &dir);
 
-        let refused = run_add(&app, "10", ROUTE_5065, "LHY50652").await;
+        let refused = run_add(&app, "10", ROUTE_5065, whole("LHY50652")).await;
 
         assert_eq!(refused, Err(failure("unreadable", "讀不到最愛的檔案")));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "[{");
@@ -2628,6 +2901,39 @@ mod tests {
     async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
         let times = to_ui(favorite_times(app.state(), app.state(), app.state(), TAP).await);
         times.map(|t| t["stations"].clone())
+    }
+
+    #[tokio::test]
+    async fn favorite_times_asks_for_a_half_by_the_sites_route_id_and_keeps_its_leg() {
+        let site = fake_site().await;
+        Mock::given(method("POST"))
+            .and(path(FAV_TIMES))
+            .and(body_json(json!({
+                "items": [{"routeId": "LHY1301", "stopId": "3490"}],
+                "withNext": false,
+            })))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(fav_times_answer(&[json!(["56分", "56 min"])])),
+            )
+            .mount(&site)
+            .await;
+        let dir = TempDir::new().unwrap();
+        let saved = json!([{
+            "station": "13209",
+            "stationName": "復興中正路口(桃園火車站)",
+            "at": {"lat": 24.990_577, "lon": 121.313_636},
+            "routeGroup": "LHY1301",
+            "routeNo": "130",
+            "directions": [
+                {"routeId": "LHY1301", "leg": "back", "stopId": "3490", "letter": "B", "destination": "桃園"},
+            ],
+        }]);
+        let app = app_with_saved(&site, &dir, &saved);
+
+        let stations = run_times(&app).await.unwrap();
+
+        assert_eq!(stations[0]["rows"][0]["leg"], "back");
     }
 
     #[tokio::test]
@@ -3126,7 +3432,7 @@ mod tests {
     async fn tap_a_row_after_1_s(rig: &Rig) {
         rig.sleep_s(1).await;
         let group = RouteGroup(ROUTE_1.to_owned());
-        let direction = RouteId("LHY30101".to_owned());
+        let direction = whole("LHY30101");
         let stop = StopId(STOP_16.to_owned());
         let app = &rig.app;
         evidence(app.state(), app.state(), group, direction, stop, TAP)
@@ -3377,6 +3683,9 @@ mod tests {
         }
         for check in crate::domain::Check::iter() {
             assert!(serde_json::to_value(&check).unwrap()["kind"].is_string());
+        }
+        for leg in Leg::iter() {
+            assert!(serde_json::to_value(leg).unwrap().is_string());
         }
         for kind in ebus::Error::iter() {
             let error = serde_json::to_value(CommandError::from(kind)).unwrap();

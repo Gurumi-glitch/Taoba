@@ -296,7 +296,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
   expect(evidenceAsked).toEqual([
     {
       group: "LHY30101,LHY30102",
-      routeId: "LHY30101",
+      direction: { routeId: "LHY30101" },
       stopId: "LHY30101-stop",
       priority: "tap",
     },

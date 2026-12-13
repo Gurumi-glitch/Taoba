@@ -2,9 +2,11 @@ use crate::domain::{
     BackingVehicle,
     Check,
     Direction,
+    DirectionKey,
     Eta,
     EtaRead,
     Evidence,
+    Leg,
     PassedStop,
     Point,
     Route,
@@ -75,29 +77,38 @@ impl Read {
 impl Checks {
     pub fn check(&self, route: &mut Route) {
         let mut memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = route.site_time;
+        let stalled: HashMap<String, Option<u32>> = route
+            .directions
+            .iter()
+            .flat_map(|d| &d.vehicles)
+            .map(|v| (v.plate.clone(), memory.stalled_minutes(v, at)))
+            .collect();
         for direction in &mut route.directions {
-            memory.check_direction(direction, route.site_time);
+            memory.check_direction(direction, &stalled, at);
         }
     }
 
     pub fn evidence(
         &self,
         route: &Route,
-        route_id: &RouteId,
+        key: &DirectionKey,
         stop_id: &StopId,
     ) -> Option<Evidence> {
-        let direction = route.directions.iter().find(|d| &d.route_id == route_id)?;
+        let direction = route
+            .directions
+            .iter()
+            .find(|d| key.names(&d.route_id, d.leg))?;
         let index = direction.stops.iter().position(|s| &s.stop_id == stop_id)?;
         let stop = &direction.stops[index];
         let vehicle = stop
             .vehicle_plate
             .as_ref()
-            .and_then(|plate| direction.vehicles.iter().find(|v| &v.plate == plate))
             .filter(|_| matches!(stop.check, Check::Backed { .. }))
-            .map(|v| backing_vehicle(direction, v, index));
+            .and_then(|plate| backing_vehicle(route, plate, Boarding { direction, index }));
         let memory = self.memory.lock().unwrap_or_else(PoisonError::into_inner);
         let key = TripKey {
-            route_id: route_id.clone(),
+            route_id: key.route_id.clone(),
             stop_id: stop_id.clone(),
         };
         let history = memory.trips.get(&key).map_or_else(Vec::new, |trip| {
@@ -115,30 +126,53 @@ impl Checks {
     }
 }
 
-fn backing_vehicle(direction: &Direction, vehicle: &Vehicle, index: usize) -> BackingVehicle {
+#[derive(Clone, Copy)]
+struct Boarding<'a> {
+    direction: &'a Direction,
+    index: usize,
+}
+
+fn backing_vehicle(route: &Route, plate: &str, at: Boarding) -> Option<BackingVehicle> {
+    let (on, vehicle) = route.directions.iter().find_map(|d| {
+        let vehicle = d.vehicles.iter().find(|v| v.plate == plate)?;
+        Some((d, vehicle))
+    })?;
     let passed = vehicle.after_stop.and_then(|after| {
         let after = usize::try_from(after).ok()?;
+        let index = at.index + stops_before(on, at.direction)?;
         Some(PassedStop {
-            name: direction.stops.get(after)?.name.clone(),
+            name: on.stops.get(after)?.name.clone(),
             stops_away: u32::try_from(index.checked_sub(after)?).ok()?,
         })
     });
-    BackingVehicle {
+    Some(BackingVehicle {
         plate: vehicle.plate.clone(),
         position: vehicle.position,
         position_age_s: vehicle.position_age_s,
         speed_kmh: vehicle.speed_kmh,
         passed,
+    })
+}
+
+fn stops_before(on: &Direction, to: &Direction) -> Option<usize> {
+    if std::ptr::eq(on, to) {
+        return Some(0);
     }
+    let turns = on.route_id == to.route_id && on.leg == Some(Leg::Out) && to.leg == Some(Leg::Back);
+    if !turns {
+        return None;
+    }
+    let shared = on.stops.last()?.stop_id == to.stops.first()?.stop_id;
+    Some(on.stops.len() - usize::from(shared))
 }
 
 impl Memory {
-    fn check_direction(&mut self, direction: &mut Direction, at: SiteTime) {
-        let stalled: HashMap<String, Option<u32>> = direction
-            .vehicles
-            .iter()
-            .map(|v| (v.plate.clone(), self.stalled_minutes(v, at)))
-            .collect();
+    fn check_direction(
+        &mut self,
+        direction: &mut Direction,
+        stalled: &HashMap<String, Option<u32>>,
+        at: SiteTime,
+    ) {
         for stop in &mut direction.stops {
             let backing = stop.vehicle_plate.as_ref().and_then(|p| stalled.get(p));
             let trip = self.record(&direction.route_id, stop, at);

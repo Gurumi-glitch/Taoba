@@ -1457,7 +1457,7 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "add_favorite")?.args).toEqual({
     stopId: "13209",
     group: "LHY10501",
-    routeId: "LHY10501",
+    direction: { routeId: "LHY10501" },
   });
   await fireEvent.click(star);
 
@@ -1467,7 +1467,7 @@ test("a Station row's star saves its route there, and tapping again removes it",
   expect(sent.find((s) => s.cmd === "remove_favorite")?.args).toEqual({
     station: "13209",
     group: "LHY10501",
-    routeIds: ["LHY10501"],
+    directions: [{ routeId: "LHY10501" }],
   });
 });
 
@@ -2220,6 +2220,20 @@ test("a Wait from an earlier Taipei date is dropped at launch", async () => {
   expect(navItem("候車").getAttribute("aria-current")).toBeNull();
 });
 
+test("a stored Wait with a leg the app does not know is dropped at launch", async () => {
+  taipeiTime("2026-12-12T00:30:00");
+  localStorage.setItem(
+    "wait",
+    JSON.stringify({ ...WAIT_AT_13209, leg: "sideways" }),
+  );
+  render(App);
+
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+  expect(navItem("候車").getAttribute("aria-current")).toBeNull();
+});
+
 test("a Wait started before midnight stays until the app closes", async () => {
   taipeiTime("2026-12-11T23:58:00");
   localStorage.setItem(
@@ -2825,6 +2839,40 @@ test("候車 asks for the Wait's route line to draw it on the map", async () => 
 });
 
 const WAIT_AT_C5 = { ...WAIT_AT_CITY_HALL, stopId: "c5" };
+
+const [DOME] = ROUTE_1_TO_DOME.directions;
+
+const DOME_AND_BACK: Route = {
+  ...ROUTE_1_TO_DOME,
+  directions: DOME
+    ? [
+        { ...DOME, leg: "out", stops: DOME.stops.slice(0, 5), vehicles: [] },
+        {
+          ...DOME,
+          leg: "back",
+          destination: "桃園高中",
+          stops: DOME.stops.slice(4),
+          vehicles: [],
+        },
+      ]
+    : [],
+};
+
+test.each([
+  { saved: "with its leg", wait: { ...WAIT_AT_C5, leg: "back" } },
+  { saved: "before Routes split", wait: WAIT_AT_C5 },
+])(
+  "a Wait on the way back of an out-and-back Route, saved $saved, finds its Stop",
+  async ({ wait }) => {
+    routeAnswer = DOME_AND_BACK;
+    taipeiTime("2026-12-12T08:00:00");
+    localStorage.setItem("wait", JSON.stringify(wait));
+    render(App);
+    const card = screen.getByRole("region", { name: "候車" });
+
+    expect(await within(card).findByText("5 分")).toBeTruthy();
+  },
+);
 
 async function openWaitStops(answer = ROUTE_1_TO_DOME): Promise<void> {
   routeAnswer = answer;

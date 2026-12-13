@@ -1,19 +1,13 @@
 <script lang="ts" module>
-  import type { Direction, Route, RouteId, Row, StopId } from "./bindings/ipc";
+  import type { Row, StopId } from "./bindings/ipc";
 
-  export type RouteTarget = Pick<Row, "routeGroup" | "routeId" | "routeNo"> & {
+  export type RouteTarget = Pick<
+    Row,
+    "routeGroup" | "routeId" | "leg" | "routeNo"
+  > & {
     backTo: string;
     fromStop?: StopId;
   };
-
-  export function directionOf(
-    route: Route,
-    id: RouteId,
-  ): Direction | undefined {
-    return (
-      route.directions.find((d) => d.routeId === id) ?? route.directions[0]
-    );
-  }
 
   export const ROUTE_REFRESH_MS = 20_000;
 
@@ -24,9 +18,10 @@
 
 <script lang="ts">
   import { commandErrorOf, route, timetable } from "./api";
-  import type { RouteStop, Timetable, Vehicle } from "./bindings/ipc";
+  import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
+  import { directionOf } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now } from "./liveAnswer.svelte";
   import { liveRouteMap } from "./liveRouteMap.svelte";
@@ -99,9 +94,7 @@
     };
   });
 
-  const direction = $derived(
-    live.answer && directionOf(live.answer, target.routeId),
-  );
+  const direction = $derived(live.answer && directionOf(live.answer, target));
 
   const times: Times = $derived.by(() => {
     if (week.kind !== "found") return week;
@@ -109,7 +102,10 @@
     const found = week.timetable.directions.find((d) => d.routeId === id);
     return { kind: "found", days: found?.days ?? [] };
   });
-  const origin = $derived(direction?.stops[0]?.name ?? "");
+  const origin = $derived(
+    live.answer?.directions.find((d) => d.routeId === direction?.routeId)
+      ?.stops[0]?.name ?? "",
+  );
 
   function openTimetable(): void {
     if (times.kind !== "found" || !direction) return;
@@ -172,6 +168,7 @@
       ? {
           routeGroup: target.routeGroup,
           routeId: direction.routeId,
+          leg: direction.leg,
           routeNo: target.routeNo,
           stopId: mine.stop.stopId,
           stopName: mine.stop.name,

@@ -21,6 +21,7 @@
   } from "./lib/api";
   import type {
     CommandError,
+    DirectionKey,
     FailureKind,
     Favorite,
     ListedStation,
@@ -29,7 +30,6 @@
     PoleId,
     Priority,
     Route,
-    RouteId,
     RouteStop,
     Station,
     StopId,
@@ -48,6 +48,7 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
+  import { isSameDirection } from "./lib/direction";
   import { LiveAnswer } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
@@ -346,8 +347,8 @@
     leave("pickedStop");
   }
 
-  function showDirection(id: RouteId): void {
-    if (route) route = { ...route, routeId: id };
+  function showDirection({ routeId, leg }: DirectionKey): void {
+    if (route) route = { ...route, routeId, leg };
   }
 
   function openSettings(): void {
@@ -457,7 +458,7 @@
       (f) =>
         f.routeGroup === target.routeGroup &&
         f.directions.some(
-          (d) => d.routeId === target.routeId && d.stopId === target.stopId,
+          (d) => isSameDirection(d, target) && d.stopId === target.stopId,
         ),
     );
   }
@@ -484,13 +485,13 @@
   function starChange(target: StarTarget): Promise<Favorite[]> {
     const found = savedAt(target);
     if (!found) {
-      const { stopId, routeGroup: group, routeId } = target;
-      return addFavorite({ stopId, group, routeId });
+      const { stopId, routeGroup: group, routeId, leg } = target;
+      return addFavorite({ stopId, group, direction: { routeId, leg } });
     }
     return removeFavorite({
       station: found.station,
       group: found.routeGroup,
-      routeIds: [target.routeId],
+      directions: [{ routeId: target.routeId, leg: target.leg }],
     });
   }
 
@@ -508,9 +509,12 @@
       (f) => f.station === lost.station && f.routeGroup === lost.routeGroup,
     );
     if (!found) return;
-    const routeIds = found.directions.map((d) => d.routeId);
+    const directions = found.directions.map(({ routeId, leg }) => ({
+      routeId,
+      leg,
+    }));
     const { station, routeGroup: group } = found;
-    void changeFavorites(removeFavorite({ station, group, routeIds }));
+    void changeFavorites(removeFavorite({ station, group, directions }));
   }
 
   function showTab(next: Tab): void {
@@ -827,8 +831,15 @@
         favorites={saved}
         {rider}
         onopen={openStationAt}
-        onroute={({ routeGroup, routeId, routeNo, stopId }) =>
-          openRoute({ routeGroup, routeId, routeNo, backTo, fromStop: stopId })}
+        onroute={({ routeGroup, routeId, leg, routeNo, stopId }) =>
+          openRoute({
+            routeGroup,
+            routeId,
+            leg,
+            routeNo,
+            backTo,
+            fromStop: stopId,
+          })}
         onremove={removeMissing}
         {isStarred}
         onstar={toggleStar}
@@ -876,10 +887,11 @@
       {/if}
       <StationView
         stopId={openStation}
-        onroute={({ routeGroup, routeId, routeNo, stopId }, stationName) =>
+        onroute={({ routeGroup, routeId, leg, routeNo, stopId }, stationName) =>
           openRoute({
             routeGroup,
             routeId,
+            leg,
             routeNo,
             backTo: stationName,
             fromStop: stopId,
