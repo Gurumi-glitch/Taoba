@@ -1094,8 +1094,9 @@ impl RawVehicle {
 
     /// `afterIdx` can lag a turn, still naming a **Stop** of the other half.
     fn kept_on(mut self, stops: &[RawRouteStop]) -> Self {
-        if let (Some(first), Some(last)) = (stops.first(), stops.last()) {
-            self.after_idx = self.after_idx.map(|after| after.clamp(first.idx, last.idx));
+        let idxs = stops.iter().map(|s| s.idx);
+        if let (Some(low), Some(high)) = (idxs.clone().min(), idxs.max()) {
+            self.after_idx = self.after_idx.map(|after| after.clamp(low, high));
         }
         self
     }

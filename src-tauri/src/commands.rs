@@ -1197,6 +1197,18 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn stops_numbered_backwards_still_split_without_a_panic() {
+        let mut live = on_the_way_back(|_| {});
+        for (i, stop) in live["go"].as_array_mut().unwrap().iter_mut().enumerate() {
+            stop["idx"] = json!(100 - i);
+        }
+
+        let route = route_from(&live).await;
+
+        assert_eq!(buses_by_half(&route)[1].len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_bus_without_a_segment_past_the_turning_stop_is_on_the_way_back() {
         let live = on_the_way_back(|bus| {
             bus.as_object_mut().unwrap().remove("segment");
