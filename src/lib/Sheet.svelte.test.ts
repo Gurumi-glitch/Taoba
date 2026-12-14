@@ -36,20 +36,14 @@ function parentOf(el: HTMLElement): HTMLElement {
   return el.parentElement;
 }
 
-function layOut(): void {
+function layOut(longList?: HTMLElement): void {
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
+      if (longList && this === longList) return 300;
+      if (longList && this.parentElement === longList) return 900;
       return STOP_PX[this.style.height] ?? 0;
     },
   );
-  resized();
-}
-
-function overflow(list: HTMLElement): void {
-  const rows = list.firstElementChild;
-  if (!rows) throw new Error("list has no rows");
-  Object.defineProperty(list, "offsetHeight", { value: 300 });
-  Object.defineProperty(rows, "offsetHeight", { value: 900 });
   resized();
   flushSync();
 }
@@ -68,12 +62,11 @@ function renderSheet(stop: Stop, { listScrolls = false } = {}) {
   });
   const tapped = vi.fn();
   render(Sheet, shown);
-  layOut();
-  const row = screen.getByRole("button", { name: "東山里" });
-  row.addEventListener("click", tapped);
   const list = shown.scroller;
   if (!list) throw new Error("sheet has no list");
-  if (listScrolls) overflow(list);
+  layOut(listScrolls ? list : undefined);
+  const row = screen.getByRole("button", { name: "東山里" });
+  row.addEventListener("click", tapped);
   return {
     shown,
     tapped,
@@ -278,12 +271,13 @@ test("at station, a mouse drag up on a long list still taps the row", async () =
 });
 
 test.each([
-  ["station", "half"],
-  ["full", "station"],
+  ["station", false, "half"],
+  ["station", true, "half"],
+  ["full", false, "station"],
 ] as const)(
-  "at %s, a swipe down on the list at the top lowers the sheet to %s",
-  async (stop, landed) => {
-    const { shown, list } = renderSheet(stop);
+  "at %s (long list: %s), a swipe down on the list at the top lowers the sheet to %s",
+  async (stop, listScrolls, landed) => {
+    const { shown, list } = renderSheet(stop, { listScrolls });
 
     await swipe(list, 40);
 
@@ -298,3 +292,17 @@ test("at station, a swipe up on the top zone lifts the sheet to full", async () 
 
   expect(shown.stop).toBe("full");
 });
+
+test.each([
+  ["peek", "拉高面板", 40],
+  ["full", "收起面板", -40],
+] as const)(
+  "at %s, a drag on the grip the sheet cannot follow does not also tap %s",
+  async (stop, action, dy) => {
+    const { shown } = renderSheet(stop);
+
+    await swipe(screen.getByRole("button", { name: action }), dy);
+
+    expect(shown.stop).toBe(stop);
+  },
+);

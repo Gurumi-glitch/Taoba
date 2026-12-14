@@ -39,7 +39,7 @@
     pointerId: number;
     startY: number;
     dy: number;
-    maxLift: number; // px the drag may raise the sheet
+    upToList: boolean; // upward movement scrolls the list, not the sheet
   };
   type Press = PointerEvent & { currentTarget: HTMLElement };
 
@@ -57,7 +57,6 @@
   let rowsPx = $state(0);
   let swiped = false;
 
-  const lift = $derived(px.full - px[stop]);
   const listTakesSwipeUp = $derived(
     STOPS[stop].listScrollsFirst && rowsPx > listPx,
   );
@@ -83,24 +82,21 @@
     return ahead.length === 0 ? stop : nearest(ahead, from - dy);
   }
 
-  function begin(e: Press, maxLift: number): void {
-    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0, maxLift };
-  }
-
-  function beginInZone(e: Press): void {
-    begin(e, lift);
+  function begin(e: Press, upToList: boolean): void {
+    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0, upToList };
   }
 
   function beginInList(e: Press): void {
     if (e.currentTarget.scrollTop !== 0) return;
-    begin(e, listTakesSwipeUp ? 0 : lift);
+    begin(e, listTakesSwipeUp);
   }
 
   function follow(e: Press): void {
     if (e.pointerId !== drag?.pointerId) return;
-    const dy = e.clientY - drag.startY;
-    drag.dy = Math.min(px[stop] - px.peek, Math.max(-drag.maxLift, dy));
-    if (swiped || Math.abs(drag.dy) < SWIPE_MIN_PX) return;
+    const moved = e.clientY - drag.startY;
+    const dy = drag.upToList ? Math.max(0, moved) : moved;
+    drag.dy = Math.min(px[stop] - px.peek, Math.max(px[stop] - px.full, dy));
+    if (swiped || Math.abs(dy) < SWIPE_MIN_PX) return;
     swiped = true;
     e.currentTarget.setPointerCapture(e.pointerId);
   }
@@ -139,7 +135,11 @@
     ></div>
   {/each}
   <section class="body" aria-label={label} style:height={bodyHeight}>
-    <div class="tb-dragzone" role="presentation" onpointerdown={beginInZone}>
+    <div
+      class="tb-dragzone"
+      role="presentation"
+      onpointerdown={(e) => begin(e, false)}
+    >
       <button
         class="tb-grip"
         type="button"
