@@ -131,8 +131,7 @@
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
-  let loaded = $state(false);
-  let failed = $state(false);
+  let load = $state<"loading" | "ready" | "failed">("loading");
   type Camera = { center: LngLatLike; zoom: number; offset: [number, number] };
   let framed: string | null = null;
   let beforeFrame: Camera | null = null;
@@ -179,7 +178,7 @@
           ],
         },
       });
-      created.on("load", () => (loaded = true));
+      created.on("load", () => (load = "ready"));
       created.on("movestart", ({ originalEvent }) => {
         if (originalEvent && framesRow) riderMovedRow = route?.row ?? null;
       });
@@ -190,13 +189,13 @@
       map = created;
     } catch (e) {
       if (!(e instanceof GPUInitializationError)) throw e;
-      failed = true;
+      load = "failed";
     }
     return () => map?.remove();
   });
 
   $effect(() => {
-    if (!map || !loaded) return;
+    if (!map || load !== "ready") return;
     const paint = BASEMAP_PAINT[theme];
     const min = "raster-brightness-min";
     const max = "raster-brightness-max";
@@ -214,7 +213,7 @@
   const routeStops = $derived(route?.stops);
 
   $effect(() => {
-    if (map && loaded) {
+    if (map && load === "ready") {
       showRoute(map, { lines: routeLines, stops: routeStops });
     }
   });
@@ -384,7 +383,7 @@
   }
 
   $effect(() => {
-    if (!map || !loaded) return;
+    if (!map || load !== "ready") return;
     const fix = rider.kind === "found" ? rider : null;
     const data: FeatureCollection = {
       type: "FeatureCollection",
@@ -459,7 +458,7 @@
 {/snippet}
 
 <div class="map" bind:this={container}>
-  {#if failed}
+  {#if load === "failed"}
     <p class="fallback body">地圖無法顯示：這台裝置不支援 WebGL2</p>
   {/if}
   {#if map}
@@ -517,7 +516,7 @@
     {/if}
   {/if}
 </div>
-{#if map && loaded && route}
+{#if map && load === "ready" && route}
   <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
   <MapBuses
     {map}
