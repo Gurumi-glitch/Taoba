@@ -2220,6 +2220,29 @@ test("在這等車 shows the Route page's answer and Data age while the Wait's o
   expect(within(card).queryByLabelText("載入中")).toBeNull();
 });
 
+test("the Wait's own answer replaces the Route page's answer when it lands", async () => {
+  taipeiTime("2026-12-12T08:00:00");
+  render(App);
+  await openT105();
+  await within(mine()).findByText("4 分");
+  let land = () => {};
+  routeGate = new Promise((resolve) => (land = resolve));
+
+  await fireEvent.click(waitButton("在這等車"));
+  routeAnswer = {
+    ...ROUTE_T105,
+    directions: ROUTE_T105.directions.map((d) => ({
+      ...d,
+      stops: d.stops.map((s) => ({ ...s, eta: { kind: "minutes", value: 2 } })),
+    })),
+  };
+  land();
+
+  const card = screen.getByRole("region", { name: "候車" });
+  expect(await within(card).findByText("2 分")).toBeTruthy();
+  expect(within(card).queryByText("4 分")).toBeNull();
+});
+
 const ROUTE_T105_TWO_STOPS: Route = {
   ...ROUTE_T105,
   directions: ROUTE_T105.directions.map((d) => ({
