@@ -33,6 +33,7 @@ use crate::{
     report::{
         self,
         Report,
+        ReportKind,
         Reporter, //
     },
     timetables::Timetables,
@@ -47,6 +48,7 @@ use ts_rs::TS;
 pub struct AppInfo {
     pub version: String,
     pub report_max_chars: u16,
+    pub report_model_max_chars: u16,
 }
 
 #[tauri::command]
@@ -58,6 +60,7 @@ pub fn app_info<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
         report_max_chars: report::TEXT_MAX_CHARS,
+        report_model_max_chars: report::MODEL_MAX_CHARS,
     }
 }
 
@@ -121,7 +124,9 @@ impl From<favorites::Error> for CommandError {
 impl From<report::Error> for CommandError {
     fn from(err: report::Error) -> Self {
         let kind = match err {
-            report::Error::Blank | report::Error::TooLong => FailureKind::Invalid,
+            report::Error::Blank | report::Error::TooLong | report::Error::ModelTooLong => {
+                FailureKind::Invalid
+            }
             report::Error::Offline => FailureKind::Offline,
             report::Error::NotSent => FailureKind::Unavailable,
         };
@@ -136,11 +141,13 @@ impl From<report::Error> for CommandError {
 pub async fn send_report<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     reporter: tauri::State<'_, Reporter>,
+    kind: ReportKind,
     text: String,
+    model: String,
     screen: String,
 ) -> Result<(), CommandError> {
     let version = app.package_info().version.to_string();
-    let report = Report::new(text, version, &screen)?;
+    let report = Report::new(kind, text, &model, version, &screen)?;
     Ok(reporter.send(&report).await?)
 }
 
@@ -3883,6 +3890,10 @@ mod tests {
         for leg in Leg::iter() {
             assert!(serde_json::to_value(leg).unwrap().is_string());
         }
+        for kind in ReportKind::iter() {
+            let sent = serde_json::to_value(kind).unwrap();
+            assert_eq!(serde_json::from_value::<ReportKind>(sent).unwrap(), kind);
+        }
         for kind in ebus::Error::iter() {
             let error = serde_json::to_value(CommandError::from(kind)).unwrap();
             assert_eq!(error["message"], kind.to_string());
@@ -4127,12 +4138,18 @@ mod tests {
     }
 
     async fn run_send_report(site: &MockServer, text: &str) -> Result<Value, Value> {
+        run_send_draft(site, text, "").await
+    }
+
+    async fn run_send_draft(site: &MockServer, text: &str, model: &str) -> Result<Value, Value> {
         let app = relay_app(site);
         to_ui(
             send_report(
                 app.handle().clone(),
                 app.state(),
+                ReportKind::Problem,
                 text.to_owned(),
+                model.to_owned(),
                 "候車".to_owned(),
             )
             .await,
@@ -4140,10 +4157,11 @@ mod tests {
     }
 
     #[test]
-    fn app_info_gives_the_report_text_limit() {
+    fn app_info_gives_the_report_limits() {
         let app = tauri::test::mock_app();
         let info = serde_json::to_value(app_info(app.handle().clone())).unwrap();
         assert_eq!(info["reportMaxChars"], report::TEXT_MAX_CHARS);
+        assert_eq!(info["reportModelMaxChars"], report::MODEL_MAX_CHARS);
     }
 
     #[tokio::test]
@@ -4156,6 +4174,8 @@ mod tests {
                 "text": "1 路的時間不對",
                 "version": version,
                 "screen": "候車",
+                "kind": "problem",
+                "model": "範例手機 X1",
             })))
             .respond_with(ResponseTemplate::new(200))
             .expect(1)
@@ -4163,7 +4183,7 @@ mod tests {
             .await;
 
         assert_eq!(
-            run_send_report(&site, "1 路的時間不對").await,
+            run_send_draft(&site, "1 路的時間不對", " 範例手機 X1 ").await,
             Ok(Value::Null)
         );
     }
@@ -4191,6 +4211,21 @@ mod tests {
         assert_eq!(
             run_send_report(&site, "  \n ").await,
             Err(failure("invalid", "回報內容是空的"))
+        );
+    }
+    #[tokio::test]
+    async fn a_model_over_the_limit_is_refused_before_any_request() {
+        let site = MockServer::start().await;
+        Mock::given(method("POST"))
+            .respond_with(ResponseTemplate::new(200))
+            .expect(0)
+            .mount(&site)
+            .await;
+        let model = "機".repeat(usize::from(report::MODEL_MAX_CHARS) + 1);
+
+        assert_eq!(
+            run_send_draft(&site, "1 路的時間不對", &model).await,
+            Err(failure("invalid", "手機型號超過 64 字"))
         );
     }
 }

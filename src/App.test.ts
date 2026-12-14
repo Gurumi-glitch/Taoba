@@ -306,7 +306,11 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
     sent.push({ cmd, args });
     switch (cmd) {
       case "app_info":
-        return { version: "1.2.3", reportMaxChars: 4000 };
+        return {
+          version: "1.2.3",
+          reportMaxChars: 4000,
+          reportModelMaxChars: 64,
+        };
       case "log_warning":
       case "send_report":
         return undefined;
@@ -645,7 +649,7 @@ test("on a desktop 設定 opens in the panel with its own ‹ 返回（Esc）", 
 async function report(text: string): Promise<HTMLElement> {
   await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
   const field = await screen.findByRole("textbox", {
-    name: "哪裡不對，或你希望怎麼改",
+    name: "發生什麼事？你原本想做什麼？",
   });
   await fireEvent.input(field, { target: { value: text } });
   return field;
@@ -683,7 +687,12 @@ test("a sent report names the screen it came from, and 完成 closes it", async 
   await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
 
   expect(asks("send_report")).toEqual([
-    { text: "站名不對", screen: "復興中正路口(桃園火車站)" },
+    {
+      kind: "problem",
+      text: "站名不對",
+      model: "",
+      screen: "復興中正路口(桃園火車站)",
+    },
   ]);
   expect(
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
@@ -728,7 +737,7 @@ test("a draft outlasts 設定 replacing the report, and goes once sent", async (
 
   await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
   const field = await screen.findByRole("textbox", {
-    name: "哪裡不對，或你希望怎麼改",
+    name: "發生什麼事？你原本想做什麼？",
   });
   expect(field).toHaveProperty("value", "草稿");
   await fireEvent.click(screen.getByRole("button", { name: "送出" }));
@@ -736,8 +745,63 @@ test("a draft outlasts 設定 replacing the report, and goes once sent", async (
 
   await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
   expect(
-    await screen.findByRole("textbox", { name: "哪裡不對，或你希望怎麼改" }),
+    await screen.findByRole("textbox", {
+      name: "發生什麼事？你原本想做什麼？",
+    }),
   ).toHaveProperty("value", "");
+});
+
+async function reopenReport(): Promise<void> {
+  await openSettings();
+  await screen.findByRole("region", { name: "設定" });
+  await pressEsc();
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+}
+
+function modelBox(): HTMLElement {
+  return screen.getByRole("textbox", { name: "手機型號（選填）" });
+}
+
+test("a reopened draft keeps its kind, text and phone model", async () => {
+  render(App);
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  await fireEvent.click(await screen.findByRole("radio", { name: "功能建議" }));
+  await fireEvent.input(
+    screen.getByRole("textbox", { name: "你想要什麼？用在什麼情況？" }),
+    { target: { value: "字大一點" } },
+  );
+  await fireEvent.input(modelBox(), { target: { value: "範例手機 X1" } });
+
+  await reopenReport();
+
+  expect(await screen.findByRole("radio", { name: "功能建議" })).toHaveProperty(
+    "ariaChecked",
+    "true",
+  );
+  expect(
+    screen.getByRole("textbox", { name: "你想要什麼？用在什麼情況？" }),
+  ).toHaveProperty("value", "字大一點");
+  expect(modelBox()).toHaveProperty("value", "範例手機 X1");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+  expect(asks("send_report")).toEqual([
+    {
+      kind: "suggestion",
+      text: "字大一點",
+      model: "範例手機 X1",
+      screen: "附近",
+    },
+  ]);
+
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  expect(await screen.findByRole("radio", { name: "問題回報" })).toHaveProperty(
+    "ariaChecked",
+    "true",
+  );
+  expect(
+    screen.getByRole("textbox", { name: "發生什麼事？你原本想做什麼？" }),
+  ).toHaveProperty("value", "");
+  expect(modelBox()).toHaveProperty("value", "");
 });
 
 test("a report from a Station that failed to load names 站牌", async () => {

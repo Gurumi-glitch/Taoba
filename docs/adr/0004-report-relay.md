@@ -19,8 +19,14 @@ the one verified recipient in its environment, and stores nothing. The
 Resend key and the recipient live only in the function's environment
 variables. The webview's CSP does not change, since Rust makes the request.
 
-A report carries only the rider's text, the app version and the screen name;
-no phone model, system version or position.
+A report carries the rider's text, its kind (問題回報 or 功能建議), the app
+version and the screen name, and a phone model only when the rider types
+one. The app reads nothing from the phone itself: no model, system version
+or position.
+
+Amended 2026-12-14 (#154) to add the kind and the typed phone model. The
+phone model stays in the developer's email; an issue made from a report
+names the device only in general terms, since the repo is public.
 
 ADR-0002 still holds for bus data: the app reads the bus website directly,
 with no server between them. The relay carries reports only.
@@ -36,6 +42,9 @@ with no server between them. The relay carries reports only.
 - A crash and feedback SDK such as Sentry or Instabug. Collects device data
   by default, which the report promises not to send, and adds a dependency
   for one form.
+- Reading the phone model with `tauri-plugin-os` behind an opt-in box
+  (#154). Adds a plugin and puts device data the rider did not write into
+  the report; a typed, optional field gives the same help without either.
 
 ## Consequences
 

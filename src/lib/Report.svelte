@@ -1,12 +1,23 @@
+<script module lang="ts">
+  import { sendReport } from "./api";
+
+  export type ReportDraft = Omit<Parameters<typeof sendReport>[0], "screen">;
+
+  export function emptyReportDraft(): ReportDraft {
+    return { kind: "problem", text: "", model: "" };
+  }
+</script>
+
 <script lang="ts">
-  import type { AppInfo } from "./bindings/ipc";
-  import { appInfo, commandErrorOf, logWarning, sendReport } from "./api";
+  import type { AppInfo, ReportKind } from "./bindings/ipc";
+  import { appInfo, commandErrorOf, logWarning } from "./api";
+  import Segmented from "./Segmented.svelte";
 
   let {
     screen,
-    text = $bindable(""),
+    draft = $bindable(emptyReportDraft()),
     ondone,
-  }: { screen: string; text?: string; ondone: () => void } = $props();
+  }: { screen: string; draft?: ReportDraft; ondone: () => void } = $props();
 
   type Phase =
     | { kind: "editing" }
@@ -21,6 +32,20 @@
     refused: "送出",
     sent: "完成",
   };
+  const KINDS: { id: ReportKind; name: string }[] = [
+    { id: "problem", name: "問題回報" },
+    { id: "suggestion", name: "功能建議" },
+  ];
+  const PROMPTS: Record<ReportKind, { label: string; placeholder: string }> = {
+    problem: {
+      label: "發生什麼事？你原本想做什麼？",
+      placeholder: "例：1 路在東山里顯示 4 分，車 10 分後才到。",
+    },
+    suggestion: {
+      label: "你想要什麼？用在什麼情況？",
+      placeholder: "例：希望公車快到站時，手機可以提醒我。",
+    },
+  };
   const FIELD_ROWS = 5;
   const RETRY_NOTE = "送不出去，內容還在，稍後再試一次";
   const uid = $props.id();
@@ -34,17 +59,23 @@
   );
 
   const hint = $derived(
-    `送出後會傳給開發者，會一起附上 App 版本 ${info?.version ?? "…"} 和目前畫面「${screen}」。不附手機型號、系統版本或你的位置。`,
+    `送出後會傳給開發者，並附上 App 版本 ${info?.version ?? "…"} 和目前畫面「${screen}」。App 不會讀取你的手機資訊或位置；手機型號只有你自己填了才會送出。`,
   );
+  const prompt = $derived(PROMPTS[draft.kind]);
   const buttonLabel = $derived(BUTTON_LABELS[phase.kind]);
   const canPress = $derived(
-    phase.kind === "sent" || (text.trim() !== "" && phase.kind !== "sending"),
+    phase.kind === "sent" ||
+      (draft.text.trim() !== "" && phase.kind !== "sending"),
   );
   const note = $derived.by(() => {
     if (phase.kind === "failed") return RETRY_NOTE;
     if (phase.kind === "refused") return phase.message;
     return null;
   });
+
+  function edit(change: Partial<ReportDraft>): void {
+    draft = { ...draft, ...change };
+  }
 
   function failureOf(err: unknown): Phase {
     const error = commandErrorOf(err);
@@ -57,8 +88,8 @@
   async function send(): Promise<void> {
     phase = { kind: "sending" };
     try {
-      await sendReport({ text, screen });
-      text = "";
+      await sendReport({ ...draft, screen });
+      draft = emptyReportDraft();
       phase = { kind: "sent" };
     } catch (err) {
       phase = failureOf(err);
@@ -68,7 +99,7 @@
 
 <div class="report">
   {#if phase.kind === "sent"}
-    <p class="body">已送出，謝謝你的回報。</p>
+    <p class="body">已送出，謝謝你。</p>
   {:else}
     {#if note}
       <span class="tb-note is-doubt" role="note">
@@ -90,14 +121,36 @@
         {note}
       </span>
     {/if}
-    <label class="body" for={uid}>哪裡不對，或你希望怎麼改</label>
-    <textarea
-      id={uid}
-      class="body"
-      rows={FIELD_ROWS}
-      maxlength={info?.reportMaxChars}
-      placeholder="例：1 路在東山里顯示 4 分，車 10 分後才到。"
-      bind:value={text}></textarea>
+    <Segmented
+      label="回報類型"
+      options={KINDS}
+      chosen={draft.kind}
+      onchoose={(kind) => edit({ kind })}
+    />
+    <div class="entry">
+      <label class="body" for="{uid}-text">{prompt.label}</label>
+      <textarea
+        id="{uid}-text"
+        class="body"
+        rows={FIELD_ROWS}
+        maxlength={info?.reportMaxChars}
+        placeholder={prompt.placeholder}
+        value={draft.text}
+        oninput={(e) => edit({ text: e.currentTarget.value })}></textarea>
+    </div>
+    <div class="entry">
+      <label class="body" for="{uid}-model">手機型號（選填）</label>
+      <input
+        id="{uid}-model"
+        class="body"
+        type="text"
+        autocomplete="off"
+        maxlength={info?.reportModelMaxChars}
+        placeholder="例：品牌和型號（設定 › 關於手機）"
+        value={draft.model}
+        oninput={(e) => edit({ model: e.currentTarget.value })}
+      />
+    </div>
     <p class="tb-hint">{hint}</p>
   {/if}
   <button
@@ -120,20 +173,36 @@
   p {
     margin: 0;
   }
+  .entry {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
   label {
     color: var(--ink);
     font-weight: 500;
   }
-  textarea {
+  textarea,
+  input {
     width: 100%;
     padding: var(--space-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--surface);
     color: var(--ink);
+  }
+  textarea {
     resize: none;
   }
-  textarea:focus-visible {
+  input {
+    min-height: var(--target-min);
+  }
+  textarea::placeholder,
+  input::placeholder {
+    color: var(--ink-muted);
+  }
+  textarea:focus-visible,
+  input:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }

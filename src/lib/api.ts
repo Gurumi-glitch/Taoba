@@ -12,6 +12,7 @@ import type {
   Nearby,
   Point,
   Priority,
+  ReportKind,
   Route,
   RouteFavorite,
   RouteGroup,
@@ -27,7 +28,9 @@ export function appInfo(): Promise<AppInfo> {
 }
 
 export function sendReport(report: {
+  kind: ReportKind;
   text: string;
+  model: string;
   screen: string;
 }): Promise<void> {
   return invoke("send_report", report);
