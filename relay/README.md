@@ -12,8 +12,8 @@ says why it exists.
 `screen` are not blank and at most 64 characters, and `version` is a semantic
 version such as `0.1.0`. `kind` is `problem` or `suggestion`; a body without
 it is a problem, as released apps send none. `model` is the phone model the
-rider typed, a string of at most 64 characters; a blank or missing `model`
-means none.
+rider typed, a string of at most 64 characters; a missing `model`, or one
+left blank once cleaned as the screen name is (below), means none.
 
 The limits come in pairs that must match, one on each side:
 

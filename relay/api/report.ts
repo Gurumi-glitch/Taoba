@@ -48,6 +48,14 @@ function isModel(value: unknown): value is string {
   );
 }
 
+function plainLine(text: string): string {
+  return text
+    .replace(HIDDEN_FORMAT, "")
+    .replace(CONTROL_RUN, " ")
+    .replace(/</g, "＜")
+    .replace(/>/g, "＞");
+}
+
 export function parseReport(body: unknown): Report | null {
   if (typeof body !== "object" || body === null) return null;
   if (!("text" in body) || !("version" in body) || !("screen" in body)) {
@@ -61,20 +69,12 @@ export function parseReport(body: unknown): Report | null {
   const kind = kindOf(body);
   const model = "model" in body ? body.model : "";
   if (kind === null || !isModel(model)) return null;
-  const typed = model.trim() === "" ? null : model;
+  const typed = plainLine(model).trim() === "" ? null : model;
   return { text, version, screen, kind, model: typed };
 }
 
 function withoutIssueTags(text: string): string {
   return text.replace(HIDDEN_FORMAT, "").replace(ISSUE_TAG, "＜$1＞");
-}
-
-function plainLine(text: string): string {
-  return text
-    .replace(HIDDEN_FORMAT, "")
-    .replace(CONTROL_RUN, " ")
-    .replace(/</g, "＜")
-    .replace(/>/g, "＞");
 }
 
 export function reportEmail({

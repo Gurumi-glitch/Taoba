@@ -68,12 +68,10 @@ test("a report keeps the kind and the phone model the rider gave", () => {
   }
 });
 
-test("a blank phone model is read as none", () => {
-  expect(parseReport({ ...REPORT, model: " \n " })).toEqual({
-    ...REPORT,
-    kind: "problem",
-    model: null,
-  });
+test("a phone model blank once cleaned is read as none", () => {
+  for (const model of [" \n ", "\u200b", " \u2060\t"]) {
+    expect(parseReport({ ...REPORT, model })).toEqual(PROBLEM);
+  }
 });
 
 test("the subject and the line beside the version name the kind and model", () => {
