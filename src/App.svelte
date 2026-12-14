@@ -141,16 +141,18 @@
   let openStation: StopId | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
-  let searchOpen = $state(false);
-  let pickedFromSearch = $state(false);
   let searchInput = $state<HTMLInputElement>();
-  let settingsOpen = $state(false);
-  let reportFrom = $state<string | null>(null);
+  type Tool =
+    | { kind: "none" }
+    | { kind: "search"; picked: boolean }
+    | { kind: "settings" }
+    | { kind: "report"; from: string };
+  let tool = $state<Tool>({ kind: "none" });
   let reportDraft = $state("");
   let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
-    if (searchOpen) return "搜尋結果";
+    if (tool.kind === "search") return "搜尋結果";
     return tabName;
   });
 
@@ -258,11 +260,14 @@
       station: { isOpen: () => openStation !== null, clear: clearStation },
       route: { isOpen: () => route !== null, clear: clearRoute },
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
-      search: { isOpen: () => searchOpen, clear: clearSearch },
-      settings: { isOpen: () => settingsOpen, clear: clearSettings },
+      search: { isOpen: () => tool.kind === "search", clear: clearSearch },
+      settings: {
+        isOpen: () => tool.kind === "settings",
+        clear: () => clearTool("settings"),
+      },
       report: {
-        isOpen: () => reportFrom !== null,
-        clear: () => (reportFrom = null),
+        isOpen: () => tool.kind === "report",
+        clear: () => clearTool("report"),
       },
       waitStops: { isOpen: () => waitStopsOpen, clear: clearWaitStops },
       pickedStop: {
@@ -360,20 +365,24 @@
     if (route) route = { ...route, routeId, leg };
   }
 
-  function openSettings(): void {
-    cover("settings", leave("report") ?? snapshot());
-    settingsOpen = true;
-    sheetStop = "full";
+  function leaveTool(): Under | null {
+    return tool.kind === "none" ? null : leave(tool.kind);
   }
 
-  function clearSettings(): void {
-    settingsOpen = false;
+  function clearTool(kind: Tool["kind"]): void {
+    if (tool.kind === kind) tool = { kind: "none" };
+  }
+
+  function openSettings(): void {
+    cover("settings", leaveTool() ?? snapshot());
+    tool = { kind: "settings" };
+    sheetStop = "full";
   }
 
   function openReport(): void {
     const from = viewName;
-    cover("report", leave("settings") ?? leave("search") ?? snapshot());
-    reportFrom = from;
+    cover("report", leaveTool() ?? snapshot());
+    tool = { kind: "report", from };
     sheetStop = "full";
   }
 
@@ -392,24 +401,23 @@
 
   function openSearch(): void {
     if (showSearch) return;
-    if (searchOpen) {
+    if (tool.kind === "search") {
       leave("route");
       leave("station");
       sheetStop = "full";
       return;
     }
-    cover("search", leave("settings") ?? leave("report") ?? snapshot());
-    searchOpen = true;
+    cover("search", leaveTool() ?? snapshot());
+    tool = { kind: "search", picked: false };
     sheetStop = "full";
   }
 
   function clearSearch(): void {
-    if (pickedFromSearch) {
+    if (tool.kind === "search" && tool.picked) {
       leave("route");
       leave("station");
     }
-    searchOpen = false;
-    pickedFromSearch = false;
+    clearTool("search");
     query = "";
     searchInput?.blur();
   }
@@ -419,7 +427,7 @@
     const underView = leave("station") ?? underRoute;
     const search = unders.find((u) => u.screen === "search");
     if (search && underView) search.under = underView;
-    pickedFromSearch = true;
+    if (tool.kind === "search") tool = { kind: "search", picked: true };
     await tick();
     open();
   }
@@ -432,12 +440,31 @@
   const routeOpen = $derived(route !== null);
 
   const viewOpen = $derived(routeOpen || stationOpen);
-  const showSearch = $derived(searchOpen && !(pickedFromSearch && viewOpen));
-  const toolOpen = $derived(settingsOpen || reportFrom !== null);
+  const shownTool = $derived(
+    tool.kind === "search" && tool.picked && viewOpen ? "none" : tool.kind,
+  );
+  const showSearch = $derived(shownTool === "search");
+  const toolOpen = $derived.by(() => {
+    switch (shownTool) {
+      case "settings":
+      case "report":
+        return true;
+      case "search":
+      case "none":
+        return false;
+    }
+  });
   const sheetHead = $derived.by(() => {
-    if (settingsOpen) return settingsHead;
-    if (reportFrom !== null) return reportHead;
-    if (showSearch) return undefined;
+    switch (shownTool) {
+      case "settings":
+        return settingsHead;
+      case "report":
+        return reportHead;
+      case "search":
+        return undefined;
+      case "none":
+        break;
+    }
     if (timetable) return timetableHead;
     if (route) return routeHead;
     if (stationOpen) return stationHead;
@@ -446,7 +473,7 @@
   });
 
   function openStationOverTool(id: StopId): void {
-    const under = leave("settings") ?? leave("report");
+    const under = leaveTool();
     if (under) cover("station", under);
     openStationAt(id);
   }
@@ -659,9 +686,16 @@
   });
 
   const sheetLabel = $derived.by(() => {
-    if (showSearch) return "搜尋";
-    if (settingsOpen) return "設定";
-    if (reportFrom !== null) return "回報問題";
+    switch (shownTool) {
+      case "search":
+        return "搜尋";
+      case "settings":
+        return "設定";
+      case "report":
+        return "回報問題";
+      case "none":
+        break;
+    }
     if (timetable) return "時刻表";
     if (waitStopsOpen && !viewOpen) return "沿途站牌";
     return route ? `路線 ${route.routeNo}` : tabName;
@@ -711,7 +745,7 @@
       oninput={(e) => search(e.currentTarget.value)}
       onkeydown={onSearchKey}
     />
-    {#if searchOpen}
+    {#if tool.kind === "search"}
       <button
         class="tb-btn is-text cancel"
         type="button"
@@ -724,8 +758,9 @@
         class="tb-iconbtn"
         type="button"
         aria-label="設定"
-        aria-expanded={settingsOpen}
-        onclick={() => (settingsOpen ? close("settings") : openSettings())}
+        aria-expanded={tool.kind === "settings"}
+        onclick={() =>
+          tool.kind === "settings" ? close("settings") : openSettings()}
       >
         <svg
           viewBox="0 0 24 24"
@@ -837,17 +872,17 @@
       onstation={(id) => openFromSearch(() => openStationAt(id))}
       onrecent={search}
     />
-  {:else if settingsOpen}
+  {:else if tool.kind === "settings"}
     {#if layout === "desktop"}
       {@render settingsHead()}
     {/if}
     <Settings {appearance} onchoose={chooseAppearance} />
-  {:else if reportFrom !== null}
+  {:else if tool.kind === "report"}
     {#if layout === "desktop"}
       {@render reportHead()}
     {/if}
     <Report
-      screen={reportFrom}
+      screen={tool.from}
       bind:text={reportDraft}
       ondone={() => close("report")}
     />
@@ -981,7 +1016,7 @@
         {onmove}
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
-        onreport={reportFrom === null ? openReport : undefined}
+        onreport={tool.kind === "report" ? undefined : openReport}
         route={route ? routeMap : waitShown ? waitMap.current : rowBus}
         open={opened}
         picked={pickedStop}
