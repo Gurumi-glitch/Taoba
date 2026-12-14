@@ -30,7 +30,12 @@
   };
   const ORDER: Stop[] = ["peek", "half", "station", "full"];
 
-  type Drag = { pointerId: number; startY: number; dy: number };
+  type Drag = {
+    pointerId: number;
+    startY: number;
+    dy: number;
+    maxLift: number; // px the drag may raise the sheet
+  };
   type Press = PointerEvent & { currentTarget: HTMLElement };
 
   const at = $derived(`var(--sheet-${stop})`);
@@ -45,9 +50,10 @@
   let listAtTop = $state(true);
   let swiped = false;
 
+  const listScrollsUp = $derived(stop === "station" || stop === "full");
   const listTouch = $derived.by(() => {
     if (!listAtTop) return "pan-x pan-y";
-    return stop === "full" ? "pan-x pan-down" : "pan-x";
+    return listScrollsUp ? "pan-x pan-down" : "pan-x";
   });
 
   $effect.pre(() => {
@@ -67,18 +73,23 @@
     return ahead.length === 0 ? stop : nearest(ahead, from - dy);
   }
 
-  function begin(e: Press): void {
-    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0 };
+  function begin(e: Press, maxLift: number): void {
+    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0, maxLift };
+  }
+
+  function beginInZone(e: Press): void {
+    begin(e, px.full - px[stop]);
   }
 
   function beginInList(e: Press): void {
-    if (e.currentTarget.scrollTop === 0) begin(e);
+    if (e.currentTarget.scrollTop !== 0) return;
+    begin(e, listScrollsUp ? 0 : px.full - px[stop]);
   }
 
   function follow(e: Press): void {
     if (e.pointerId !== drag?.pointerId) return;
     const dy = e.clientY - drag.startY;
-    drag.dy = Math.min(px[stop] - px.peek, Math.max(px[stop] - px.full, dy));
+    drag.dy = Math.min(px[stop] - px.peek, Math.max(-drag.maxLift, dy));
     if (swiped || Math.abs(dy) < SWIPE_MIN_PX) return;
     swiped = true;
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -118,7 +129,7 @@
     ></div>
   {/each}
   <section class="body" aria-label={label} style:height={bodyHeight}>
-    <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
+    <div class="tb-dragzone" role="presentation" onpointerdown={beginInZone}>
       <button
         class="tb-grip"
         type="button"

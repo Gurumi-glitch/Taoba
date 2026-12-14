@@ -203,3 +203,63 @@ test("a released drag hands the body the height of the new stop", async () => {
 
   expect(sheet.style.height).toBe("var(--sheet-station)");
 });
+
+test.each([
+  ["peek", "pan-x"],
+  ["half", "pan-x"],
+  ["station", "pan-x pan-down"],
+  ["full", "pan-x pan-down"],
+] as const)(
+  "at %s with the list at the top, the list pans %s",
+  (stop, panned) => {
+    const { list } = renderSheet(stop);
+
+    expect(list.style.touchAction).toBe(panned);
+  },
+);
+
+test.each([
+  ["peek", "half"],
+  ["half", "station"],
+  ["station", "station"],
+  ["full", "full"],
+] as const)(
+  "at %s, a swipe up on the list at the top leaves the sheet at %s",
+  async (stop, landed) => {
+    const { shown, list } = renderSheet(stop);
+
+    await swipe(list, -40);
+
+    expect(shown.stop).toBe(landed);
+  },
+);
+
+test("at station, a held drag up on the list does not move the sheet", async () => {
+  const { list, sheet } = renderSheet("station");
+
+  await hold(list, -40);
+
+  expect(parentOf(sheet).style.getPropertyValue("--drag-dy")).toBe("0px");
+});
+
+test.each([
+  ["station", "half"],
+  ["full", "station"],
+] as const)(
+  "at %s, a swipe down on the list at the top lowers the sheet to %s",
+  async (stop, landed) => {
+    const { shown, list } = renderSheet(stop);
+
+    await swipe(list, 40);
+
+    expect(shown.stop).toBe(landed);
+  },
+);
+
+test("at station, a swipe up on the top zone lifts the sheet to full", async () => {
+  const { shown, zone } = renderSheet("station");
+
+  await swipe(zone, -40);
+
+  expect(shown.stop).toBe("full");
+});
