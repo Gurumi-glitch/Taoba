@@ -2204,6 +2204,22 @@ test("a Station row's Route page shows 我這站 with its ETA; 在這等車 star
   expect(within(card).getByRole("button", { name: "停止等候" })).toBeTruthy();
 });
 
+test("在這等車 shows the Route page's answer and Data age while the Wait's own read is held", async () => {
+  taipeiTime("2026-12-12T08:00:00");
+  render(App);
+  await openT105();
+  await within(mine()).findByText("4 分");
+  routeGate = new Promise(() => {});
+  vi.setSystemTime(new Date("2026-12-12T08:00:30+08:00"));
+
+  await fireEvent.click(waitButton("在這等車"));
+
+  const card = screen.getByRole("region", { name: "候車" });
+  expect(within(card).getByText("4 分")).toBeTruthy();
+  expect(within(card).getByText("30 秒前更新")).toBeTruthy();
+  expect(within(card).queryByLabelText("載入中")).toBeNull();
+});
+
 const ROUTE_T105_TWO_STOPS: Route = {
   ...ROUTE_T105,
   directions: ROUTE_T105.directions.map((d) => ({

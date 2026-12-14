@@ -107,6 +107,7 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeShown = $state.raw<Route | null>(null);
+  let routeUpdatedAt = $state(0);
   let routeMap = $state.raw<RouteMap | null>(null);
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
@@ -334,6 +335,7 @@
     cover("route");
     route = target;
     routeShown = null;
+    routeUpdatedAt = 0;
     leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
@@ -352,6 +354,7 @@
     leave("timetable");
     route = null;
     routeShown = null;
+    routeUpdatedAt = 0;
     routeMap = null;
     leave("pickedStop");
   }
@@ -550,7 +553,11 @@
   function waitAt(next: Wait): void {
     if (!isWaitingAt(wait, next)) {
       wait = next;
-      waitLive = new LiveAnswer<Route>();
+      followedBefore = NOT_FOLLOWING;
+      waitLive = new LiveAnswer<Route>({
+        answer: routeShown,
+        answeredAtMs: routeUpdatedAt,
+      });
       rememberWait(next);
     }
     showTab("wait");
@@ -862,6 +869,7 @@
     <RouteView
       target={route}
       bind:shown={routeShown}
+      bind:updatedAt={routeUpdatedAt}
       bind:map={routeMap}
       onstop={pickStop}
       ontimetable={openTimetable}

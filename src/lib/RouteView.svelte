@@ -47,6 +47,7 @@
   let {
     target,
     shown = $bindable(null),
+    updatedAt = $bindable(0),
     map = $bindable(null),
     onstop = () => {},
     ontimetable = () => {},
@@ -55,6 +56,7 @@
   }: {
     target: Omit<RouteTarget, "backTo">;
     shown?: Route | null;
+    updatedAt?: number;
     map?: RouteMap | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
@@ -71,6 +73,7 @@
 
   $effect(() => {
     shown = live.answer;
+    updatedAt = live.answeredAtMs;
   });
 
   let week = $state<
