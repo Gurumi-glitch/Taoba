@@ -24,8 +24,6 @@ export type Evidence = { check: Check, vehicle: BackingVehicle | null, history: 
 
 export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation" | "invalid";
 
-export type Favorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
-
 export type FavoriteDirection = { routeId: RouteId, leg?: Leg, stopId: StopId, letter: string | null, destination: string, };
 
 export type FavoriteRow = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, letter: string | null, eta: Eta, tripChangesKnown: boolean, };
@@ -33,6 +31,8 @@ export type FavoriteRow = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup,
 export type FavoriteStation = { stopId: StopId, name: string, at: Point, rows: Array<FavoriteRow>, missing: Array<MissingRoute>, };
 
 export type FavoriteTimes = { stations: Array<FavoriteStation>, ageS: number, };
+
+export type Favorites = { stations: Array<StationFavorite>, routes: Array<RouteFavorite>, };
 
 export type Leg = "out" | "back";
 
@@ -60,6 +60,8 @@ export type Priority = "tap" | "poll";
 
 export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
 
+export type RouteFavorite = { routeGroup: RouteGroup, routeId: RouteId, routeNo: string, destinations: Array<string>, };
+
 export type RouteGroup = string;
 
 export type RouteId = string;
@@ -73,6 +75,8 @@ export type Row = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo
 export type Slip = { times: number, minutes: number, };
 
 export type Station = { stopId: StopId, name: string, position: Point, poles: Array<Pole>, rows: Array<Row>, ageS: number, };
+
+export type StationFavorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
 
 export type StopId = string;
 

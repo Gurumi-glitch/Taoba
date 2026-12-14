@@ -4,15 +4,16 @@ use crate::{
     domain::{
         DirectionKey,
         Evidence,
-        Favorite,
         FavoriteDirection,
         FavoriteTimes,
+        Favorites,
         ListedRoute,
         ListedStation,
         Nearby,
         Point,
         Priority,
         Route,
+        RouteFavorite,
         RouteGroup,
         RouteLine,
         SiteDate,
@@ -27,7 +28,7 @@ use crate::{
     },
     favorites::{
         self,
-        Favorites, //
+        Store, //
     },
     report::{
         self,
@@ -108,6 +109,7 @@ impl From<favorites::Error> for CommandError {
             favorites::Error::Unreadable => FailureKind::Unreadable,
             favorites::Error::NotSaved => FailureKind::NotSaved,
             favorites::Error::NotAtStation => FailureKind::NotAtStation,
+            favorites::Error::MalformedRoute => FailureKind::Invalid,
         };
         CommandError {
             kind,
@@ -143,20 +145,18 @@ pub async fn send_report<R: tauri::Runtime>(
 }
 
 #[tauri::command]
-pub async fn favorites(
-    favorites: tauri::State<'_, Favorites>,
-) -> Result<Vec<Favorite>, CommandError> {
+pub async fn favorites(favorites: tauri::State<'_, Store>) -> Result<Favorites, CommandError> {
     Ok(favorites.list().await?)
 }
 
 #[tauri::command]
 pub async fn add_favorite(
     ebus: tauri::State<'_, ebus::Client>,
-    favorites: tauri::State<'_, Favorites>,
+    favorites: tauri::State<'_, Store>,
     stop_id: StopId,
     group: RouteGroup,
     direction: DirectionKey,
-) -> Result<Vec<Favorite>, CommandError> {
+) -> Result<Favorites, CommandError> {
     let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
         .favorite(&group, &direction)
@@ -166,25 +166,42 @@ pub async fn add_favorite(
 
 #[tauri::command]
 pub async fn remove_favorite(
-    favorites: tauri::State<'_, Favorites>,
+    favorites: tauri::State<'_, Store>,
     station: StopId,
     group: RouteGroup,
     directions: Vec<DirectionKey>,
-) -> Result<Vec<Favorite>, CommandError> {
+) -> Result<Favorites, CommandError> {
     Ok(favorites.remove(station, group, directions).await?)
+}
+
+#[tauri::command]
+pub async fn add_route_favorite(
+    favorites: tauri::State<'_, Store>,
+    favorite: RouteFavorite,
+) -> Result<Favorites, CommandError> {
+    Ok(favorites.add_route(favorite).await?)
+}
+
+#[tauri::command]
+pub async fn remove_route_favorite(
+    favorites: tauri::State<'_, Store>,
+    group: RouteGroup,
+) -> Result<Favorites, CommandError> {
+    Ok(favorites.remove_route(group).await?)
 }
 
 #[tauri::command]
 pub async fn favorite_times(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
-    favorites: tauri::State<'_, Favorites>,
+    favorites: tauri::State<'_, Store>,
     priority: Priority,
 ) -> Result<FavoriteTimes, CommandError> {
     let list = favorites.list().await?;
-    let directions: Vec<&FavoriteDirection> = list.iter().flat_map(|f| &f.directions).collect();
+    let directions: Vec<&FavoriteDirection> =
+        list.stations.iter().flat_map(|f| &f.directions).collect();
     let times = ebus.fav_times(&directions, priority.into()).await?;
-    let mut stations = favorite_stations(&list, times.etas);
+    let mut stations = favorite_stations(&list.stations, times.etas);
     if let Some(now) = times.site_time {
         trip_changes
             .apply_to_favorites(&ebus, &mut stations, now)
@@ -2693,7 +2710,7 @@ mod tests {
 
     fn favorites_app(site: &MockServer, dir: &TempDir) -> tauri::App<tauri::test::MockRuntime> {
         let app = app_for(site);
-        app.manage(Favorites::new(dir.path()));
+        app.manage(Store::new(dir.path()));
         app
     }
 
@@ -2723,11 +2740,15 @@ mod tests {
             direction,
         )
         .await;
-        to_ui(result)
+        stations_of(to_ui(result))
+    }
+
+    fn stations_of(saved: Result<Value, Value>) -> Result<Value, Value> {
+        saved.map(|v| v["stations"].clone())
     }
 
     async fn run_favorites(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
-        to_ui(favorites(app.state()).await)
+        stations_of(to_ui(favorites(app.state()).await))
     }
 
     fn favorite_5065() -> Value {
@@ -2795,7 +2816,7 @@ mod tests {
             directions.to_vec(),
         )
         .await;
-        to_ui(result)
+        stations_of(to_ui(result))
     }
 
     #[tokio::test]
@@ -2938,6 +2959,79 @@ mod tests {
         assert_eq!(run_favorites(&app).await.unwrap(), json!([]));
     }
 
+    fn route_1_favorite() -> Value {
+        json!({
+            "routeGroup": ROUTE_1,
+            "routeId": "LHY30101",
+            "routeNo": "1",
+            "destinations": ["桃園巨蛋", "中壢分局"],
+        })
+    }
+
+    async fn run_add_route(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        favorite: &Value,
+    ) -> Result<Value, Value> {
+        let favorite = serde_json::from_value(favorite.clone()).unwrap();
+        to_ui(add_route_favorite(app.state(), favorite).await)
+    }
+
+    #[tokio::test]
+    async fn the_route_head_star_saves_the_shown_route_without_asking_the_site() {
+        let site = site_at_13209().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        run_add(&app, "10", ROUTE_5065, whole("LHY50652"))
+            .await
+            .unwrap();
+
+        let saved = run_add_route(&app, &route_1_favorite()).await;
+
+        let both = json!({
+            "stations": [favorite_5065_to_taoke()],
+            "routes": [route_1_favorite()],
+        });
+        assert_eq!(saved, Ok(both.clone()));
+        assert_eq!(to_ui(favorites(app.state()).await), Ok(both));
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_route_favorite_that_does_not_name_its_route_is_not_saved() {
+        let site = fake_site().await;
+        let dir = TempDir::new().unwrap();
+        let app = favorites_app(&site, &dir);
+        let edits: [fn(&mut Value); 3] = [
+            |f| f["routeId"] = json!("LHY99901"),
+            |f| f["routeNo"] = json!(""),
+            |f| f["destinations"] = json!([]),
+        ];
+
+        for edit in edits {
+            let mut favorite = route_1_favorite();
+            edit(&mut favorite);
+            let refused = run_add_route(&app, &favorite).await;
+            assert_eq!(refused, Err(failure("invalid", "這條路線無法加入最愛")));
+        }
+        assert_eq!(
+            to_ui(favorites(app.state()).await),
+            Ok(json!({"stations": [], "routes": []}))
+        );
+    }
+
+    #[tokio::test]
+    async fn tapping_the_route_head_star_again_removes_only_the_route_favorite() {
+        let site = fake_site().await;
+        let dir = TempDir::new().unwrap();
+        let saved = json!([favorite_5065(), route_1_favorite()]);
+        let app = app_with_saved(&site, &dir, &saved);
+
+        let left = remove_route_favorite(app.state(), RouteGroup(ROUTE_1.to_owned())).await;
+
+        let only_station = json!({"stations": [favorite_5065()], "routes": []});
+        assert_eq!(to_ui(left), Ok(only_station));
+    }
+
     #[tokio::test]
     async fn an_unreadable_favorites_file_is_never_overwritten() {
         let site = site_at_13209().await;
@@ -3057,7 +3151,11 @@ mod tests {
             .mount(&site)
             .await;
         let dir = TempDir::new().unwrap();
-        let saved = json!([favorite_1_at_dongshanli(), favorite_5065()]);
+        let saved = json!([
+            favorite_1_at_dongshanli(),
+            route_1_favorite(),
+            favorite_5065()
+        ]);
         let app = app_with_saved(&site, &dir, &saved);
 
         let stations = run_times(&app).await.unwrap();
@@ -3290,7 +3388,7 @@ mod tests {
                 .await;
             save_favorites(dir, saved);
             let app = app_on(&site, Arc::clone(&clock));
-            app.manage(Favorites::new(dir.path()));
+            app.manage(Store::new(dir.path()));
             app.manage(DeviceCache::new(dir.path().to_owned()));
             Rig {
                 site,

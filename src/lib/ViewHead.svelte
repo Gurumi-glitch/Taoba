@@ -11,6 +11,7 @@
     title,
     caption = "",
     lead,
+    trail,
   }: {
     backLabel: string;
     layout?: Layout;
@@ -18,6 +19,7 @@
     title: string;
     caption?: string;
     lead?: Snippet;
+    trail?: Snippet;
   } = $props();
 
   const desktop = $derived(layout === "desktop");
@@ -48,14 +50,15 @@
     </button>
   {/if}
   {@render lead?.()}
-  {#if title}
-    <div class="text">
+  <div class="text">
+    {#if title}
       <h1 class="title">{title}</h1>
       {#if caption}
         <div class="caption muted">{caption}</div>
       {/if}
-    </div>
-  {/if}
+    {/if}
+  </div>
+  {@render trail?.()}
 </div>
 
 <style>

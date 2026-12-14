@@ -4,17 +4,19 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   Check,
   Evidence,
-  Favorite,
+  StationFavorite,
   FavoriteRow,
   FavoriteStation,
+  ListedRoute,
   Route,
+  RouteFavorite,
   Vehicle,
 } from "./bindings/ipc";
 import FavoriteList from "./FavoriteList.svelte";
 import type { Rider } from "./location";
 import type { RouteMap } from "./routeMap";
 
-const SAVED: Favorite[] = [
+const SAVED: StationFavorite[] = [
   {
     station: "4856",
     stationName: "東山里",
@@ -97,6 +99,15 @@ function route1(check: Check): Route {
 }
 
 let routeAnswer: Promise<Route>;
+let catalogue: Promise<ListedRoute[]>;
+const CATALOGUE: ListedRoute[] = [
+  {
+    routeId: "TYB20031",
+    routeGroup: "TYB20031,TYB20032",
+    routeNo: "2003",
+    name: "桃園市龜山區 - 桃園區",
+  },
+];
 
 const BACKED: Evidence = {
   check: { kind: "backed", slip: null, stalledMinutes: null },
@@ -115,11 +126,13 @@ let evidenceAsked: unknown[] = [];
 
 beforeEach(() => {
   routeAnswer = new Promise(() => {});
+  catalogue = Promise.resolve(CATALOGUE);
   evidenceAsked = [];
   mockIPC((cmd, args) => {
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
     if (cmd === "route_line") return [];
+    if (cmd === "routes") return catalogue;
     if (cmd === "evidence") {
       evidenceAsked.push(args);
       return BACKED;
@@ -133,11 +146,14 @@ const NOWHERE: Rider = { kind: "none" };
 
 function show(props: Partial<Record<string, unknown>> = {}) {
   return render(FavoriteList, {
-    favorites: SAVED,
+    favorites: { stations: SAVED, routes: [] },
     rider: NOWHERE,
     onopen: () => {},
     onroute: () => {},
     onremove: () => {},
+    onopenroute: () => {},
+    onremoveroute: () => {},
+    isRouteStarred: () => true,
     onnearby: () => {},
     isStarred: () => true,
     onstar: () => {},
@@ -211,11 +227,14 @@ test("each route's label and its nearest buses on the Map share a colour", async
   routeAnswer = Promise.resolve(checked);
   const seen: { bus: RouteMap | null } = { bus: null };
   const { container } = render(FavoriteList, {
-    favorites: [...SAVED].reverse(),
+    favorites: { stations: [...SAVED].reverse(), routes: [] },
     rider: NOWHERE,
     onopen: () => {},
     onroute: () => {},
     onremove: () => {},
+    onopenroute: () => {},
+    onremoveroute: () => {},
+    isRouteStarred: () => true,
     onnearby: () => {},
     isStarred: () => true,
     onstar: () => {},
@@ -272,11 +291,14 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
   const onopen = vi.fn();
   const seen: { bus: RouteMap | null } = { bus: null };
   const { container } = render(FavoriteList, {
-    favorites: SAVED,
+    favorites: { stations: SAVED, routes: [] },
     rider: NOWHERE,
     onopen,
     onroute: () => {},
     onremove: () => {},
+    onopenroute: () => {},
+    onremoveroute: () => {},
+    isRouteStarred: () => true,
     onnearby: () => {},
     isStarred: () => true,
     onstar: () => {},
@@ -318,6 +340,7 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
     if (cmd === "route_line") return [];
+    if (cmd === "routes") return catalogue;
     if (cmd === "evidence") {
       return { ...BACKED, vehicle: { ...backed, positionAgeS: 55 } };
     }
@@ -325,11 +348,14 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
   });
   const handed: (RouteMap | null)[] = [];
   render(FavoriteList, {
-    favorites: SAVED,
+    favorites: { stations: SAVED, routes: [] },
     rider: NOWHERE,
     onopen: () => {},
     onroute: () => {},
     onremove: () => {},
+    onopenroute: () => {},
+    onremoveroute: () => {},
+    isRouteStarred: () => true,
     onnearby: () => {},
     isStarred: () => true,
     onstar: () => {},
@@ -352,6 +378,94 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
   ]);
   expect(screen.getByText("位置 65 秒前")).toBeTruthy();
   vi.useRealTimers();
+});
+
+const ROUTE_2003: RouteFavorite = {
+  routeGroup: "TYB20031,TYB20032",
+  routeId: "TYB20031",
+  routeNo: "2003",
+  destinations: ["桃園區", "桃園市龜山區"],
+};
+
+test("lists Route Favorites in a 路線 section above the Station groups, with no ETA", async () => {
+  const { container } = show({
+    favorites: { stations: SAVED, routes: [ROUTE_2003] },
+  });
+
+  await screen.findByText("東山里");
+  expect(listed(container).slice(0, 3)).toEqual([
+    "路線",
+    "2003 往 桃園區 · 往 桃園市龜山區 點開看全線到站時間",
+    "東山里",
+  ]);
+  const star = screen.getByRole("button", { name: "從最愛移除 2003" });
+  expect(star.getAttribute("aria-pressed")).toBe("true");
+});
+
+test("tapping a Route Favorite opens its Route; its star removes it instead", async () => {
+  const onopenroute = vi.fn();
+  const onremoveroute = vi.fn();
+  show({
+    favorites: { stations: [], routes: [ROUTE_2003] },
+    onopenroute,
+    onremoveroute,
+  });
+
+  const open = await screen.findByRole("link", { name: /^2003/ });
+  const star = screen.getByRole("button", { name: "從最愛移除 2003" });
+  expect(open.contains(star)).toBe(false);
+  expect(star.closest("[role=button]")).toBeNull();
+  await fireEvent.click(open);
+  expect(onopenroute).toHaveBeenCalledWith(ROUTE_2003);
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: "從最愛移除 2003" }),
+  );
+  expect(onremoveroute).toHaveBeenCalledWith(ROUTE_2003);
+  expect(onopenroute).toHaveBeenCalledOnce();
+});
+
+test("a Route Favorite's star empties at once while its removal is in flight", () => {
+  show({
+    favorites: { stations: [], routes: [ROUTE_2003] },
+    isRouteStarred: () => false,
+  });
+
+  const star = screen.getByRole("button", { name: "把 2003 加入最愛" });
+  expect(star.getAttribute("aria-pressed")).toBe("false");
+});
+
+test("a Route Favorite the site no longer lists offers 移除 in its place", async () => {
+  catalogue = Promise.resolve([]);
+  const onremoveroute = vi.fn();
+  const { container } = show({
+    favorites: { stations: [], routes: [ROUTE_2003] },
+    onremoveroute,
+  });
+
+  await fireEvent.click(await screen.findByRole("button", { name: "移除" }));
+
+  expect(listed(container)).toEqual([
+    "路線",
+    "2003 找不到 2003，可能已改線 移除",
+  ]);
+  expect(onremoveroute).toHaveBeenCalledWith(ROUTE_2003);
+});
+
+test("a Route Favorite stays listed when the route list cannot be read", async () => {
+  catalogue = Promise.reject(new Error("offline"));
+  show({ favorites: { stations: [], routes: [ROUTE_2003] } });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.getByRole("link", { name: /^2003/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
+});
+
+test("a rider with only Route Favorites sees them, not the empty tab", () => {
+  show({ favorites: { stations: [], routes: [ROUTE_2003] } });
+
+  expect(screen.queryByRole("heading", { name: "還沒有最愛" })).toBeNull();
+  expect(screen.getByText("點開看全線到站時間")).toBeTruthy();
 });
 
 test("移除 removes the Favorite the site no longer finds", async () => {
@@ -377,9 +491,14 @@ test("tapping a Station header opens the Station", async () => {
 
 test("an empty 最愛 tab explains how to add one and offers 看附近站牌", async () => {
   const onnearby = vi.fn();
-  show({ favorites: [], onnearby });
+  show({ favorites: { stations: [], routes: [] }, onnearby });
 
   expect(screen.getByRole("heading", { name: "還沒有最愛" })).toBeTruthy();
+  expect(
+    screen.getByText(
+      "在車站的路線旁按星號，只存那個方向；在路線頁上方按星號，存整條路線。",
+    ),
+  ).toBeTruthy();
   await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
 
   expect(onnearby).toHaveBeenCalledOnce();
@@ -412,11 +531,14 @@ describe("an open row and the next answer", () => {
 
   async function openThenRefresh(next: FavoriteStation[]): Promise<void> {
     render(FavoriteList, {
-      favorites: SAVED,
+      favorites: { stations: SAVED, routes: [] },
       rider: NOWHERE,
       onopen: () => {},
       onroute: () => {},
       onremove: () => {},
+      onopenroute: () => {},
+      onremoveroute: () => {},
+      isRouteStarred: () => true,
       onnearby: () => {},
       isStarred: () => true,
       onstar: () => {},

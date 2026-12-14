@@ -2,7 +2,7 @@
 
 Tapping a route number shows the route view without leaving the map. The
 header has a back button, the route number, `往 <destination>` and the
-caption `<name> · N 站 · 路上 N 輛`. Below the header are one tab per
+caption `N 站 · 路上 N 輛`. Below the header are one tab per
 Direction, with the tapped row's Direction selected, and then the Stops in
 order, each with an ETA and a star. A bus line `<plate> · 位置 N 秒前` sits
 after the Stop the bus passed. The list refreshes every 20 s with
