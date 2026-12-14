@@ -27,7 +27,7 @@
   const direction = $derived(route && directionOf(route, target));
   const caption = $derived(
     route && direction
-      ? `${route.name} · ${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
+      ? `${direction.stops.length} 站 · 路上 ${direction.vehicles.length} 輛`
       : "",
   );
   function starShown(): void {

@@ -41,7 +41,7 @@ test("names the route by the Direction shown, with its stop and bus counts", () 
 
   expect(screen.getByRole("heading", { name: "往 桃園巨蛋" })).toBeTruthy();
   expect(screen.getByText("1")).toBeTruthy();
-  expect(screen.getByText("中壢 - 桃園 · 2 站 · 路上 0 輛")).toBeTruthy();
+  expect(screen.getByText("2 站 · 路上 0 輛")).toBeTruthy();
 });
 
 test("Direction tabs are named by destination, the shown one selected", async () => {
