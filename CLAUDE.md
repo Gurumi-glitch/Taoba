@@ -17,6 +17,12 @@ One context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
 
 Before starting work, read `docs/agents/workflow.md`.
 
+When a question for the owner is about visuals or animation, render a small
+HTML mock in the chat before you ask it. The mock puts the options side by
+side, marks the problem spot, or plays the animation, so the owner sees which
+visual choice they are deciding. In T3 Code, call `html_preview`, then
+`html_render`. Ask the question in words after the mock.
+
 ## Coding standards
 
 Before writing, reviewing or briefing code, read
