@@ -23,7 +23,7 @@
   import CheckNotes from "./CheckNotes.svelte";
   import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
-  import { LiveAnswer, now } from "./liveAnswer.svelte";
+  import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
   import { liveRouteMap } from "./liveRouteMap.svelte";
   import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
@@ -47,7 +47,6 @@
   let {
     target,
     shown = $bindable(null),
-    updatedAt = $bindable(0),
     map = $bindable(null),
     onstop = () => {},
     ontimetable = () => {},
@@ -56,12 +55,11 @@
   }: {
     target: Omit<RouteTarget, "backTo">;
     shown?: Route | null;
-    updatedAt?: number;
     map?: RouteMap | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
     wait?: Wait | null;
-    onwait?: (next: Wait) => void;
+    onwait?: (next: Wait, shown: Kept<Route>) => void;
   } = $props();
 
   const live = new LiveAnswer<Route>();
@@ -73,7 +71,6 @@
 
   $effect(() => {
     shown = live.answer;
-    updatedAt = live.answeredAtMs;
   });
 
   let week = $state<
@@ -201,7 +198,9 @@
   });
 
   function startWait(): void {
-    if (next) onwait({ ...next, date: taipeiDate(Date.now()) });
+    if (!next) return;
+    const { answer, answeredAtMs } = live;
+    onwait({ ...next, date: taipeiDate(Date.now()) }, { answer, answeredAtMs });
   }
 
   function pick(stop: RouteStop): void {

@@ -22,7 +22,7 @@ export function secondsSince({ at, now }: { at: number; now: number }) {
 
 type Answered = Parameters<typeof answeredAtMs>[0];
 
-type Kept<T> = { answer: T | null; answeredAtMs: number };
+export type Kept<T> = { answer: T | null; answeredAtMs: number };
 
 export class LiveAnswer<T extends Answered> {
   #answer = $state<T | null>(null);

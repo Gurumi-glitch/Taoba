@@ -50,7 +50,7 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import { isSavedFor } from "./lib/direction";
-  import { LiveAnswer } from "./lib/liveAnswer.svelte";
+  import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
@@ -107,7 +107,6 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeShown = $state.raw<Route | null>(null);
-  let routeUpdatedAt = $state(0);
   let routeMap = $state.raw<RouteMap | null>(null);
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
@@ -335,7 +334,6 @@
     cover("route");
     route = target;
     routeShown = null;
-    routeUpdatedAt = 0;
     leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
@@ -354,7 +352,6 @@
     leave("timetable");
     route = null;
     routeShown = null;
-    routeUpdatedAt = 0;
     routeMap = null;
     leave("pickedStop");
   }
@@ -550,14 +547,11 @@
     if (list) list.scrollTop = 0;
   }
 
-  function waitAt(next: Wait): void {
+  function waitAt(next: Wait, shown: Kept<Route>): void {
     if (!isWaitingAt(wait, next)) {
       wait = next;
       followedBefore = NOT_FOLLOWING;
-      waitLive = new LiveAnswer<Route>({
-        answer: routeShown,
-        answeredAtMs: routeUpdatedAt,
-      });
+      waitLive = new LiveAnswer<Route>(shown);
       rememberWait(next);
     }
     showTab("wait");
@@ -869,7 +863,6 @@
     <RouteView
       target={route}
       bind:shown={routeShown}
-      bind:updatedAt={routeUpdatedAt}
       bind:map={routeMap}
       onstop={pickStop}
       ontimetable={openTimetable}
