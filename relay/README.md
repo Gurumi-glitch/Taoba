@@ -23,6 +23,13 @@ The limits come in pairs that must match, one on each side:
 | `FIELD_MAX_CHARS` 64 | `SCREEN_MAX_CHARS` | Cuts a longer screen name to 64 characters |
 | `FIELD_MAX_CHARS` 64 | `MODEL_MAX_CHARS` | Refuses a longer phone model; the form's field takes no more |
 
+The kind's wire values and names also come in pairs:
+
+| Relay (`api/report.ts` `KIND_NAMES`) | App | Name shown |
+|---|---|---|
+| `problem` | `ReportKind::Problem` (`report.rs`); `KINDS` in `src/lib/Report.svelte` | 問題回報 |
+| `suggestion` | `ReportKind::Suggestion` (`report.rs`); `KINDS` in `src/lib/Report.svelte` | 功能建議 |
+
 The email puts the rider's text between `<issue>` and `</issue>`. Any
 `<issue>` or `</issue>` tag inside the text, in any case, has its angle
 brackets turned into full-width ＜ ＞, so the text cannot close the wrapper.
@@ -65,6 +72,10 @@ after any change under `relay/`, run from this folder, with Node 22 or newer,
 ```sh
 npx vercel deploy --prod
 ```
+
+Deploy the relay before any app release that sends `kind` or `model`. An
+older relay drops fields it does not know without an error, so every email
+would read 桃吧 問題回報 and lose the phone model.
 
 `vercel link --project taoba-report` connects a fresh checkout first; it
 writes `.vercel/` and a short-lived token in `.env.local`, both ignored by
