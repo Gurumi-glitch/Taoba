@@ -22,15 +22,25 @@
   } = $props();
 
   const SWIPE_MIN_PX = 16;
-  const STOPS: Record<Stop, { action: string; next: Stop }> = {
-    peek: { action: "拉高面板", next: "half" },
-    half: { action: "展開面板", next: "full" },
-    station: { action: "展開面板", next: "full" },
-    full: { action: "收起面板", next: "peek" },
+  type StopTraits = {
+    action: string;
+    next: Stop;
+    listScrollsFirst: boolean; // a long list scrolls up before the sheet lifts
+  };
+  const STOPS: Record<Stop, StopTraits> = {
+    peek: { action: "拉高面板", next: "half", listScrollsFirst: false },
+    half: { action: "展開面板", next: "full", listScrollsFirst: false },
+    station: { action: "展開面板", next: "full", listScrollsFirst: true },
+    full: { action: "收起面板", next: "peek", listScrollsFirst: true },
   };
   const ORDER: Stop[] = ["peek", "half", "station", "full"];
 
-  type Drag = { pointerId: number; startY: number; dy: number };
+  type Drag = {
+    pointerId: number;
+    startY: number;
+    dy: number;
+    upToList: boolean; // upward movement scrolls the list, not the sheet
+  };
   type Press = PointerEvent & { currentTarget: HTMLElement };
 
   const at = $derived(`var(--sheet-${stop})`);
@@ -43,11 +53,16 @@
   let drag = $state<Drag | null>(null);
   const bodyHeight = $derived(drag ? `calc(${at} - var(--drag-dy))` : at);
   let listAtTop = $state(true);
+  let listPx = $state(0);
+  let rowsPx = $state(0);
   let swiped = false;
 
+  const listTakesSwipeUp = $derived(
+    STOPS[stop].listScrollsFirst && rowsPx > listPx,
+  );
   const listTouch = $derived.by(() => {
     if (!listAtTop) return "pan-x pan-y";
-    return stop === "full" ? "pan-x pan-down" : "pan-x";
+    return listTakesSwipeUp ? "pan-x pan-down" : "pan-x";
   });
 
   $effect.pre(() => {
@@ -67,17 +82,19 @@
     return ahead.length === 0 ? stop : nearest(ahead, from - dy);
   }
 
-  function begin(e: Press): void {
-    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0 };
+  function begin(e: Press, upToList: boolean): void {
+    drag = { pointerId: e.pointerId, startY: e.clientY, dy: 0, upToList };
   }
 
   function beginInList(e: Press): void {
-    if (e.currentTarget.scrollTop === 0) begin(e);
+    if (e.currentTarget.scrollTop !== 0) return;
+    begin(e, listTakesSwipeUp);
   }
 
   function follow(e: Press): void {
     if (e.pointerId !== drag?.pointerId) return;
-    const dy = e.clientY - drag.startY;
+    const moved = e.clientY - drag.startY;
+    const dy = drag.upToList ? Math.max(0, moved) : moved;
     drag.dy = Math.min(px[stop] - px.peek, Math.max(px[stop] - px.full, dy));
     if (swiped || Math.abs(dy) < SWIPE_MIN_PX) return;
     swiped = true;
@@ -118,7 +135,11 @@
     ></div>
   {/each}
   <section class="body" aria-label={label} style:height={bodyHeight}>
-    <div class="tb-dragzone" role="presentation" onpointerdown={begin}>
+    <div
+      class="tb-dragzone"
+      role="presentation"
+      onpointerdown={(e) => begin(e, false)}
+    >
       <button
         class="tb-grip"
         type="button"
@@ -133,11 +154,14 @@
       class="content"
       role="presentation"
       bind:this={scroller}
+      bind:offsetHeight={listPx}
       style:touch-action={listTouch}
       onpointerdown={beginInList}
       onscroll={(e) => (listAtTop = e.currentTarget.scrollTop === 0)}
     >
-      {@render children?.()}
+      <div class="rows" bind:offsetHeight={rowsPx}>
+        {@render children?.()}
+      </div>
     </div>
   </section>
 </div>
@@ -163,5 +187,8 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+  .rows {
+    display: flow-root;
   }
 </style>
