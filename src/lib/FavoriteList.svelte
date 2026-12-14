@@ -249,7 +249,7 @@
     </svg>
     <h2 class="heading">還沒有最愛</h2>
     <p class="body-sm muted">
-      在車站的路線旁按星號，就會出現在這裡，只存你按的那個方向。
+      在車站的路線旁按星號，只存那個方向；在路線頁上方按星號，存整條路線。
     </p>
     <button class="tb-btn is-primary" type="button" onclick={onnearby}>
       看附近站牌

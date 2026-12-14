@@ -494,6 +494,11 @@ test("an empty 最愛 tab explains how to add one and offers 看附近站牌", a
   show({ favorites: { stations: [], routes: [] }, onnearby });
 
   expect(screen.getByRole("heading", { name: "還沒有最愛" })).toBeTruthy();
+  expect(
+    screen.getByText(
+      "在車站的路線旁按星號，只存那個方向；在路線頁上方按星號，存整條路線。",
+    ),
+  ).toBeTruthy();
   await fireEvent.click(screen.getByRole("button", { name: "看附近站牌" }));
 
   expect(onnearby).toHaveBeenCalledOnce();
