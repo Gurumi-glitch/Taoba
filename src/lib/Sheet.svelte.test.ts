@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
-import { createRawSnippet, tick } from "svelte";
+import { createRawSnippet, flushSync, tick, type ComponentProps } from "svelte";
 import { afterEach, expect, test, vi } from "vitest";
 import Sheet, { type Stop } from "./Sheet.svelte";
 
@@ -45,12 +45,22 @@ function layOut(): void {
   resized();
 }
 
-function renderSheet(stop: Stop) {
+function overflow(list: HTMLElement): void {
+  const rows = list.firstElementChild;
+  if (!rows) throw new Error("list has no rows");
+  Object.defineProperty(list, "offsetHeight", { value: 300 });
+  Object.defineProperty(rows, "offsetHeight", { value: 900 });
+  resized();
+  flushSync();
+}
+
+function renderSheet(stop: Stop, { listScrolls = false } = {}) {
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
-  const shown = $state({
+  const shown = $state<ComponentProps<typeof Sheet>>({
     label: "附近與最愛",
     stop,
     height: 0,
+    scroller: undefined,
     head: createRawSnippet(() => ({ render: () => "<span>附近</span>" })),
     children: createRawSnippet(() => ({
       render: () => "<button type='button'>東山里</button>",
@@ -61,11 +71,14 @@ function renderSheet(stop: Stop) {
   layOut();
   const row = screen.getByRole("button", { name: "東山里" });
   row.addEventListener("click", tapped);
+  const list = shown.scroller;
+  if (!list) throw new Error("sheet has no list");
+  if (listScrolls) overflow(list);
   return {
     shown,
     tapped,
     row,
-    list: parentOf(row),
+    list,
     zone: screen.getByText("附近"),
     sheet: screen.getByRole("region", { name: "附近與最愛" }),
   };
@@ -210,13 +223,19 @@ test.each([
   ["station", "pan-x pan-down"],
   ["full", "pan-x pan-down"],
 ] as const)(
-  "at %s with the list at the top, the list pans %s",
+  "at %s with a long list at the top, the list pans %s",
   (stop, panned) => {
-    const { list } = renderSheet(stop);
+    const { list } = renderSheet(stop, { listScrolls: true });
 
     expect(list.style.touchAction).toBe(panned);
   },
 );
+
+test("at station, a list that fits pans only sideways", () => {
+  const { list } = renderSheet("station");
+
+  expect(list.style.touchAction).toBe("pan-x");
+});
 
 test.each([
   ["peek", "half"],
@@ -224,9 +243,9 @@ test.each([
   ["station", "station"],
   ["full", "full"],
 ] as const)(
-  "at %s, a swipe up on the list at the top leaves the sheet at %s",
+  "at %s, a swipe up on a long list at the top leaves the sheet at %s",
   async (stop, landed) => {
-    const { shown, list } = renderSheet(stop);
+    const { shown, list } = renderSheet(stop, { listScrolls: true });
 
     await swipe(list, -40);
 
@@ -234,12 +253,28 @@ test.each([
   },
 );
 
-test("at station, a held drag up on the list does not move the sheet", async () => {
-  const { list, sheet } = renderSheet("station");
+test("at station, a swipe up on a list that fits lifts the sheet to full", async () => {
+  const { shown, list } = renderSheet("station");
+
+  await swipe(list, -40);
+
+  expect(shown.stop).toBe("full");
+});
+
+test("at station, a held drag up on a long list does not move the sheet", async () => {
+  const { list, sheet } = renderSheet("station", { listScrolls: true });
 
   await hold(list, -40);
 
   expect(parentOf(sheet).style.getPropertyValue("--drag-dy")).toBe("0px");
+});
+
+test("at station, a mouse drag up on a long list still taps the row", async () => {
+  const { row, tapped } = renderSheet("station", { listScrolls: true });
+
+  await swipe(row, -40);
+
+  expect(tapped).toHaveBeenCalledOnce();
 });
 
 test.each([
