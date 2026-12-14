@@ -37,9 +37,15 @@ One physical sign post of a **Station**. Several **Stops** can share a
 _Avoid_: stand, sign
 
 **Favorite** (最愛):
-A **Route** the rider saved at one **Station**. It covers the **Directions**
-the rider starred there, one star tap per **Direction**, such as 1 toward 桃園
-at 東山里.
+Something the rider saved to 最愛. It is one of two kinds:
+
+- A **Station Favorite**: a **Route** at one **Station**. It covers the
+  **Directions** the rider starred there, one star tap per **Direction**, such
+  as 1 toward 桃園 at 東山里. Its rows show **ETAs**.
+- A **Route Favorite**: a whole **Route**, both **Directions**, with no
+  **Station**, saved with the star in the route view's head, such as 2003. Its
+  row shows no **ETA**; it opens the route view.
+
 _Avoid_: bookmark, saved stop
 
 **Trip** (班次):
