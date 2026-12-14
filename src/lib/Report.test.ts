@@ -171,9 +171,11 @@ test("a report the command refuses shows why, with no retry", async () => {
   expect(field().value).toBe(TYPED);
 });
 
-test("the field starts from the draft it is given", () => {
+test("the form starts from the draft it is given", () => {
   relay(() => Promise.resolve(null));
-  render(Report, { screen: "附近", text: TYPED, ondone: () => {} });
+  const draft = { kind: "suggestion" as const, text: "字大一點", model: "X1" };
+  render(Report, { screen: "附近", draft, ondone: () => {} });
 
-  expect(field().value).toBe(TYPED);
+  expect(field("你想要什麼？用在什麼情況？").value).toBe("字大一點");
+  expect(modelField().value).toBe("X1");
 });

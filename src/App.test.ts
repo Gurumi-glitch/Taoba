@@ -733,17 +733,47 @@ test("a draft outlasts 設定 replacing the report, and goes once sent", async (
   ).toHaveProperty("value", "");
 });
 
-test("a reopened report starts on 問題回報 with no phone model", async () => {
-  render(App);
-  await report("草稿");
-  await fireEvent.click(screen.getByRole("radio", { name: "功能建議" }));
-  await fireEvent.input(
-    screen.getByRole("textbox", { name: "手機型號（選填）" }),
-    { target: { value: "範例手機 X1" } },
-  );
+async function reopenReport(): Promise<void> {
   await openSettings();
   await screen.findByRole("region", { name: "設定" });
   await pressEsc();
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+}
+
+function modelBox(): HTMLElement {
+  return screen.getByRole("textbox", { name: "手機型號（選填）" });
+}
+
+test("a reopened draft keeps its kind, text and phone model", async () => {
+  render(App);
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  await fireEvent.click(await screen.findByRole("radio", { name: "功能建議" }));
+  await fireEvent.input(
+    screen.getByRole("textbox", { name: "你想要什麼？用在什麼情況？" }),
+    { target: { value: "字大一點" } },
+  );
+  await fireEvent.input(modelBox(), { target: { value: "範例手機 X1" } });
+
+  await reopenReport();
+
+  expect(await screen.findByRole("radio", { name: "功能建議" })).toHaveProperty(
+    "ariaChecked",
+    "true",
+  );
+  expect(
+    screen.getByRole("textbox", { name: "你想要什麼？用在什麼情況？" }),
+  ).toHaveProperty("value", "字大一點");
+  expect(modelBox()).toHaveProperty("value", "範例手機 X1");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+  expect(asks("send_report")).toEqual([
+    {
+      kind: "suggestion",
+      text: "字大一點",
+      model: "範例手機 X1",
+      screen: "附近",
+    },
+  ]);
 
   await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
   expect(await screen.findByRole("radio", { name: "問題回報" })).toHaveProperty(
@@ -751,8 +781,9 @@ test("a reopened report starts on 問題回報 with no phone model", async () =>
     "true",
   );
   expect(
-    screen.getByRole("textbox", { name: "手機型號（選填）" }),
+    screen.getByRole("textbox", { name: "發生什麼事？你原本想做什麼？" }),
   ).toHaveProperty("value", "");
+  expect(modelBox()).toHaveProperty("value", "");
 });
 
 test("a report from a Station that failed to load names 站牌", async () => {
