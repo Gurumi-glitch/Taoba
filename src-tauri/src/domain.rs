@@ -429,6 +429,24 @@ pub struct StationFavorite {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
+pub struct RouteFavorite {
+    pub route_group: RouteGroup,
+    pub route_id: RouteId,
+    pub route_no: String,
+    pub destinations: Vec<String>,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
+pub struct Favorites {
+    pub stations: Vec<StationFavorite>,
+    pub routes: Vec<RouteFavorite>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, export_to = "ipc.ts")]
 pub struct FavoriteDirection {
     pub route_id: RouteId,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -81,7 +81,7 @@ pub fn run() -> tauri::Result<()> {
             let nlsc = nlsc_wmts()?;
             app.manage(basemap::Tiles::new(nlsc, &cache_dir)?);
             app.manage(device_cache::DeviceCache::new(cache_dir));
-            app.manage(favorites::Favorites::new(&app.path().app_data_dir()?));
+            app.manage(favorites::Store::new(&app.path().app_data_dir()?));
             app.manage(report::Reporter::new(parse_url(report::REPORT_URL)?)?);
             Ok(())
         })
@@ -108,6 +108,8 @@ pub fn run() -> tauri::Result<()> {
             commands::favorites,
             commands::add_favorite,
             commands::remove_favorite,
+            commands::add_route_favorite,
+            commands::remove_route_favorite,
             commands::favorite_times,
             commands::send_report
         ])

@@ -32,6 +32,8 @@ export type FavoriteStation = { stopId: StopId, name: string, at: Point, rows: A
 
 export type FavoriteTimes = { stations: Array<FavoriteStation>, ageS: number, };
 
+export type Favorites = { stations: Array<StationFavorite>, routes: Array<RouteFavorite>, };
+
 export type Leg = "out" | "back";
 
 export type ListedRoute = { routeId: RouteId, routeGroup: RouteGroup, routeNo: string, name: string, };
@@ -57,6 +59,8 @@ export type PoleId = string;
 export type Priority = "tap" | "poll";
 
 export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
+
+export type RouteFavorite = { routeGroup: RouteGroup, routeId: RouteId, routeNo: string, destinations: Array<string>, };
 
 export type RouteGroup = string;
 

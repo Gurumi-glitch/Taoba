@@ -11,8 +11,14 @@
   let {
     routeNo,
     starred,
+    disabled = false,
     onclick,
-  }: { routeNo: string; starred: boolean; onclick: () => void } = $props();
+  }: {
+    routeNo: string;
+    starred: boolean;
+    disabled?: boolean;
+    onclick: () => void;
+  } = $props();
 
   const label = $derived(
     starred ? `從最愛移除 ${routeNo}` : `把 ${routeNo} 加入最愛`,
@@ -24,6 +30,7 @@
   type="button"
   aria-label={label}
   aria-pressed={starred}
+  {disabled}
   {onclick}
 >
   <svg

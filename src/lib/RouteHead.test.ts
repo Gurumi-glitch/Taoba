@@ -32,8 +32,12 @@ const target = {
   backTo: "東山里",
 };
 
+const UNSAVED = { starred: false, onstar: () => {} };
+
 test("names the route by the Direction shown, with its stop and bus counts", () => {
-  render(RouteHead, { props: { route: ROUTE, target, onselect: () => {} } });
+  render(RouteHead, {
+    props: { route: ROUTE, target, onselect: () => {}, ...UNSAVED },
+  });
 
   expect(screen.getByRole("heading", { name: "往 桃園巨蛋" })).toBeTruthy();
   expect(screen.getByText("1")).toBeTruthy();
@@ -47,6 +51,7 @@ test("Direction tabs are named by destination, the shown one selected", async ()
       route: ROUTE,
       target: { ...target, routeId: "LHY30102" },
       onselect,
+      ...UNSAVED,
     },
   });
 
@@ -64,7 +69,9 @@ test("Direction tabs are named by destination, the shown one selected", async ()
 });
 
 test("before the route loads, only the route number shows", () => {
-  render(RouteHead, { props: { route: null, target, onselect: () => {} } });
+  render(RouteHead, {
+    props: { route: null, target, onselect: () => {}, ...UNSAVED },
+  });
 
   expect(screen.getByText("1")).toBeTruthy();
   expect(screen.queryByRole("heading")).toBeNull();
@@ -74,7 +81,7 @@ test("before the route loads, only the route number shows", () => {
 test("the back button names where it returns to", async () => {
   const onback = vi.fn();
   render(RouteHead, {
-    props: { route: ROUTE, target, onselect: () => {}, onback },
+    props: { route: ROUTE, target, onselect: () => {}, onback, ...UNSAVED },
   });
 
   await fireEvent.click(screen.getByRole("button", { name: "回到東山里" }));
@@ -83,7 +90,9 @@ test("the back button names where it returns to", async () => {
 });
 
 test("without a back action there is no back button", () => {
-  render(RouteHead, { props: { route: ROUTE, target, onselect: () => {} } });
+  render(RouteHead, {
+    props: { route: ROUTE, target, onselect: () => {}, ...UNSAVED },
+  });
 
   expect(screen.queryByRole("button", { name: /回到/ })).toBeNull();
 });
@@ -103,6 +112,7 @@ test("the halves of an out-and-back Route are two tabs, one selected", async () 
       route,
       target: { ...target, routeId: "LHY30301", leg: "back" as const },
       onselect,
+      ...UNSAVED,
     },
   });
 
@@ -114,4 +124,38 @@ test("the halves of an out-and-back Route are two tabs, one selected", async () 
   expect(screen.getByRole("heading", { name: "往 桃園" })).toBeTruthy();
   await fireEvent.click(screen.getByRole("tab", { name: "往 景雲新村" }));
   expect(onselect).toHaveBeenCalledWith({ routeId: "LHY30301", leg: "out" });
+});
+
+test("the star shows before the route loads, with no Stop picked, but waits for it", () => {
+  render(RouteHead, {
+    props: { route: null, target, onselect: () => {}, ...UNSAVED },
+  });
+
+  const star = screen.getByRole("button", { name: "把 1 加入最愛" });
+  expect(star.getAttribute("aria-pressed")).toBe("false");
+  expect(star.hasAttribute("disabled")).toBe(true);
+});
+
+test("once the route loads, the star saves the Route it shows", async () => {
+  const onstar = vi.fn();
+  render(RouteHead, {
+    props: { route: ROUTE, target, onselect: () => {}, starred: false, onstar },
+  });
+
+  await fireEvent.click(screen.getByRole("button", { name: "把 1 加入最愛" }));
+
+  expect(onstar).toHaveBeenCalledWith(ROUTE);
+});
+
+test("the star is filled while the Route is saved, and a tap removes it", async () => {
+  const onstar = vi.fn();
+  render(RouteHead, {
+    props: { route: ROUTE, target, onselect: () => {}, starred: true, onstar },
+  });
+
+  const star = screen.getByRole("button", { name: "從最愛移除 1" });
+  expect(star.getAttribute("aria-pressed")).toBe("true");
+  await fireEvent.click(star);
+
+  expect(onstar).toHaveBeenCalledOnce();
 });

@@ -1,13 +1,15 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { answeredAtMs, checkRoute, favoriteTimes } from "./api";
+  import { answeredAtMs, checkRoute, favoriteTimes, routes } from "./api";
   import type {
     Check,
-    StationFavorite,
     FavoriteRow,
+    Favorites,
     FavoriteTimes,
     Route,
+    RouteFavorite,
     RouteGroup,
+    StationFavorite,
     StopId,
   } from "./bindings/ipc";
   import { directionKey, directionOf, routeVehicles } from "./direction";
@@ -25,7 +27,8 @@
     type MapBus,
     type RouteMap,
   } from "./routeMap";
-  import type { StarTarget } from "./Star.svelte";
+  import { toward } from "./RouteView.svelte";
+  import Star, { type StarTarget } from "./Star.svelte";
   import StopRow, { type RowData } from "./StopRow.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import { MS_PER_SECOND } from "./units";
@@ -40,18 +43,24 @@
     onopen,
     onroute,
     onremove,
+    onopenroute,
+    onremoveroute,
+    isRouteStarred,
     onnearby,
     isStarred,
     onstar,
     bus = $bindable(null),
   }: {
-    favorites: StationFavorite[];
+    favorites: Favorites;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onroute: (row: RowData) => void;
     onremove: (
       favorite: Pick<StationFavorite, "station" | "routeGroup">,
     ) => void;
+    onopenroute: (favorite: RouteFavorite) => void;
+    onremoveroute: (favorite: RouteFavorite) => void;
+    isRouteStarred: (group: RouteGroup) => boolean;
     onnearby: () => void;
     isStarred: (target: StarTarget) => boolean;
     onstar: (target: StarTarget) => void;
@@ -65,12 +74,12 @@
   const openRow = new OpenRow();
 
   $effect(() => {
-    if (favorites.length === 0) return;
+    if (favorites.stations.length === 0) return;
     return live.start(favoriteTimes, REFRESH_MS);
   });
 
   $effect(() => {
-    const groups = [...new Set(favorites.map((f) => f.routeGroup))];
+    const groups = [...new Set(favorites.stations.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
     const checker = poll(async (_priority, isLatest, failureOf) => {
       for (const group of groups) {
@@ -92,7 +101,9 @@
     if (rows) openRow.closeUnlisted(rows);
   });
 
-  const colours = $derived(routeColours(favorites.map((f) => f.routeGroup)));
+  const colours = $derived(
+    routeColours(favorites.stations.map((f) => f.routeGroup)),
+  );
 
   function directionAt(route: Route, row: FavoriteRow) {
     return directionOf(route, { ...row, fromStop: row.stopId });
@@ -117,13 +128,16 @@
   const OVERVIEW = "favorites";
 
   $effect(() => {
-    if (openRow.map || favorites.length === 0) {
+    if (openRow.map || favorites.stations.length === 0) {
       bus = openRow.map;
       return;
     }
     void drawnBuses;
     const shown = untrack(() => buses);
-    const framed = [...favorites.map((f) => f.at), ...shown.map((b) => b.at)];
+    const framed = [
+      ...favorites.stations.map((f) => f.at),
+      ...shown.map((b) => b.at),
+    ];
     const bounds = boundsOf(framed);
     bus = {
       lines: EMPTY,
@@ -136,9 +150,18 @@
     };
   });
 
+  function lostText(routeNo: string, where: "station" | "route"): string {
+    const place = where === "station" ? "這站" : "";
+    return `${place}找不到 ${routeNo}，可能已改線`;
+  }
+
   const stations = $derived.by(() => {
     const listed = (live.answer?.stations ?? []).map((station) => ({
       station,
+      lost: station.missing.map((m) => ({
+        ...m,
+        text: lostText(m.routeNo, "station"),
+      })),
       metres:
         rider.kind === "found"
           ? metresBetween({ from: rider.at, to: station.at })
@@ -146,6 +169,40 @@
     }));
     return listed.sort((a, b) => (a.metres ?? 0) - (b.metres ?? 0));
   });
+
+  const ROUTE_HINT = "點開看全線到站時間";
+
+  let listedGroups = $state<Set<RouteGroup> | null>(null);
+
+  $effect(() => {
+    if (favorites.routes.length === 0) return;
+    let current = true;
+    routes("poll").then(
+      (all) => {
+        if (current) listedGroups = new Set(all.map((r) => r.routeGroup));
+      },
+      () => {},
+    );
+    return () => {
+      current = false;
+    };
+  });
+
+  const savedRoutes = $derived(
+    favorites.routes.map((favorite) => ({
+      favorite,
+      destinations: favorite.destinations.map(toward).join(" · "),
+      lost:
+        listedGroups !== null && !listedGroups.has(favorite.routeGroup)
+          ? lostText(favorite.routeNo, "route")
+          : null,
+    })),
+  );
+
+  function openSavedRoute(e: MouseEvent, favorite: RouteFavorite): void {
+    e.preventDefault();
+    onopenroute(favorite);
+  }
 
   function checkOf(row: FavoriteRow): { check: Check; aging: string | null } {
     const found = checked[row.routeGroup];
@@ -164,7 +221,17 @@
   }
 </script>
 
-{#if favorites.length === 0}
+{#snippet lostRow(routeNo: string, text: string, onlost: () => void)}
+  <div class="tb-row missing">
+    <span class="tb-pill idle">{routeNo}</span>
+    <div class="tb-row-main">
+      <span class="tb-dest">{text}</span>
+    </div>
+    <button class="tb-btn" type="button" onclick={onlost}>移除</button>
+  </div>
+{/snippet}
+
+{#if favorites.stations.length === 0 && favorites.routes.length === 0}
   <div class="empty">
     <svg
       class="icon"
@@ -198,7 +265,34 @@
       onretry={() => live.retry()}
     />
   {/if}
-  {#each stations as { station, metres } (station.stopId)}
+  {#if savedRoutes.length > 0}
+    <div class="tb-section"><span class="ink">路線</span></div>
+  {/if}
+  {#each savedRoutes as { favorite, destinations, lost } (favorite.routeGroup)}
+    {#if lost}
+      {@render lostRow(favorite.routeNo, lost, () => onremoveroute(favorite))}
+    {:else}
+      <div class="tb-row saved-route">
+        <a
+          class="open-route"
+          href="#{favorite.routeGroup}"
+          onclick={(e) => openSavedRoute(e, favorite)}
+        >
+          <span class="tb-pill">{favorite.routeNo}</span>
+          <span class="tb-row-main">
+            <span class="tb-dest">{destinations}</span>
+            <span class="body-sm muted">{ROUTE_HINT}</span>
+          </span>
+        </a>
+        <Star
+          routeNo={favorite.routeNo}
+          starred={isRouteStarred(favorite.routeGroup)}
+          onclick={() => onremoveroute(favorite)}
+        />
+      </div>
+    {/if}
+  {/each}
+  {#each stations as { station, lost, metres } (station.stopId)}
     <a
       class="tb-section header"
       href="#{station.stopId}"
@@ -241,21 +335,10 @@
         />
       {/if}
     {/each}
-    {#each station.missing as lost (lost.routeGroup)}
-      <div class="tb-row missing">
-        <span class="tb-pill idle">{lost.routeNo}</span>
-        <div class="tb-row-main">
-          <span class="tb-dest">這站找不到 {lost.routeNo}，可能已改線</span>
-        </div>
-        <button
-          class="tb-btn"
-          type="button"
-          onclick={() =>
-            onremove({ station: station.stopId, routeGroup: lost.routeGroup })}
-        >
-          移除
-        </button>
-      </div>
+    {#each lost as { routeGroup, routeNo, text } (routeGroup)}
+      {@render lostRow(routeNo, text, () =>
+        onremove({ station: station.stopId, routeGroup }),
+      )}
     {/each}
   {/each}
 {/if}
@@ -291,6 +374,17 @@
   }
   .missing {
     align-items: center;
+  }
+  .saved-route {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .open-route {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
   }
   .idle {
     color: var(--idle);

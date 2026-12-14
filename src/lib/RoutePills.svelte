@@ -1,15 +1,15 @@
 <script lang="ts">
   import { commandErrorOf, routes } from "./api";
-  import type { StationFavorite, ListedRoute } from "./bindings/ipc";
+  import type { ListedRoute, RouteGroup } from "./bindings/ipc";
   import { recentRoutes } from "./recent";
   import { byNumber, folded } from "./routeNumbers";
   import SkeletonRows from "./SkeletonRows.svelte";
 
   let {
-    favorites,
+    saved,
     onroute,
   }: {
-    favorites: StationFavorite[];
+    saved: RouteGroup[];
     onroute: (route: ListedRoute) => void;
   } = $props();
 
@@ -34,7 +34,7 @@
       .sort(byNumber),
   );
   const usual = $derived.by(() => {
-    const groups = new Set([...recent, ...favorites.map((f) => f.routeGroup)]);
+    const groups = new Set([...recent, ...saved]);
     return [...groups].flatMap((g) =>
       matching.filter((r) => r.routeGroup === g),
     );

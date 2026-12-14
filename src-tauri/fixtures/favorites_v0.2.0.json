@@ -1,0 +1,63 @@
+[
+  {
+    "station": "13209",
+    "stationName": "復興中正路口(桃園火車站)",
+    "at": {
+      "lat": 24.990577,
+      "lon": 121.313636
+    },
+    "routeGroup": "LHY50651,LHY50652",
+    "routeNo": "5065",
+    "directions": [
+      {
+        "routeId": "LHY50652",
+        "stopId": "10",
+        "letter": "B",
+        "destination": "桃客總站"
+      },
+      {
+        "routeId": "LHY50651",
+        "stopId": "9",
+        "letter": "A",
+        "destination": "體育大學行政教學大樓"
+      }
+    ]
+  },
+  {
+    "station": "13209",
+    "stationName": "復興中正路口(桃園火車站)",
+    "at": {
+      "lat": 24.990577,
+      "lon": 121.313636
+    },
+    "routeGroup": "LHY1301",
+    "routeNo": "130",
+    "directions": [
+      {
+        "routeId": "LHY1301",
+        "leg": "back",
+        "stopId": "3490",
+        "letter": "B",
+        "destination": "桃園"
+      }
+    ]
+  },
+  {
+    "station": "4856",
+    "stationName": "東山里",
+    "at": {
+      "lat": 24.97,
+      "lon": 121.26
+    },
+    "routeGroup": "LHY30101,LHY30102",
+    "routeNo": "1",
+    "directions": [
+      {
+        "routeId": "LHY30101",
+        "stopId": "4856",
+        "letter": null,
+        "destination": "中壢分局"
+      }
+    ]
+  }
+]

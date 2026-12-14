@@ -11,11 +11,13 @@
   import MainNav, { TAB_NAMES, type Tab } from "./lib/MainNav.svelte";
   import {
     addFavorite,
+    addRouteFavorite,
     answeredAtMs,
     commandErrorOf,
     favorites,
     nearby,
     removeFavorite,
+    removeRouteFavorite,
     route as fetchRoute,
     stations,
   } from "./lib/api";
@@ -23,14 +25,16 @@
     CommandError,
     DirectionKey,
     FailureKind,
-    StationFavorite,
     FavoriteDirection,
+    Favorites,
+    StationFavorite,
     ListedStation,
     Nearby,
     Point,
     PoleId,
     Priority,
     Route,
+    RouteGroup,
     RouteStop,
     Station,
     StopId,
@@ -182,8 +186,9 @@
       elapsedS: waitLive.elapsedS,
     };
   });
-  let saved = $state<StationFavorite[]>([]);
+  let saved = $state<Favorites>({ stations: [], routes: [] });
   let favoritesError = $state<string | null>(null);
+  let routeStarError = $state<string | null>(null);
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
   let nearbyPoller: Poller | undefined;
@@ -337,6 +342,7 @@
   function openRoute(target: RouteTarget): void {
     rememberRoute(target.routeGroup);
     cover("route");
+    routeStarError = null;
     route = target;
     routeShown = null;
     leave("pickedStop");
@@ -363,6 +369,7 @@
 
   function clearRoute(): void {
     leave("timetable");
+    routeStarError = null;
     route = null;
     routeShown = null;
     routeMap = null;
@@ -509,7 +516,7 @@
   type SavedStar = { favorite: StationFavorite; direction: FavoriteDirection };
 
   function savedAt(target: StarTarget): SavedStar | undefined {
-    for (const favorite of saved) {
+    for (const favorite of saved.stations) {
       if (favorite.routeGroup !== target.routeGroup) continue;
       const direction = favorite.directions.find(
         (d) => isSavedFor(d, target) && d.stopId === target.stopId,
@@ -529,18 +536,22 @@
     return starsInFlight.get(starKey(target)) ?? savedAt(target) !== undefined;
   }
 
-  async function changeFavorites(
-    change: Promise<StationFavorite[]>,
-  ): Promise<void> {
+  async function savedChange(
+    change: Promise<Favorites>,
+  ): Promise<string | null> {
     try {
       saved = await change;
-      favoritesError = null;
+      return null;
     } catch (err) {
-      favoritesError = commandErrorOf(err).message;
+      return commandErrorOf(err).message;
     }
   }
 
-  function starChange(target: StarTarget): Promise<StationFavorite[]> {
+  async function changeFavorites(change: Promise<Favorites>): Promise<void> {
+    favoritesError = await savedChange(change);
+  }
+
+  function starChange(target: StarTarget): Promise<Favorites> {
     const found = savedAt(target);
     if (!found) {
       const { stopId, routeGroup: group, routeId, leg } = target;
@@ -563,10 +574,54 @@
     });
   }
 
+  const routeStarsInFlight = new SvelteMap<RouteGroup, boolean>();
+
+  function isRouteSaved(group: RouteGroup): boolean {
+    return saved.routes.some((r) => r.routeGroup === group);
+  }
+
+  function isRouteStarred(group: RouteGroup): boolean {
+    return routeStarsInFlight.get(group) ?? isRouteSaved(group);
+  }
+
+  function toggleRouteStar(target: RouteTarget, shown: Route): void {
+    const { routeGroup, routeNo } = target;
+    if (isRouteSaved(routeGroup)) {
+      unstarRoute(routeGroup);
+      return;
+    }
+    if (routeStarsInFlight.has(routeGroup)) return;
+    routeStarsInFlight.set(routeGroup, true);
+    const routeId = shown.directions[0]?.routeId ?? target.routeId;
+    const destinations = shown.directions.map((d) => d.destination);
+    const favorite = { routeGroup, routeId, routeNo, destinations };
+    void changeRouteStar(routeGroup, addRouteFavorite(favorite));
+  }
+
+  function unstarRoute(group: RouteGroup): void {
+    if (routeStarsInFlight.has(group)) return;
+    routeStarsInFlight.set(group, false);
+    void changeRouteStar(group, removeRouteFavorite(group));
+  }
+
+  async function changeRouteStar(
+    group: RouteGroup,
+    change: Promise<Favorites>,
+  ): Promise<void> {
+    const failure = await savedChange(change);
+    routeStarsInFlight.delete(group);
+    if (route?.routeGroup === group) routeStarError = failure;
+    else favoritesError = failure;
+  }
+
+  const savedGroups = $derived(
+    [...saved.stations, ...saved.routes].map((f) => f.routeGroup),
+  );
+
   function removeMissing(
     lost: Pick<StationFavorite, "station" | "routeGroup">,
   ): void {
-    const found = saved.find(
+    const found = saved.stations.find(
       (f) => f.station === lost.station && f.routeGroup === lost.routeGroup,
     );
     if (!found) return;
@@ -632,11 +687,12 @@
       async (list) => {
         if (!current) return;
         saved = list;
-        if (list.length === 0) {
+        if (list.stations.length === 0 && list.routes.length === 0) {
           tab ??= "nearby";
           return;
         }
         tab ??= "favorites";
+        if (list.stations.length === 0) return;
         pendingLocate = null;
         const found = await locate("ifNew");
         if (current) placeFix(found);
@@ -676,8 +732,11 @@
   });
 
   const favoriteStations: ListedStation[] = $derived(
-    saved
-      .filter((f, i) => saved.findIndex((g) => g.station === f.station) === i)
+    saved.stations
+      .filter(
+        (f, i) =>
+          saved.stations.findIndex((g) => g.station === f.station) === i,
+      )
       .map((f) => ({ name: f.stationName, stopId: f.station, at: f.at })),
   );
 
@@ -852,12 +911,15 @@
 
 {#snippet routeHead()}
   {#if route}
+    {@const target = route}
     <RouteHead
       route={routeShown}
       target={route}
       onselect={showDirection}
       {layout}
       onback={() => close("route")}
+      starred={isRouteStarred(target.routeGroup)}
+      onstar={(shown) => toggleRouteStar(target, shown)}
     />
   {/if}
 {/snippet}
@@ -904,6 +966,9 @@
     {#if layout === "desktop"}
       {@render routeHead()}
     {/if}
+    {#if routeStarError}
+      <p class="body-sm message">{routeStarError}</p>
+    {/if}
     <RouteView
       target={route}
       bind:shown={routeShown}
@@ -932,6 +997,9 @@
             fromStop: stopId,
           })}
         onremove={removeMissing}
+        onopenroute={openListedRoute}
+        onremoveroute={({ routeGroup }) => unstarRoute(routeGroup)}
+        {isRouteStarred}
         {isStarred}
         onstar={toggleStar}
         onnearby={() => showTab("nearby")}
@@ -965,7 +1033,7 @@
         />
       {/if}
     {:else if openStation === null && tab === "wait"}
-      <RoutePills favorites={saved} onroute={openListedRoute} />
+      <RoutePills saved={savedGroups} onroute={openListedRoute} />
     {:else if openStation === null}
       <SkeletonRows />
     {:else}

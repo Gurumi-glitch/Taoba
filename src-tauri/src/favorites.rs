@@ -2,10 +2,16 @@ use crate::{
     device_cache,
     domain::{
         DirectionKey,
+        Favorites,
+        RouteFavorite,
         RouteGroup,
         StationFavorite,
         StopId, //
     }, //
+};
+use serde::{
+    Deserialize,
+    Serialize, //
 };
 use std::{
     io::ErrorKind,
@@ -31,43 +37,53 @@ pub enum Error {
     NotSaved,
     #[error("這個站沒有這條路線")]
     NotAtStation,
+    #[error("這條路線無法加入最愛")]
+    MalformedRoute,
 }
 
-pub struct Favorites {
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Entry {
+    Station(StationFavorite),
+    Route(RouteFavorite),
+}
+
+pub struct Store {
     file: Arc<Mutex<PathBuf>>,
 }
 
-impl Favorites {
+impl Store {
     pub fn new(dir: &Path) -> Self {
-        Favorites {
+        Store {
             file: Arc::new(Mutex::new(dir.join(FILE))),
         }
     }
 
-    pub async fn list(&self) -> Result<Vec<StationFavorite>, Error> {
+    pub async fn list(&self) -> Result<Favorites, Error> {
         self.change(|_| false).await
     }
 
-    pub async fn add(&self, favorite: StationFavorite) -> Result<Vec<StationFavorite>, Error> {
-        self.change(move |list| {
-            let Some(saved) = list
+    pub async fn add(&self, favorite: StationFavorite) -> Result<Favorites, Error> {
+        self.change(move |saved| {
+            let list = &mut saved.stations;
+            let Some(found) = list
                 .iter_mut()
                 .find(|f| f.station == favorite.station && f.route_group == favorite.route_group)
             else {
                 list.push(favorite);
                 return true;
             };
-            let before = saved.directions.len();
+            let before = found.directions.len();
             for direction in favorite.directions {
-                if !saved
+                if !found
                     .directions
                     .iter()
                     .any(|d| d.route_id == direction.route_id && d.leg == direction.leg)
                 {
-                    saved.directions.push(direction);
+                    found.directions.push(direction);
                 }
             }
-            saved.directions.len() != before
+            found.directions.len() != before
         })
         .await
     }
@@ -77,8 +93,9 @@ impl Favorites {
         station: StopId,
         group: RouteGroup,
         directions: Vec<DirectionKey>,
-    ) -> Result<Vec<StationFavorite>, Error> {
-        self.change(move |list| {
+    ) -> Result<Favorites, Error> {
+        self.change(move |saved| {
+            let list = &mut saved.stations;
             let before: usize = list.iter().map(|f| f.directions.len()).sum();
             for favorite in list.iter_mut() {
                 if favorite.station == station && favorite.route_group == group {
@@ -93,18 +110,45 @@ impl Favorites {
         .await
     }
 
+    pub async fn add_route(&self, favorite: RouteFavorite) -> Result<Favorites, Error> {
+        if !names_its_route(&favorite) {
+            return Err(Error::MalformedRoute);
+        }
+        self.change(move |saved| {
+            if saved
+                .routes
+                .iter()
+                .any(|r| r.route_group == favorite.route_group)
+            {
+                return false;
+            }
+            saved.routes.push(favorite);
+            true
+        })
+        .await
+    }
+
+    pub async fn remove_route(&self, group: RouteGroup) -> Result<Favorites, Error> {
+        self.change(move |saved| {
+            let before = saved.routes.len();
+            saved.routes.retain(|r| r.route_group != group);
+            saved.routes.len() != before
+        })
+        .await
+    }
+
     async fn change(
         &self,
-        edit: impl FnOnce(&mut Vec<StationFavorite>) -> bool + Send + 'static,
-    ) -> Result<Vec<StationFavorite>, Error> {
+        edit: impl FnOnce(&mut Favorites) -> bool + Send + 'static,
+    ) -> Result<Favorites, Error> {
         let file = Arc::clone(&self.file);
         let job = move || {
             let path = file.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut list = read(&path)?;
-            if edit(&mut list) {
-                write(&path, &list)?;
+            let mut saved = read(&path)?;
+            if edit(&mut saved) {
+                write(&path, &saved)?;
             }
-            Ok(list)
+            Ok(saved)
         };
         tauri::async_runtime::spawn_blocking(job)
             .await
@@ -115,27 +159,145 @@ impl Favorites {
     }
 }
 
-fn read(path: &Path) -> Result<Vec<StationFavorite>, Error> {
+fn names_its_route(favorite: &RouteFavorite) -> bool {
+    let in_group = favorite
+        .route_group
+        .0
+        .split(',')
+        .any(|id| id == favorite.route_id.0);
+    let named = |text: &String| !text.trim().is_empty();
+    in_group
+        && named(&favorite.route_no)
+        && !favorite.destinations.is_empty()
+        && favorite.destinations.iter().all(named)
+}
+
+fn read(path: &Path) -> Result<Favorites, Error> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Favorites::default()),
         Err(err) => {
             tracing::warn!("{}: {err}", path.display());
             return Err(Error::Unreadable);
         }
     };
-    serde_json::from_slice(&bytes).map_err(|err| {
+    let entries: Vec<Entry> = serde_json::from_slice(&bytes).map_err(|err| {
         tracing::warn!("{}: {err}", path.display());
         Error::Unreadable
-    })
+    })?;
+    let mut saved = Favorites::default();
+    for entry in entries {
+        match entry {
+            Entry::Station(favorite) => saved.stations.push(favorite),
+            Entry::Route(favorite) => saved.routes.push(favorite),
+        }
+    }
+    Ok(saved)
 }
 
-fn write(path: &Path, list: &[StationFavorite]) -> Result<(), Error> {
-    let result = serde_json::to_vec_pretty(list)
+fn write(path: &Path, saved: &Favorites) -> Result<(), Error> {
+    let stations = saved.stations.iter().cloned().map(Entry::Station);
+    let routes = saved.routes.iter().cloned().map(Entry::Route);
+    let entries: Vec<Entry> = stations.chain(routes).collect();
+    let result = serde_json::to_vec_pretty(&entries)
         .map_err(std::io::Error::other)
         .and_then(|bytes| device_cache::replace(path, &bytes));
     result.map_err(|err| {
         tracing::warn!("{}: {err}", path.display());
         Error::NotSaved
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{
+        RouteFavorite,
+        RouteId, //
+    };
+    use serde_json::{
+        Value,
+        json, //
+    };
+    use tempfile::TempDir;
+
+    const V0_2_0_FILE: &str = include_str!("../fixtures/favorites_v0.2.0.json");
+
+    fn store_with(text: &str) -> (TempDir, Store) {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join(FILE), text).unwrap();
+        let store = Store::new(dir.path());
+        (dir, store)
+    }
+
+    fn on_disk(dir: &TempDir) -> String {
+        std::fs::read_to_string(dir.path().join(FILE)).unwrap()
+    }
+
+    fn route_2003() -> RouteFavorite {
+        RouteFavorite {
+            route_group: RouteGroup("TYB20031,TYB20032".to_owned()),
+            route_id: RouteId("TYB20031".to_owned()),
+            route_no: "2003".to_owned(),
+            destinations: vec!["桃園區".to_owned(), "桃園市龜山區".to_owned()],
+        }
+    }
+
+    fn v0_2_0_entries() -> Vec<Value> {
+        serde_json::from_str(V0_2_0_FILE).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_file_written_by_v0_2_0_loads_unchanged() {
+        let (dir, store) = store_with(V0_2_0_FILE);
+
+        let saved = store.list().await.unwrap();
+
+        let stations = serde_json::to_value(&saved.stations).unwrap();
+        assert_eq!(stations, Value::Array(v0_2_0_entries()));
+        assert_eq!(saved.routes, []);
+        assert_eq!(on_disk(&dir), V0_2_0_FILE);
+    }
+
+    #[tokio::test]
+    async fn a_route_favorite_is_written_after_the_station_favorites_as_they_were() {
+        let (dir, store) = store_with(V0_2_0_FILE);
+
+        store.add_route(route_2003()).await.unwrap();
+
+        let mut expected = v0_2_0_entries();
+        expected.push(json!({
+            "routeGroup": "TYB20031,TYB20032",
+            "routeId": "TYB20031",
+            "routeNo": "2003",
+            "destinations": ["桃園區", "桃園市龜山區"],
+        }));
+        let written: Value = serde_json::from_str(&on_disk(&dir)).unwrap();
+        assert_eq!(written, Value::Array(expected));
+        let reloaded = Store::new(dir.path()).list().await.unwrap();
+        assert_eq!(reloaded.routes, [route_2003()]);
+        assert_eq!(reloaded.stations.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_route_saved_twice_is_kept_once() {
+        let (_dir, store) = store_with("[]");
+
+        store.add_route(route_2003()).await.unwrap();
+        let saved = store.add_route(route_2003()).await.unwrap();
+
+        assert_eq!(saved.routes, [route_2003()]);
+    }
+
+    #[tokio::test]
+    async fn removing_a_route_favorite_keeps_the_station_favorites() {
+        let (dir, store) = store_with(V0_2_0_FILE);
+        store.add_route(route_2003()).await.unwrap();
+
+        let left = store.remove_route(route_2003().route_group).await.unwrap();
+
+        assert_eq!(left.routes, []);
+        let written: Value = serde_json::from_str(&on_disk(&dir)).unwrap();
+        assert_eq!(written, Value::Array(v0_2_0_entries()));
+    }
 }
