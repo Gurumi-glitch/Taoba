@@ -7,9 +7,13 @@ says why it exists.
 
 ## Request
 
-`POST /api/report` with JSON `{ "text", "version", "screen" }`. `text` is not
-blank and at most 4000 characters. `version` and `screen` are not blank and
-at most 64 characters, and `version` is a semantic version such as `0.1.0`.
+`POST /api/report` with JSON `{ "text", "version", "screen", "kind",
+"model" }`. `text` is not blank and at most 4000 characters. `version` and
+`screen` are not blank and at most 64 characters, and `version` is a semantic
+version such as `0.1.0`. `kind` is `problem` or `suggestion`; a body without
+it is a problem, as released apps send none. `model` is the phone model the
+rider typed, a string of at most 64 characters; a blank or missing `model`
+means none.
 
 The limits come in pairs that must match, one on each side:
 
@@ -24,7 +28,12 @@ brackets turned into full-width ＜ ＞, so the text cannot close the wrapper.
 Other `<` in the text, as in `<5分`, stays as typed. Invisible format characters (Unicode `Cf`, such as zero-width spaces) are
 removed first, so they cannot hide a tag. The screen name, which sits outside
 the wrapper, becomes one plain line: format characters removed, control
-characters turned into spaces, and every `<` `>` made full-width.
+characters turned into spaces, and every `<` `>` made full-width. The phone
+model is cleaned the same way.
+
+The subject is `桃吧 問題回報` or `桃吧 功能建議`. The line after the wrapper
+names the app version, the kind, the phone model when there is one, and the
+screen.
 
 | Answer | When |
 |---|---|

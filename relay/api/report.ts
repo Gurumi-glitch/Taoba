@@ -5,13 +5,20 @@ const HIDDEN_FORMAT = /\p{Cf}/gu;
 const CONTROL_RUN = /\p{Cc}+/gu;
 const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const RESEND_EMAILS_URL = "https://api.resend.com/emails";
-const SUBJECT = "桃吧 問題回報";
+const KIND_NAMES = { problem: "問題回報", suggestion: "功能建議" } as const;
 const BAD_REQUEST = 400;
 const METHOD_NOT_ALLOWED = 405;
 const NOT_CONFIGURED = 500;
 const BAD_GATEWAY = 502;
 
-export type Report = { text: string; version: string; screen: string };
+export type Kind = keyof typeof KIND_NAMES;
+export type Report = {
+  text: string;
+  version: string;
+  screen: string;
+  kind: Kind;
+  model: string | null;
+};
 export type Email = { from: string; to: string; subject: string; text: string };
 
 function charCount(s: string): number {
@@ -26,6 +33,21 @@ function isShortText(value: unknown): value is string {
   );
 }
 
+function isKind(value: unknown): value is Kind {
+  return typeof value === "string" && Object.hasOwn(KIND_NAMES, value);
+}
+
+function kindOf(body: object): Kind | null {
+  if (!("kind" in body)) return "problem";
+  return isKind(body.kind) ? body.kind : null;
+}
+
+function isModel(value: unknown): value is string {
+  return (
+    typeof value === "string" && (value.trim() === "" || isShortText(value))
+  );
+}
+
 export function parseReport(body: unknown): Report | null {
   if (typeof body !== "object" || body === null) return null;
   if (!("text" in body) || !("version" in body) || !("screen" in body)) {
@@ -36,7 +58,11 @@ export function parseReport(body: unknown): Report | null {
   if (charCount(text) > TEXT_MAX_CHARS) return null;
   if (!isShortText(version) || !SEMVER.test(version)) return null;
   if (!isShortText(screen)) return null;
-  return { text, version, screen };
+  const kind = kindOf(body);
+  const model = "model" in body ? body.model : "";
+  if (kind === null || !isModel(model)) return null;
+  const typed = model.trim() === "" ? null : model;
+  return { text, version, screen, kind, model: typed };
 }
 
 function withoutIssueTags(text: string): string {
@@ -60,12 +86,13 @@ export function reportEmail({
   domain: string;
   to: string;
 }): Email {
-  const { text, version, screen } = report;
+  const { text, version, screen, kind, model } = report;
+  const phone = model === null ? "" : ` · 手機型號「${plainLine(model)}」`;
   return {
     from: `桃吧回報 <report@${domain}>`,
     to,
-    subject: SUBJECT,
-    text: `<issue>\n${withoutIssueTags(text)}\n</issue>\n\n桃吧 ${version} · 從「${plainLine(screen)}」回報`,
+    subject: `桃吧 ${KIND_NAMES[kind]}`,
+    text: `<issue>\n${withoutIssueTags(text)}\n</issue>\n\n桃吧 ${version} · ${KIND_NAMES[kind]}${phone} · 從「${plainLine(screen)}」回報`,
   };
 }
 
