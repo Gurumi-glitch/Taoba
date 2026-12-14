@@ -5,7 +5,7 @@ import type {
   DirectionKey,
   Evidence,
   FailureKind,
-  Favorite,
+  StationFavorite,
   FavoriteTimes,
   ListedRoute,
   ListedStation,
@@ -69,24 +69,24 @@ export function routes(priority: Priority): Promise<ListedRoute[]> {
   return invoke<ListedRoute[]>("routes", { priority });
 }
 
-export function favorites(): Promise<Favorite[]> {
-  return invoke<Favorite[]>("favorites");
+export function favorites(): Promise<StationFavorite[]> {
+  return invoke<StationFavorite[]>("favorites");
 }
 
 export function addFavorite(target: {
   stopId: StopId;
   group: RouteGroup;
   direction: DirectionKey;
-}): Promise<Favorite[]> {
-  return invoke<Favorite[]>("add_favorite", target);
+}): Promise<StationFavorite[]> {
+  return invoke<StationFavorite[]>("add_favorite", target);
 }
 
 export function removeFavorite(target: {
   station: StopId;
   group: RouteGroup;
   directions: DirectionKey[];
-}): Promise<Favorite[]> {
-  return invoke<Favorite[]>("remove_favorite", target);
+}): Promise<StationFavorite[]> {
+  return invoke<StationFavorite[]>("remove_favorite", target);
 }
 
 export function favoriteTimes(priority: Priority): Promise<FavoriteTimes> {

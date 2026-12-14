@@ -610,7 +610,7 @@ test("a route opened from a Stop centres that Stop and frames the two nearest bu
   ]);
 });
 
-test("the Map shows the two buses nearest before a Favorite, in its colour", () => {
+test("the Map shows the two buses nearest before a StationFavorite, in its colour", () => {
   const buses = approachingBuses({
     direction: line,
     stopId: "s3",
@@ -639,7 +639,7 @@ test("a bus whose position is over 60 s old is drawn grey, not in its colour", (
   expect([bus?.old, bus?.colour]).toEqual([true, null]);
 });
 
-test("a bus already past the Favorite or with a stale position is left off", () => {
+test("a bus already past the StationFavorite or with a stale position is left off", () => {
   const stale: Direction = {
     ...line,
     vehicles: [on("near", 2, 301), on("next", 1, 0), on("past", 3, 0)],

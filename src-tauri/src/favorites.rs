@@ -2,8 +2,8 @@ use crate::{
     device_cache,
     domain::{
         DirectionKey,
-        Favorite,
         RouteGroup,
+        StationFavorite,
         StopId, //
     }, //
 };
@@ -44,11 +44,11 @@ impl Favorites {
         }
     }
 
-    pub async fn list(&self) -> Result<Vec<Favorite>, Error> {
+    pub async fn list(&self) -> Result<Vec<StationFavorite>, Error> {
         self.change(|_| false).await
     }
 
-    pub async fn add(&self, favorite: Favorite) -> Result<Vec<Favorite>, Error> {
+    pub async fn add(&self, favorite: StationFavorite) -> Result<Vec<StationFavorite>, Error> {
         self.change(move |list| {
             let Some(saved) = list
                 .iter_mut()
@@ -77,7 +77,7 @@ impl Favorites {
         station: StopId,
         group: RouteGroup,
         directions: Vec<DirectionKey>,
-    ) -> Result<Vec<Favorite>, Error> {
+    ) -> Result<Vec<StationFavorite>, Error> {
         self.change(move |list| {
             let before: usize = list.iter().map(|f| f.directions.len()).sum();
             for favorite in list.iter_mut() {
@@ -95,8 +95,8 @@ impl Favorites {
 
     async fn change(
         &self,
-        edit: impl FnOnce(&mut Vec<Favorite>) -> bool + Send + 'static,
-    ) -> Result<Vec<Favorite>, Error> {
+        edit: impl FnOnce(&mut Vec<StationFavorite>) -> bool + Send + 'static,
+    ) -> Result<Vec<StationFavorite>, Error> {
         let file = Arc::clone(&self.file);
         let job = move || {
             let path = file.lock().unwrap_or_else(PoisonError::into_inner);
@@ -115,7 +115,7 @@ impl Favorites {
     }
 }
 
-fn read(path: &Path) -> Result<Vec<Favorite>, Error> {
+fn read(path: &Path) -> Result<Vec<StationFavorite>, Error> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -130,7 +130,7 @@ fn read(path: &Path) -> Result<Vec<Favorite>, Error> {
     })
 }
 
-fn write(path: &Path, list: &[Favorite]) -> Result<(), Error> {
+fn write(path: &Path, list: &[StationFavorite]) -> Result<(), Error> {
     let result = serde_json::to_vec_pretty(list)
         .map_err(std::io::Error::other)
         .and_then(|bytes| device_cache::replace(path, &bytes));

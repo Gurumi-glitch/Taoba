@@ -4,7 +4,6 @@ use crate::{
     domain::{
         DirectionKey,
         Evidence,
-        Favorite,
         FavoriteDirection,
         FavoriteTimes,
         ListedRoute,
@@ -17,6 +16,7 @@ use crate::{
         RouteLine,
         SiteDate,
         Station,
+        StationFavorite,
         StopId,
         Timetable,
         favorite_stations, //
@@ -145,7 +145,7 @@ pub async fn send_report<R: tauri::Runtime>(
 #[tauri::command]
 pub async fn favorites(
     favorites: tauri::State<'_, Favorites>,
-) -> Result<Vec<Favorite>, CommandError> {
+) -> Result<Vec<StationFavorite>, CommandError> {
     Ok(favorites.list().await?)
 }
 
@@ -156,7 +156,7 @@ pub async fn add_favorite(
     stop_id: StopId,
     group: RouteGroup,
     direction: DirectionKey,
-) -> Result<Vec<Favorite>, CommandError> {
+) -> Result<Vec<StationFavorite>, CommandError> {
     let station = ebus.stop_arrivals(&stop_id, Purpose::Tap).await?;
     let favorite = station
         .favorite(&group, &direction)
@@ -170,7 +170,7 @@ pub async fn remove_favorite(
     station: StopId,
     group: RouteGroup,
     directions: Vec<DirectionKey>,
-) -> Result<Vec<Favorite>, CommandError> {
+) -> Result<Vec<StationFavorite>, CommandError> {
     Ok(favorites.remove(station, group, directions).await?)
 }
 

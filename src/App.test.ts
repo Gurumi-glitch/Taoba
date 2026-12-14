@@ -16,7 +16,7 @@ import type {
   CommandError,
   Eta,
   Evidence,
-  Favorite,
+  StationFavorite,
   ListedRoute,
   ListedStation,
   Nearby,
@@ -200,7 +200,7 @@ let sent: { cmd: string; args: unknown }[] = [];
 let fixGate: Promise<void> = Promise.resolve();
 let fixAt: Point = RIDER;
 
-const T105_AT_13209: Favorite = {
+const T105_AT_13209: StationFavorite = {
   station: "13209",
   stationName: "復興中正路口(桃園火車站)",
   at: { lat: 24.990577, lon: 121.313636 },
@@ -229,7 +229,7 @@ const EVIDENCE_T105: Evidence = {
   ageS: 0,
 };
 
-let saved: Favorite[] = [];
+let saved: StationFavorite[] = [];
 let favoriteGate: Promise<void> = Promise.resolve();
 let starChangeFailure: unknown = null;
 let favoritesLoadFailure: unknown = null;

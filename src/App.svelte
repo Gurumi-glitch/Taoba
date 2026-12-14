@@ -23,7 +23,7 @@
     CommandError,
     DirectionKey,
     FailureKind,
-    Favorite,
+    StationFavorite,
     FavoriteDirection,
     ListedStation,
     Nearby,
@@ -182,7 +182,7 @@
       elapsedS: waitLive.elapsedS,
     };
   });
-  let saved = $state<Favorite[]>([]);
+  let saved = $state<StationFavorite[]>([]);
   let favoritesError = $state<string | null>(null);
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
@@ -498,7 +498,7 @@
     if (e.key === "Enter" && !e.isComposing) e.currentTarget.blur();
   }
 
-  type SavedStar = { favorite: Favorite; direction: FavoriteDirection };
+  type SavedStar = { favorite: StationFavorite; direction: FavoriteDirection };
 
   function savedAt(target: StarTarget): SavedStar | undefined {
     for (const favorite of saved) {
@@ -521,7 +521,9 @@
     return starsInFlight.get(starKey(target)) ?? savedAt(target) !== undefined;
   }
 
-  async function changeFavorites(change: Promise<Favorite[]>): Promise<void> {
+  async function changeFavorites(
+    change: Promise<StationFavorite[]>,
+  ): Promise<void> {
     try {
       saved = await change;
       favoritesError = null;
@@ -530,7 +532,7 @@
     }
   }
 
-  function starChange(target: StarTarget): Promise<Favorite[]> {
+  function starChange(target: StarTarget): Promise<StationFavorite[]> {
     const found = savedAt(target);
     if (!found) {
       const { stopId, routeGroup: group, routeId, leg } = target;
@@ -553,7 +555,9 @@
     });
   }
 
-  function removeMissing(lost: Pick<Favorite, "station" | "routeGroup">): void {
+  function removeMissing(
+    lost: Pick<StationFavorite, "station" | "routeGroup">,
+  ): void {
     const found = saved.find(
       (f) => f.station === lost.station && f.routeGroup === lost.routeGroup,
     );

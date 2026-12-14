@@ -383,7 +383,11 @@ impl Station {
         self.rows.sort_by_key(|row| row.eta.order());
     }
 
-    pub fn favorite(&self, group: &RouteGroup, direction: &DirectionKey) -> Option<Favorite> {
+    pub fn favorite(
+        &self,
+        group: &RouteGroup,
+        direction: &DirectionKey,
+    ) -> Option<StationFavorite> {
         let row = self
             .rows
             .iter()
@@ -399,7 +403,7 @@ impl Station {
                 .and_then(|p| p.letter),
             destination: row.destination.clone(),
         };
-        Some(Favorite {
+        Some(StationFavorite {
             station: self.stop_id.clone(),
             station_name: self.name.clone(),
             at: self.position,
@@ -413,7 +417,7 @@ impl Station {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export, export_to = "ipc.ts")]
-pub struct Favorite {
+pub struct StationFavorite {
     pub station: StopId,
     pub station_name: String,
     pub at: Point,
@@ -487,7 +491,7 @@ pub struct MissingRoute {
 }
 
 pub fn favorite_stations(
-    favorites: &[Favorite],
+    favorites: &[StationFavorite],
     times: impl IntoIterator<Item = Option<Eta>>,
 ) -> Vec<FavoriteStation> {
     let mut times = times.into_iter();
@@ -530,7 +534,7 @@ pub fn favorite_stations(
 }
 
 impl FavoriteRow {
-    fn new(favorite: &Favorite, direction: &FavoriteDirection, eta: Eta) -> Self {
+    fn new(favorite: &StationFavorite, direction: &FavoriteDirection, eta: Eta) -> Self {
         FavoriteRow {
             route_id: direction.route_id.clone(),
             leg: direction.leg,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { commandErrorOf, routes } from "./api";
-  import type { Favorite, ListedRoute } from "./bindings/ipc";
+  import type { StationFavorite, ListedRoute } from "./bindings/ipc";
   import { recentRoutes } from "./recent";
   import { byNumber, folded } from "./routeNumbers";
   import SkeletonRows from "./SkeletonRows.svelte";
@@ -9,7 +9,7 @@
     favorites,
     onroute,
   }: {
-    favorites: Favorite[];
+    favorites: StationFavorite[];
     onroute: (route: ListedRoute) => void;
   } = $props();
 

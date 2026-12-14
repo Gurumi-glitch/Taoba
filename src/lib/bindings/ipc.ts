@@ -24,8 +24,6 @@ export type Evidence = { check: Check, vehicle: BackingVehicle | null, history: 
 
 export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation" | "invalid";
 
-export type Favorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
-
 export type FavoriteDirection = { routeId: RouteId, leg?: Leg, stopId: StopId, letter: string | null, destination: string, };
 
 export type FavoriteRow = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo: string, destination: string, stopId: StopId, letter: string | null, eta: Eta, tripChangesKnown: boolean, };
@@ -73,6 +71,8 @@ export type Row = { routeId: RouteId, leg?: Leg, routeGroup: RouteGroup, routeNo
 export type Slip = { times: number, minutes: number, };
 
 export type Station = { stopId: StopId, name: string, position: Point, poles: Array<Pole>, rows: Array<Row>, ageS: number, };
+
+export type StationFavorite = { station: StopId, stationName: string, at: Point, routeGroup: RouteGroup, routeNo: string, directions: Array<FavoriteDirection>, };
 
 export type StopId = string;
 

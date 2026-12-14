@@ -3,7 +3,7 @@
   import { answeredAtMs, checkRoute, favoriteTimes } from "./api";
   import type {
     Check,
-    Favorite,
+    StationFavorite,
     FavoriteRow,
     FavoriteTimes,
     Route,
@@ -45,11 +45,13 @@
     onstar,
     bus = $bindable(null),
   }: {
-    favorites: Favorite[];
+    favorites: StationFavorite[];
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onroute: (row: RowData) => void;
-    onremove: (favorite: Pick<Favorite, "station" | "routeGroup">) => void;
+    onremove: (
+      favorite: Pick<StationFavorite, "station" | "routeGroup">,
+    ) => void;
     onnearby: () => void;
     isStarred: (target: StarTarget) => boolean;
     onstar: (target: StarTarget) => void;

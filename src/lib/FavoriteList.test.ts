@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
   Check,
   Evidence,
-  Favorite,
+  StationFavorite,
   FavoriteRow,
   FavoriteStation,
   Route,
@@ -14,7 +14,7 @@ import FavoriteList from "./FavoriteList.svelte";
 import type { Rider } from "./location";
 import type { RouteMap } from "./routeMap";
 
-const SAVED: Favorite[] = [
+const SAVED: StationFavorite[] = [
   {
     station: "4856",
     stationName: "東山里",
