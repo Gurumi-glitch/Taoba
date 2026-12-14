@@ -21,6 +21,7 @@ The limits come in pairs that must match, one on each side:
 |---|---|---|
 | `TEXT_MAX_CHARS` 4000 | `TEXT_MAX_CHARS` | Refuses longer text; the form's field takes no more |
 | `FIELD_MAX_CHARS` 64 | `SCREEN_MAX_CHARS` | Cuts a longer screen name to 64 characters |
+| `FIELD_MAX_CHARS` 64 | `MODEL_MAX_CHARS` | Refuses a longer phone model; the form's field takes no more |
 
 The email puts the rider's text between `<issue>` and `</issue>`. Any
 `<issue>` or `</issue>` tag inside the text, in any case, has its angle
