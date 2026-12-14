@@ -343,6 +343,14 @@
     void restore({ sheet: "half", scrollTop: 0 });
   }
 
+  function openListedRoute({
+    routeGroup,
+    routeId,
+    routeNo,
+  }: Pick<RouteTarget, "routeGroup" | "routeId" | "routeNo">): void {
+    openRoute({ routeGroup, routeId, routeNo, backTo });
+  }
+
   function openTimetable(opened: OpenedTimetable): void {
     cover("timetable");
     timetable = opened;
@@ -869,10 +877,7 @@
   {#if showSearch}
     <SearchResults
       {query}
-      onroute={({ routeGroup, routeId, routeNo }) =>
-        openFromSearch(() =>
-          openRoute({ routeGroup, routeId, routeNo, backTo }),
-        )}
+      onroute={(listed) => openFromSearch(() => openListedRoute(listed))}
       onstation={(id) => openFromSearch(() => openStationAt(id))}
       onrecent={search}
     />
@@ -960,11 +965,7 @@
         />
       {/if}
     {:else if openStation === null && tab === "wait"}
-      <RoutePills
-        favorites={saved}
-        onroute={({ routeGroup, routeId, routeNo }) =>
-          openRoute({ routeGroup, routeId, routeNo, backTo })}
-      />
+      <RoutePills favorites={saved} onroute={openListedRoute} />
     {:else if openStation === null}
       <SkeletonRows />
     {:else}
