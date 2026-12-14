@@ -109,3 +109,15 @@ several minutes.
 **Evidence panel** (證據面板):
 The expandable detail under an **ETA** that shows its **Backing vehicle**,
 **Vehicle position**, **Data age** and **ETA slips**.
+
+## Reports
+
+**Report** (回報):
+A short message a rider sends to the developer from the app, in the rider's
+own words. It carries nothing the app reads from the phone itself.
+_Avoid_: feedback, ticket, bug report
+
+**Report kind** (回報類別):
+Whether a **Report** is a problem (問題回報) or a suggestion (功能建議). The
+rider picks one; a problem is the default.
+_Avoid_: category, type
