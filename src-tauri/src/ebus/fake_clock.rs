@@ -19,6 +19,13 @@ pub struct FakeClock {
 struct FakeTime {
     now: Duration,
     sleepers: Vec<Duration>,
+    changes: u64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Wake {
+    at: Duration,
+    changes: u64,
 }
 
 impl Timer for FakeClock {
@@ -53,7 +60,9 @@ struct Asleep<'a> {
 
 impl<'a> Asleep<'a> {
     fn new(clock: &'a FakeClock, until: Duration) -> Self {
-        clock.time.lock().unwrap().sleepers.push(until);
+        let mut time = clock.time.lock().unwrap();
+        time.sleepers.push(until);
+        time.changes += 1;
         Asleep { clock, until }
     }
 }
@@ -63,6 +72,7 @@ impl Drop for Asleep<'_> {
         let mut time = self.clock.time.lock().unwrap();
         let i = time.sleepers.iter().position(|s| *s == self.until).unwrap();
         time.sleepers.swap_remove(i);
+        time.changes += 1;
     }
 }
 
@@ -81,13 +91,17 @@ impl FakeClock {
         self.time.lock().unwrap().sleepers.contains(&at)
     }
 
-    fn next_wake(&self, tasks: usize) -> Option<Duration> {
+    fn next_wake(&self, tasks: usize) -> Option<Wake> {
         let time = self.time.lock().unwrap();
         let asleep = time.sleepers.iter().filter(|s| **s > time.now).count();
         if asleep < tasks {
             return None;
         }
-        time.sleepers.iter().min().copied()
+        let at = time.sleepers.iter().min().copied()?;
+        Some(Wake {
+            at,
+            changes: time.changes,
+        })
     }
 }
 
@@ -97,27 +111,30 @@ pub async fn side_by_side<A, B>(
     b: impl Future<Output = B>,
 ) -> (A, B) {
     let running = std::cell::Cell::new(2);
-    let a = async {
+    let a = Box::pin(async {
         let output = a.await;
         running.set(running.get() - 1);
         output
-    };
-    let b = async {
+    });
+    let b = Box::pin(async {
         let output = b.await;
         running.set(running.get() - 1);
         output
-    };
+    });
     #[expect(
         clippy::disallowed_methods,
         reason = "a hang guard bounds real time, which the fake clock cannot"
     )]
     let drive = async {
         let give_up = std::time::Instant::now() + GIVE_UP_AFTER;
+        let mut seen = None;
         while running.get() > 0 {
             assert!(std::time::Instant::now() < give_up, "a task never slept");
-            if let Some(at) = clock.next_wake(running.get()) {
-                clock.advance_to(at);
+            let wake = clock.next_wake(running.get());
+            if let Some(settled) = wake.filter(|w| seen == Some(*w)) {
+                clock.advance_to(settled.at);
             }
+            seen = wake;
             tokio::task::yield_now().await;
         }
     };
