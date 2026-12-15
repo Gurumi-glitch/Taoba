@@ -1756,6 +1756,19 @@ test("a Route head star that fails shows why on the route view, and not later on
   expect(screen.queryByText("最愛沒有存成功")).toBeNull();
 });
 
+test("a Route head star's failure goes once the rider leaves its route", async () => {
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await starT105FromSearch();
+  await screen.findByText("最愛沒有存成功");
+
+  await pressEsc();
+  await fireEvent.click(await screen.findByRole("button", { name: /^T105/ }));
+
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  expect(screen.queryByText("最愛沒有存成功")).toBeNull();
+});
+
 test("a rider with only Route Favorites opens on 最愛 without asking for a location", async () => {
   savedRoutes = [T105_ROUTE_FAVORITE];
   backend({ permission: "granted" });
