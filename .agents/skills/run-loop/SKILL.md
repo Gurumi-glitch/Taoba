@@ -63,6 +63,7 @@ approval (`docs/agents/workflow.md`).
 Cut a new worktree from freshly fetched `origin/main`, run `npm ci`, and
 fix the issue's root cause by the rules in `docs/agents/coding-standards.md`.
 Write or extend tests first and confirm each new test fails before the fix.
+Iterate with `scripts/check.sh` (the loop in `docs/agents/coding-standards.md`).
 Set `CARGO_BUILD_JOBS` and the number of agents by `docs/agents/hosts.md`.
 
 **Done when** every acceptance criterion has a passing test and the main
@@ -70,7 +71,7 @@ checkout remains untouched on `main`.
 
 ## 3. Local deterministic gates
 
-Run every applicable check in the worktree:
+Run every applicable check in the worktree, once:
 
 1. `scripts/gate.sh`
 2. `npm run test:e2e` (offline desktop smoke test against `samples/`; needs
