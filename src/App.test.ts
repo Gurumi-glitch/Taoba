@@ -2076,7 +2076,13 @@ test("a first Favorites load that fails after a Station Favorite was saved still
   expect(navItem("最愛").getAttribute("aria-current")).toBe("page");
 });
 
-test("a first Favorites load that fails shows why even after a later change failed", async () => {
+function shownMessages(): string[] {
+  return [...document.querySelectorAll("p.message")].map(
+    (p) => p.textContent?.trim() ?? "",
+  );
+}
+
+test("a first Favorites load that fails after a change failed shows only its own message", async () => {
   const load = deferred();
   favoritesLoadGate = load.promise;
   favoritesLoadFailure = "invalid args for command `favorites`";
@@ -2087,22 +2093,22 @@ test("a first Favorites load that fails shows why even after a later change fail
   await fireEvent.click(
     await screen.findByRole("button", { name: "把 T105 加入最愛" }),
   );
-  await screen.findByText("最愛沒有存成功");
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
 
   load.resolve();
 
-  expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
-  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+  await waitFor(() =>
+    expect(shownMessages()).toEqual(["這個 app 出錯了，無法更新"]),
+  );
 });
 
-test("an unreadable Favorites file says so once when a change fails the same way", async () => {
-  const unreadable = { kind: "unreadable", message: "讀不到最愛的檔案" };
-  favoritesLoadFailure = unreadable;
+test("a change that fails after the first Favorites load failed shows only its own message", async () => {
+  favoritesLoadFailure = { kind: "unreadable", message: "讀不到最愛的檔案" };
   render(App);
-  await screen.findByText("讀不到最愛的檔案");
+  await waitFor(() => expect(shownMessages()).toEqual(["讀不到最愛的檔案"]));
   await searchFor("東山");
   await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
-  starChangeFailure = unreadable;
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
 
   await fireEvent.click(
     await screen.findByRole("button", { name: "把 T105 加入最愛" }),
@@ -2110,7 +2116,7 @@ test("an unreadable Favorites file says so once when a change fails the same way
 
   await waitFor(() => expect(asked("add_favorite")).toBe(true));
   await screen.findByRole("button", { name: "把 T105 加入最愛" });
-  expect(screen.getAllByText("讀不到最愛的檔案")).toHaveLength(1);
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
 });
 
 test("a failed first Favorites load's message goes once a change shows the list", async () => {

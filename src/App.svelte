@@ -200,10 +200,9 @@
   const favoritesError = new OrderedError();
   const routeStarError = new OrderedError();
   let loadFailure = $state<string | null>(null);
-  const shownLoadFailure = $derived(
-    saved.revision === NO_LIST_SHOWN && favoritesError.message !== loadFailure
-      ? loadFailure
-      : null,
+  const favoritesMessage = $derived(
+    favoritesError.message ??
+      (saved.revision === NO_LIST_SHOWN ? loadFailure : null),
   );
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
@@ -740,6 +739,7 @@
       (err: unknown) => {
         if (!current) return;
         loadFailure = commandErrorOf(err).message;
+        favoritesError.clear();
         void openOnShownList();
       },
     );
@@ -1029,11 +1029,8 @@
       onwait={waitAt}
     />
   {:else}
-    {#if shownLoadFailure}
-      <p class="body-sm message">{shownLoadFailure}</p>
-    {/if}
-    {#if favoritesError.message}
-      <p class="body-sm message">{favoritesError.message}</p>
+    {#if favoritesMessage}
+      <p class="body-sm message">{favoritesMessage}</p>
     {/if}
     {#if openStation === null && tab === "favorites"}
       <FavoriteList
