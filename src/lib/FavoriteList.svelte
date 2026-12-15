@@ -9,12 +9,12 @@
     Route,
     RouteFavorite,
     RouteGroup,
-    StationFavorite,
     StopId,
   } from "./bindings/ipc";
   import { directionKey, directionOf, routeVehicles } from "./direction";
   import { freshnessOf, positionAge } from "./EtaCell.svelte";
   import EvidencePanel from "./EvidencePanel.svelte";
+  import type { LostFavorite } from "./favorites.svelte";
   import { distanceText, metresBetween, type Rider } from "./location";
   import { OpenRow } from "./openRow.svelte";
   import { LiveAnswer, now, secondsSince } from "./liveAnswer.svelte";
@@ -55,9 +55,7 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onroute: (row: RowData) => void;
-    onremove: (
-      favorite: Pick<StationFavorite, "station" | "routeGroup">,
-    ) => void;
+    onremove: (favorite: LostFavorite) => void;
     onopenroute: (favorite: RouteFavorite) => void;
     onremoveroute: (favorite: RouteFavorite) => void;
     isRouteStarred: (group: RouteGroup) => boolean;
