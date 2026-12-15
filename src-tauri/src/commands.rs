@@ -3827,6 +3827,17 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
+    #[tokio::test]
+    async fn two_screens_asking_for_the_route_list_at_once_share_its_requests() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        let search = || Box::pin(search_after_1_s(&rig));
+        side_by_side(&rig.clock, search(), search()).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS), [1; 6]);
+    }
+
     async fn open_13209_then_a_route(rig: &Rig) {
         open_13209_after_1_s(rig).await;
         rig.sleep_s(2).await;

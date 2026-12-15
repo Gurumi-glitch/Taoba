@@ -357,10 +357,10 @@ impl Client {
                 class: &group.ordid,
                 text: "",
             };
-            let raw: RoutesByClass = self
-                .post(purpose, "ibus_gis/getRoutesByClass", &body)
+            let raw: Answer<RoutesByClass> = self
+                .live(purpose, "ibus_gis/getRoutesByClass", &body)
                 .await?;
-            for route in raw.routes {
+            for route in raw.value.routes {
                 if seen.insert(route.route_ids.clone()) {
                     routes.push(route.into_listed());
                 }
