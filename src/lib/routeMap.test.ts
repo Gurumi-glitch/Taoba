@@ -22,6 +22,7 @@ function vehicle(plate: string, positionAgeS: number): Vehicle {
     positionAgeS,
     afterStop: 0,
     speedKmh: 0,
+    accessible: false,
   };
 }
 

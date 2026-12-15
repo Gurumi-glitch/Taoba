@@ -113,10 +113,11 @@ fact the data shows.
 ### States
 
 - Focus: 2px solid `focus` ring, 2px offset.
-- Tapping a row opens the evidence panel under it. The panel shows 車牌, which
-  stop the bus is at and how many stops away it is, the position age and
-  speed, and the ETA history since the app opened, kept in memory only. The
-  map draws the row's route and its bus at once.
+- Tapping a row opens the evidence panel under it. The panel shows 車牌
+  with the accessible sign when the Vehicle has one, which stop the bus is at
+  and how many stops away it is, the position age and speed, and the ETA
+  history since the app opened, kept in memory only. The map draws the row's
+  route and its bus at once.
 - Disabled: 50% opacity on controls only, never on data.
 
 ## What this system refuses
@@ -137,6 +138,8 @@ fact the data shows.
   joins, `currentColor`. The set is search, locate (crosshair), refresh, star,
   bus, map-pin, triangle-alert (doubt), circle-x (cancel) and clock
   (scheduled). Icon-only buttons carry `aria-label`.
+- The accessible sign (`tb-acc`) is the one filled, coloured mark: riders know
+  it by its blue, so it looks the same in both themes.
 - Icons sit beside words in doubt and cancel lines and never replace the words.
 - There is no logo yet. The app name is set in `title` type.
 

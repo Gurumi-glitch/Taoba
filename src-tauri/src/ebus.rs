@@ -951,6 +951,9 @@ struct RawVehicle {
     /// 1 or 2: the half of an out-and-back **Route** the **Vehicle** drives.
     #[serde(default)]
     segment: Option<u8>,
+    /// 1 for a low floor or a lift, 0 for neither, null when not known.
+    #[serde(default)]
+    accessibility: serde_json::Value,
 }
 
 impl RouteLive {
@@ -976,6 +979,7 @@ impl RouteLive {
     }
 }
 
+const ACCESSIBLE: i32 = 1;
 const OUT_SEGMENT: u8 = 1;
 const BACK_SEGMENT: u8 = 2;
 
@@ -1118,6 +1122,7 @@ impl RawVehicle {
             position_age_s: self.pos_age_s,
             after_stop,
             speed_kmh: self.speed,
+            accessible: self.accessibility == ACCESSIBLE,
         }
     }
 

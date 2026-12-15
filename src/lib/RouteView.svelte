@@ -25,6 +25,8 @@
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
   import { liveRouteMap } from "./liveRouteMap.svelte";
+  import Plate from "./Plate.svelte";
+  import PlateLine from "./PlateLine.svelte";
   import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
@@ -38,7 +40,6 @@
     freshBus,
     isWaitingAt,
     passedLine,
-    plateLine,
     type Wait,
   } from "./wait";
 
@@ -186,9 +187,6 @@
     const bus = freshBus({ bus: backingBus(boarding), freshness });
     return bus && { boarding, bus };
   });
-  const minePlate = $derived(
-    backed && plateLine({ bus: backed.bus, elapsedS: live.elapsedS }),
-  );
   const minePassed = $derived(backed && passedLine(backed));
   const waitButton = $derived.by(() => {
     if (next && isWaitingAt(wait, next)) {
@@ -238,15 +236,15 @@
             eta={mine.stop.eta}
             ageS={live.elapsedS}
             check={mine.stop.check}
-            aging={minePlate ? null : mine.aging}
+            aging={backed ? null : mine.aging}
           />
-          {#if minePlate}
+          {#if backed}
             <div class="mine-bus">
               <span
                 class="body-sm plate"
                 class:old={live.freshness !== "fresh"}
               >
-                {minePlate}
+                <PlateLine bus={backed.bus} elapsedS={live.elapsedS} />
               </span>
               {#if minePassed}
                 <span class="body-sm muted">{minePassed}</span>
@@ -300,7 +298,7 @@
             class="tb-bus"
             class:is-old={freshnessOf(item.ageS * MS_PER_SECOND) !== "fresh"}
           >
-            <BusIcon />{item.vehicle.plate} · {positionAge(item.ageS)}
+            <BusIcon /><Plate bus={item.vehicle} /> · {positionAge(item.ageS)}
           </span>
         </div>
       {/if}

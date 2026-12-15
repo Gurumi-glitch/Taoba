@@ -1,8 +1,9 @@
 <script lang="ts">
-  import type { Route, RouteStop } from "./bindings/ipc";
+  import type { Route, RouteStop, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import EtaCell, { positionAge } from "./EtaCell.svelte";
   import type { LiveAnswer } from "./liveAnswer.svelte";
+  import Plate from "./Plate.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
   import {
     busAgeS,
@@ -30,7 +31,7 @@
   type Place = "passed" | "ahead" | "here";
   type Item =
     | { kind: "stop"; key: string; stop: RouteStop; place: Place }
-    | { kind: "bus"; key: string; line: string; sub: string };
+    | { kind: "bus"; key: string; vehicle: Vehicle; left: string; sub: string };
 
   const direction = $derived(boarding?.direction);
   const here = $derived(boarding?.index ?? -1);
@@ -48,7 +49,8 @@
     return {
       kind: "bus",
       key: `bus:${followed.plate}`,
-      line: `${followed.plate} · ${left}`,
+      vehicle: followed,
+      left,
       sub: `已過 ${passed.name} · ${positionAge(ageS)}`,
     };
   });
@@ -130,7 +132,9 @@
           <span class="chip"><BusIcon /></span>
         </span>
         <span class="tb-row-main">
-          <span class="body-sm line">{item.line}</span>
+          <span class="body-sm line">
+            <Plate bus={item.vehicle} /> · {item.left}
+          </span>
           <span class="body-sm sub">{item.sub}</span>
         </span>
       </li>

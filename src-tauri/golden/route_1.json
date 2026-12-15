@@ -862,6 +862,7 @@
       ],
       "vehicles": [
         {
+          "accessible": true,
           "afterStop": 7,
           "gpsTime": "2026-12-10T08:40:05Z",
           "plate": "698-U7",
@@ -873,6 +874,7 @@
           "speedKmh": 1.0
         },
         {
+          "accessible": true,
           "afterStop": 47,
           "gpsTime": "2026-12-10T08:40:06Z",
           "plate": "EAL-0573",
@@ -884,6 +886,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 10,
           "gpsTime": "2026-12-10T08:40:13Z",
           "plate": "EAL-0575",
@@ -895,6 +898,7 @@
           "speedKmh": 16.0
         },
         {
+          "accessible": true,
           "afterStop": 44,
           "gpsTime": "2026-12-10T08:40:06Z",
           "plate": "FAD-568",
@@ -906,6 +910,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 43,
           "gpsTime": "2026-12-10T08:40:00Z",
           "plate": "EAR-0317",
@@ -917,6 +922,7 @@
           "speedKmh": 28.0
         },
         {
+          "accessible": true,
           "afterStop": null,
           "gpsTime": "2026-12-10T08:40:09Z",
           "plate": "EAL-5951",
@@ -928,6 +934,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 3,
           "gpsTime": "2026-12-10T08:40:03Z",
           "plate": "EAL-0565",
@@ -939,6 +946,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 8,
           "gpsTime": "2026-12-10T08:40:06Z",
           "plate": "KKA-3713",
@@ -950,6 +958,7 @@
           "speedKmh": 37.0
         },
         {
+          "accessible": true,
           "afterStop": 30,
           "gpsTime": "2026-12-10T08:40:07Z",
           "plate": "EAL-2518",
@@ -961,6 +970,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 17,
           "gpsTime": "2026-12-10T08:40:00Z",
           "plate": "EAL-2513",
@@ -972,6 +982,7 @@
           "speedKmh": 17.0
         },
         {
+          "accessible": true,
           "afterStop": 20,
           "gpsTime": "2026-12-10T08:40:15Z",
           "plate": "EAL-2512",
@@ -983,6 +994,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 0,
           "gpsTime": "2026-12-10T08:39:56Z",
           "plate": "EAL-3722",
@@ -994,6 +1006,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 0,
           "gpsTime": "2026-12-10T08:40:06Z",
           "plate": "EAL-3720",
@@ -1005,6 +1018,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 0,
           "gpsTime": "2026-12-10T08:40:03Z",
           "plate": "EAL-3718",
@@ -1769,6 +1783,7 @@
       ],
       "vehicles": [
         {
+          "accessible": true,
           "afterStop": null,
           "gpsTime": "2026-12-10T08:40:04Z",
           "plate": "EAL-5676",
@@ -1780,6 +1795,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": null,
           "gpsTime": "2026-12-10T08:40:07Z",
           "plate": "KKA-3715",
@@ -1791,6 +1807,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 0,
           "gpsTime": "2026-12-10T08:40:08Z",
           "plate": "EAL-5675",
@@ -1802,6 +1819,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 3,
           "gpsTime": "2026-12-10T08:40:01Z",
           "plate": "EAL-0567",
@@ -1813,6 +1831,7 @@
           "speedKmh": 15.0
         },
         {
+          "accessible": true,
           "afterStop": 11,
           "gpsTime": "2026-12-10T08:40:14Z",
           "plate": "702-U7",
@@ -1824,6 +1843,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 5,
           "gpsTime": "2026-12-10T08:39:56Z",
           "plate": "EAL-0563",
@@ -1835,6 +1855,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 32,
           "gpsTime": "2026-12-10T08:40:02Z",
           "plate": "699-U7",
@@ -1846,6 +1867,7 @@
           "speedKmh": 29.0
         },
         {
+          "accessible": true,
           "afterStop": null,
           "gpsTime": "2026-12-10T08:39:57Z",
           "plate": "KKA-3778",
@@ -1857,6 +1879,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 3,
           "gpsTime": "2026-12-10T08:40:06Z",
           "plate": "KKA-3515",
@@ -1868,6 +1891,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 7,
           "gpsTime": "2026-12-10T08:40:00Z",
           "plate": "EAL-5950",
@@ -1879,6 +1903,7 @@
           "speedKmh": 27.0
         },
         {
+          "accessible": false,
           "afterStop": 35,
           "gpsTime": "2026-12-10T08:40:00Z",
           "plate": "EAL-5886",
@@ -1890,6 +1915,7 @@
           "speedKmh": 11.0
         },
         {
+          "accessible": true,
           "afterStop": 17,
           "gpsTime": "2026-12-10T08:40:13Z",
           "plate": "EAL-5952",
@@ -1901,6 +1927,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 18,
           "gpsTime": "2026-12-10T08:40:01Z",
           "plate": "KKA-3519",
@@ -1912,6 +1939,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 1,
           "gpsTime": "2026-12-10T08:39:56Z",
           "plate": "EAL-3721",
@@ -1923,6 +1951,7 @@
           "speedKmh": 29.0
         },
         {
+          "accessible": false,
           "afterStop": 40,
           "gpsTime": "2026-12-10T08:33:41Z",
           "plate": "EAL-5890",
@@ -1934,6 +1963,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 0,
           "gpsTime": "2026-12-10T08:40:11Z",
           "plate": "KKA-3717",
@@ -1945,6 +1975,7 @@
           "speedKmh": 0.0
         },
         {
+          "accessible": true,
           "afterStop": 37,
           "gpsTime": "2026-12-10T08:40:14Z",
           "plate": "695-U7",
@@ -1956,6 +1987,7 @@
           "speedKmh": 40.0
         },
         {
+          "accessible": true,
           "afterStop": 35,
           "gpsTime": "2026-12-10T08:40:11Z",
           "plate": "EAL-5670",
@@ -1967,6 +1999,7 @@
           "speedKmh": 6.0
         },
         {
+          "accessible": true,
           "afterStop": null,
           "gpsTime": "2026-12-10T08:40:07Z",
           "plate": "FAD-577",

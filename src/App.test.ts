@@ -231,6 +231,7 @@ const EVIDENCE_T105: Evidence = {
     position: { lat: 24.99, lon: 121.31 },
     positionAgeS: 9,
     speedKmh: 18.2,
+    accessible: false,
     passed: { name: "桃園火車站", stopsAway: 1 },
   },
   history: [],
@@ -2486,6 +2487,40 @@ test("the 我這站 row shows that Stop's plate, position age and 已過 line", 
   expect(within(mine()).getByText("已過 新名人賞 · 還有 5 站")).toBeTruthy();
 });
 
+function textsBeforeSigns(element: HTMLElement): string[] {
+  return within(element)
+    .queryAllByRole("img", { name: "無障礙車" })
+    .map((sign) => sign.previousSibling?.textContent?.trim() ?? "");
+}
+
+function withAccessible(vehicles: Vehicle[], plate: string): Vehicle[] {
+  return vehicles.map((v) => ({ ...v, accessible: v.plate === plate }));
+}
+
+test.each([
+  { plate: "EAL-2518", signs: ["EAL-2518", "EAL-2518"], mine: ["EAL-2518"] },
+  { plate: "EAL-2513", signs: ["EAL-2513"], mine: [] },
+])(
+  "the Route page marks accessible $plate right after its plate",
+  async ({ plate, signs, mine: mineSigns }) => {
+    routeAnswer = route1({
+      cityHall: BACKED_BY_2518,
+      vehicles: withAccessible(ROUTE_1_VEHICLES, plate),
+    });
+    taipeiTime("2026-12-12T08:00:00");
+    render(App);
+    await fireEvent.click(navItem("候車"));
+    const all = await screen.findByRole("group", { name: "全部路線" });
+    await fireEvent.click(within(all).getByRole("button", { name: "1" }));
+    await screen.findByRole("region", { name: "我這站" });
+
+    await fireEvent.click(screen.getByRole("button", { name: /^桃園市政府/ }));
+
+    expect(textsBeforeSigns(screen.getByRole("main"))).toEqual(signs);
+    expect(textsBeforeSigns(mine())).toEqual(mineSigns);
+  },
+);
+
 test("an aging bus position shows once in the 我這站 row, on the plate line", async () => {
   routeAnswer = route1({
     cityHall: BACKED_BY_2518,
@@ -2726,6 +2761,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 8,
     afterStop: 13,
     speedKmh: 0,
+    accessible: false,
   },
   {
     plate: "EAL-2513",
@@ -2734,6 +2770,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 15,
     afterStop: 0,
     speedKmh: 17,
+    accessible: false,
   },
   {
     plate: "EAL-2512",
@@ -2742,6 +2779,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 0,
     afterStop: 3,
     speedKmh: 0,
+    accessible: false,
   },
 ];
 
@@ -2810,6 +2848,7 @@ function busAfter(plate: string, afterStop: number): Vehicle {
     positionAgeS: 8,
     afterStop,
     speedKmh: 20,
+    accessible: false,
   };
 }
 
@@ -2947,6 +2986,24 @@ test("下一班 shows the next Vehicle behind as plate and Stop count", async ()
   expect(await within(card).findByText("下一班")).toBeTruthy();
   expect(within(card).getByText("EAL-2512・還有 15 站")).toBeTruthy();
 });
+
+test.each([
+  { plate: "EAL-2518", signs: ["EAL-2518"] },
+  { plate: "EAL-2512", signs: ["EAL-2512"] },
+  { plate: "EAL-2513", signs: [] },
+])(
+  "with $plate accessible the Wait card has the sign after $signs",
+  async ({ plate, signs }) => {
+    const vehicles = withAccessible(ROUTE_1_VEHICLES, plate);
+    const card = waitAtCityHall(route1({ cityHall: BACKED_BY_2518, vehicles }));
+
+    expect(
+      await within(card).findByText("車牌 EAL-2518 · 位置 8 秒前"),
+    ).toBeTruthy();
+    expect(within(card).getByText("EAL-2512・還有 15 站")).toBeTruthy();
+    expect(textsBeforeSigns(card)).toEqual(signs);
+  },
+);
 
 test("下一班 is hidden when the card has no followed bus", async () => {
   const card = waitAtCityHall(
@@ -3336,6 +3393,36 @@ test("沿途站牌 lists two 已過 Stops, the bus, the Stops ahead, the 上車�
     "EAL-2518 · 還有 3 站到 桃園市政府 已過 新名人賞 · 位置 8 秒前",
   );
   expect(rows[5]).toMatch(/^桃園市政府 上車站/);
+});
+
+test.each([
+  { plate: "EAL-2518", signs: ["EAL-2518"] },
+  { plate: "EAL-3333", signs: [] },
+])(
+  "with $plate accessible 沿途站牌 has the sign after $signs",
+  async ({ plate, signs }) => {
+    await openWaitStops({
+      ...ROUTE_1_TO_DOME,
+      directions: ROUTE_1_TO_DOME.directions.map((d) => ({
+        ...d,
+        vehicles: withAccessible(d.vehicles, plate),
+      })),
+    });
+
+    const list = screen.getByRole("list", { name: "沿途站牌" });
+    expect(textsBeforeSigns(list)).toEqual(signs);
+    expect(timeline()[2]).toBe(
+      "EAL-2518 · 還有 3 站到 桃園市政府 已過 新名人賞 · 位置 8 秒前",
+    );
+  },
+);
+
+test("the 剛離開 line of an accessible Vehicle has no sign", async () => {
+  const left = withAccessible([busAfter("EAL-2518", 6)], "EAL-2518");
+  const card = await waitAtC5ThenAnswer(after2518Left(left));
+
+  expect(within(card).getByText("EAL-2518 剛離開 桃園市政府・")).toBeTruthy();
+  expect(textsBeforeSigns(card)).toEqual([]);
 });
 
 test("沿途站牌 shows an ETA only on Stops the answer ties to the followed bus", async () => {

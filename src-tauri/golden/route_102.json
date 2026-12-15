@@ -292,6 +292,7 @@
       ],
       "vehicles": [
         {
+          "accessible": false,
           "afterStop": 2,
           "gpsTime": "2026-12-10T08:59:51Z",
           "plate": "526-U7",

@@ -77,6 +77,12 @@
 .tb-history { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .tb-history span { white-space: nowrap; }
 
+/* Accessible Vehicle mark, right after the plate: the blue sign in both themes; role="img" and aria-label="無障礙車" */
+.tb-acc { display: inline-flex; flex: none; margin: -2px 0 -2px var(--space-1); vertical-align: -5px; color: var(--on-access); }
+.tb-acc svg, .tb-bus .tb-acc svg { width: 20px; height: 20px; }
+.tb-acc rect { fill: var(--access); }
+.tb-bus .tb-acc { margin-left: 0; }
+
 /* Update status: the whole line is the manual refresh button */
 .tb-status { display: flex; align-items: center; gap: var(--space-1); width: 100%; min-height: var(--target-min); padding: 0 var(--space-4); border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; text-align: left; cursor: pointer; transition: background-color var(--motion-press); }
 .tb-status:active { background: var(--surface-sunken); transition: none; }

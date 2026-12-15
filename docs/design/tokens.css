@@ -28,6 +28,8 @@
   --route-4: #74d0e8;
   --route-5: #d8bd8c;
   --on-route: #141110;
+  --access: #0057b8;
+  --on-access: #ffffff;
   --focus: #f2a897;
   --shadow-sheet: 0 -2px 16px rgba(0,0,0,0.6);
   --shadow-float: 0 2px 8px rgba(0,0,0,0.6);
@@ -61,6 +63,8 @@
   --route-4: #00738a;
   --route-5: #7a5c2e;
   --on-route: #ffffff;
+  --access: #0057b8;
+  --on-access: #ffffff;
   --focus: #a3473a;
   --shadow-sheet: 0 -2px 12px rgba(40,20,12,0.14);
   --shadow-float: 0 2px 6px rgba(40,20,12,0.20);

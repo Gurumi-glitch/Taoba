@@ -1,14 +1,14 @@
 # Source
 
 Copied from the 桃園公車 design system (https://claude.ai/artifact/MZbKCQbGjfLT9Ex9uRZYBz),
-version 1797063398-a542, on 2026-12-12. `tokens.css` is the system's
+version 1797336690-4963, on 2026-12-15. `tokens.css` is the system's
 `tokens.css` and `components/bundle.css` its `components/bundle.css`, byte
 for byte. The app imports both in `src/main.ts`; there is no other copy.
 
 | File | sha256 |
 | --- | --- |
-| `tokens.css` | `cd04258cc2c87cfe0e7c968f120260205794e9a42c1c7142e330cbe52ac19950` |
-| `components/bundle.css` | `dd8ff2e1453f96a53a9e785e83c8265d60dbed6effd65afd459a022da546912e` |
+| `tokens.css` | `10ffdc869b5fed19606126fa0c133e22114ef94a438beb6d296723c467de7c8f` |
+| `components/bundle.css` | `49961bb8adaae1cfcc0a7b3d81a32455716323ba8852599b9e58f55a8d02bc63` |
 
 Edit the design system first, then copy the two files here unchanged and
 update the version, date and hashes above. `list_files` on the artifact gives
