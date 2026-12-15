@@ -4169,6 +4169,33 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
+    #[tokio::test]
+    async fn two_screens_asking_for_the_route_list_at_once_share_its_requests() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        let search = || Box::pin(search_after_1_s(&rig));
+        side_by_side(&rig.clock, search(), search()).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
+    }
+
+    #[tokio::test]
+    async fn a_route_search_shares_the_requests_of_a_background_refresh() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let refresh = Box::pin(async {
+            rig.sleep_s(1).await;
+            routes(rig.app.state(), rig.app.state(), POLL)
+                .await
+                .unwrap();
+        });
+
+        side_by_side(&rig.clock, refresh, Box::pin(search_after_1_s(&rig))).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
+    }
+
     async fn open_13209_then_a_route(rig: &Rig) {
         open_13209_after_1_s(rig).await;
         rig.sleep_s(2).await;

@@ -440,7 +440,6 @@ impl Client {
 
     pub async fn all_routes(&self, purpose: Purpose) -> Result<Vec<ListedRoute>, Error> {
         let groups: Vec<RawRouteGroup> = self.get(purpose, "ibus_gis/getRouteGroup").await?;
-        let lead = Lead::new(purpose);
         let mut routes: Vec<ListedRoute> = Vec::new();
         let mut seen = HashSet::new();
         for group in groups {
@@ -448,8 +447,10 @@ impl Client {
                 class: &group.ordid,
                 text: "",
             };
-            let raw: RoutesByClass = self.post(&lead, "ibus_gis/getRoutesByClass", &body).await?;
-            for route in raw.routes {
+            let raw: Answer<RoutesByClass> = self
+                .ask_once(purpose, "ibus_gis/getRoutesByClass", &body)
+                .await?;
+            for route in raw.value.routes {
                 if seen.insert(route.route_ids.clone()) {
                     routes.push(route.into_listed());
                 }
