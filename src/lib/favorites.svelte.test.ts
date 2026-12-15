@@ -25,6 +25,8 @@ const T105_ROW: StarTarget = {
   stopId: T105_AT_13209.station,
 };
 
+const T105_ROW_AT_13210: StarTarget = { ...T105_ROW, stopId: "13210" };
+
 const NOT_SAVED: CommandError = { kind: "notSaved", message: "最愛沒有存成功" };
 const UNREADABLE: CommandError = {
   kind: "unreadable",
@@ -71,6 +73,10 @@ function lastAsked(): Asked {
   return last;
 }
 
+function everyAnswerSettled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 function sentAfterLoad(): { cmd: string; args: unknown }[] {
   return asked.slice(1).map(({ cmd, args }) => ({ cmd, args }));
 }
@@ -92,8 +98,8 @@ function starT105Route(): Asked {
   return lastAsked();
 }
 
-function starT105Row(): Asked {
-  saved.toggleStar(T105_ROW);
+function starT105Row(row: StarTarget = T105_ROW): Asked {
+  saved.toggleStar(row);
   return lastAsked();
 }
 
@@ -355,7 +361,7 @@ test.each([
   },
 );
 
-test("of two failures answered out of order, the newer one's message stays", async () => {
+test("of two failures on different targets, the one set last shows, then the other once that clears", async () => {
   await loaded(
     listed(0, { stations: [T105_AT_13209], routes: [T105_ROUTE_FAVORITE] }),
   );
@@ -367,9 +373,14 @@ test("of two failures answered out of order, the newer one's message stays", asy
     expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
   );
   older.reply(failed(UNEXPECTED));
-  await vi.waitFor(() => expect(saved.isRouteStarred(T105)).toBe(true));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(APP_FAILURE_MESSAGE),
+  );
+  starT105Route().reply(listed(1, { stations: [T105_AT_13209] }));
 
-  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
 });
 
 test("a success answered late does not clear a newer failure", async () => {
@@ -387,19 +398,131 @@ test("a success answered late does not clear a newer failure", async () => {
   expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
 });
 
-test("an older failure answered after a newer success still shows", async () => {
-  await loaded(listed(0, { stations: [T105_AT_13209] }));
-  const older = removeT105Lost();
-  const newer = starT105Row();
+test("a target failing again shows as the failure set last", async () => {
+  await loaded(listed(0));
+  starT105Route().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+  starT105Row().reply(failed(UNEXPECTED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(APP_FAILURE_MESSAGE),
+  );
 
-  newer.reply(listed(1));
-  await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
-  older.reply(failed(NOT_SAVED));
+  starT105Route().reply(failed(NOT_SAVED));
 
   await vi.waitFor(() =>
     expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
   );
-  expect(saved.list.stations).toEqual([]);
+});
+
+test("a success at one Station does not hide an older failure at another", async () => {
+  await loaded(listed(0));
+  const older = starT105Row(T105_ROW_AT_13210);
+  starT105Row().reply(listed(1, { stations: [T105_AT_13209] }));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([T105_AT_13209]));
+
+  older.reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.isStarred(T105_ROW_AT_13210)).toBe(false),
+  );
+
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+});
+
+test("an older failure answered after a newer success on the same lost Favorite does not show", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  const older = removeT105Lost();
+  removeT105Lost().reply(listed(1));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
+
+  older.reply(failed(NOT_SAVED));
+  await everyAnswerSettled();
+
+  expect(saved.favoritesMessage).toBeNull();
+});
+
+test("an older success answered after a newer failure on the same lost Favorite does not clear it", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  const older = removeT105Lost();
+  removeT105Lost().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  older.reply(listed(1));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
+
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+});
+
+test("an older route star's failure answered after a newer station star's success still shows", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  const older = starT105Route();
+  removeT105Lost().reply(listed(1));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
+
+  older.reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(saved.isRouteStarred(T105)).toBe(false));
+
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+});
+
+test("an older failure still shows after a newer failure on another target was cleared", async () => {
+  await loaded(listed(0));
+  const older = starT105Row(T105_ROW_AT_13210);
+  starT105Route().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+  starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
+  await vi.waitFor(() => expect(saved.favoritesMessage).toBeNull());
+
+  older.reply(failed(UNEXPECTED));
+  await vi.waitFor(() =>
+    expect(saved.isStarred(T105_ROW_AT_13210)).toBe(false),
+  );
+
+  expect(saved.favoritesMessage).toBe(APP_FAILURE_MESSAGE);
+});
+
+test("a Route's failure on 最愛 clears when that Route succeeds on its view", async () => {
+  await loaded(listed(0));
+  shownRoute = T105;
+  const add = starT105Route();
+  shownRoute = null;
+  add.reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  shownRoute = T105;
+  starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
+  await vi.waitFor(() =>
+    expect(saved.list.routes).toEqual([T105_ROUTE_FAVORITE]),
+  );
+  shownRoute = null;
+
+  expect(saved.favoritesMessage).toBeNull();
+  expect(saved.routeViewMessage).toBeNull();
+});
+
+test("a Route's failure answered after another Route's failure still shows on its view", async () => {
+  await loaded(listed(0));
+  shownRoute = T105;
+  const add = starT105Route();
+  shownRoute = ROUTE_101;
+  saved.unstarRoute(ROUTE_101);
+  lastAsked().reply(failed(UNEXPECTED));
+  await vi.waitFor(() =>
+    expect(saved.routeViewMessage).toBe(APP_FAILURE_MESSAGE),
+  );
+  shownRoute = T105;
+
+  add.reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(saved.isRouteStarred(T105)).toBe(false));
+
+  expect(saved.routeViewMessage).toBe(NOT_SAVED.message);
 });
 
 test("a newer success clears an older failure", async () => {
@@ -428,6 +551,22 @@ test("a route star's success does not clear a station star's failure on 最愛",
   expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
 });
 
+test("a station star's success does not clear a route star's failure on 最愛", async () => {
+  await loaded(listed(0));
+  shownRoute = T105;
+  const add = starT105Route();
+  shownRoute = null;
+  add.reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  starT105Row().reply(listed(1, { stations: [T105_AT_13209] }));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([T105_AT_13209]));
+
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+});
+
 test("a failure on the route view does not stop an older 最愛 change from clearing 最愛's failure", async () => {
   await loaded(listed(0, { stations: [T105_AT_13209] }));
   starT105Row().reply(failed(NOT_SAVED));
@@ -445,17 +584,22 @@ test("a failure on the route view does not stop an older 最愛 change from clea
   expect(saved.routeViewMessage).toBe(APP_FAILURE_MESSAGE);
 });
 
-test("leaving a route clears the route view's message", async () => {
+test("a route star's failure shows on 最愛 while its route does not show, and on its view again when it does", async () => {
   await loaded(listed(0));
   shownRoute = T105;
   starT105Route().reply(failed(NOT_SAVED));
   await vi.waitFor(() =>
     expect(saved.routeViewMessage).toBe(NOT_SAVED.message),
   );
+  expect(saved.favoritesMessage).toBeNull();
 
-  saved.leaveRoute();
-
+  shownRoute = null;
   expect(saved.routeViewMessage).toBeNull();
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+
+  shownRoute = T105;
+  expect(saved.routeViewMessage).toBe(NOT_SAVED.message);
+  expect(saved.favoritesMessage).toBeNull();
 });
 
 test("a failed first load shows on 最愛 until a list shows", async () => {
@@ -478,6 +622,40 @@ test("a failed first load replaces an earlier change's failure on 最愛", async
   await load.settled;
 
   expect(saved.favoritesMessage).toBe(UNREADABLE.message);
+});
+
+test("a late failed first load keeps a change's failure on 最愛 while a list shows", async () => {
+  const load = startLoad();
+  starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
+  await vi.waitFor(() =>
+    expect(saved.list.routes).toEqual([T105_ROUTE_FAVORITE]),
+  );
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  load.asked.reply(failed(UNREADABLE));
+  await load.settled;
+
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+});
+
+test("a change's failure covered by a failed first load shows again once a list shows", async () => {
+  const load = startLoad();
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+  load.asked.reply(failed(UNREADABLE));
+  await load.settled;
+  expect(saved.favoritesMessage).toBe(UNREADABLE.message);
+
+  starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
+
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
 });
 
 test("a change failing after a failed first load shows its own message instead", async () => {

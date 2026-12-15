@@ -359,7 +359,6 @@
 
   function clearRoute(): void {
     leave("timetable");
-    saved.leaveRoute();
     route = null;
     routeShown = null;
     routeMap = null;

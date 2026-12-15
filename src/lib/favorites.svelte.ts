@@ -24,7 +24,8 @@ export type LostFavorite = Pick<StationFavorite, "station" | "routeGroup">;
 type FavoriteLists = Omit<Favorites, "revision">;
 type ShownList = { kind: "noList" } | { kind: "list"; favorites: Favorites };
 type SavedStar = { favorite: StationFavorite; direction: FavoriteDirection };
-type ChangeRequest = { request: number; routeStar: RouteGroup | null };
+type Target = `star ${string}` | `route ${RouteGroup}` | `lost ${string}`;
+type FailureKey = Target | typeof FIRST_LOAD;
 type RouteStarChange = {
   group: RouteGroup;
   starred: boolean;
@@ -32,43 +33,13 @@ type RouteStarChange = {
 };
 
 const NO_FAVORITES: FavoriteLists = { stations: [], routes: [] };
-
-class OrderedError {
-  #message = $state<string | null>(null);
-  #failed: ChangeRequest = { request: 0, routeStar: null };
-
-  get message(): string | null {
-    return this.#message;
-  }
-
-  failed({ message, ...answered }: ChangeRequest & { message: string }): void {
-    if (answered.request < this.#failed.request) return;
-    this.#failed = answered;
-    this.#message = message;
-  }
-
-  succeeded({ request, routeStar }: ChangeRequest): void {
-    if (request < this.#failed.request) return;
-    if (routeStar !== null && routeStar !== this.#failed.routeStar) return;
-    this.clear();
-  }
-
-  clear(): void {
-    this.#failed = { request: 0, routeStar: null };
-    this.#message = null;
-  }
-}
+const FIRST_LOAD = "firstLoad";
 
 export class SavedFavorites {
   #shown = $state.raw<ShownList>({ kind: "noList" });
-  #loadFailure = $state<string | null>(null);
   #requests = 0;
-  #favoritesError = new OrderedError();
-  #routeStarError = new OrderedError();
-  #favoritesMessage = $derived(
-    this.#favoritesError.message ??
-      (this.#shown.kind === "noList" ? this.#loadFailure : null),
-  );
+  #newestSettledRequest = new SvelteMap<Target, number>();
+  #failures = new SvelteMap<FailureKey, string>();
   #starsInFlight = new SvelteMap<string, boolean>();
   #routeStarsInFlight = new SvelteMap<RouteGroup, boolean>();
   #shownRoute: () => RouteGroup | null;
@@ -82,11 +53,13 @@ export class SavedFavorites {
   }
 
   get favoritesMessage(): string | null {
-    return this.#favoritesMessage;
+    const key = this.#favoritesKey();
+    return key === null ? null : (this.#failures.get(key) ?? null);
   }
 
   get routeViewMessage(): string | null {
-    return this.#routeStarError.message;
+    const key = this.#routeViewKey();
+    return key === null ? null : (this.#failures.get(key) ?? null);
   }
 
   load(onsettled: () => void): () => void {
@@ -99,8 +72,9 @@ export class SavedFavorites {
       },
       (err: unknown) => {
         if (cancelled) return;
-        this.#loadFailure = commandErrorOf(err).message;
-        this.#favoritesError.clear();
+        if (this.#shown.kind === "noList") {
+          this.#setNewestFailure(FIRST_LOAD, commandErrorOf(err).message);
+        }
         onsettled();
       },
     );
@@ -123,7 +97,8 @@ export class SavedFavorites {
     if (this.#starsInFlight.has(key)) return;
     const found = this.#savedAt(target);
     this.#starsInFlight.set(key, found === undefined);
-    void this.#change(starChange(target, found), null).finally(() => {
+    const change = starChange(target, found);
+    void this.#change(change, targetOfStar(target)).finally(() => {
       this.#starsInFlight.delete(key);
     });
   };
@@ -150,12 +125,9 @@ export class SavedFavorites {
     if (!found) return;
     const directions = found.directions.map(directionKeyOf);
     const { station, routeGroup: group } = found;
-    void this.#change(removeFavorite({ station, group, directions }), null);
+    const change = removeFavorite({ station, group, directions });
+    void this.#change(change, targetOfLost(found));
   };
-
-  leaveRoute(): void {
-    this.#routeStarError.clear();
-  }
 
   #show(list: Favorites): void {
     const shown = this.#shown;
@@ -163,34 +135,45 @@ export class SavedFavorites {
       return;
     }
     this.#shown = { kind: "list", favorites: list };
+    this.#failures.delete(FIRST_LOAD);
   }
 
   #changeRouteStar({ group, starred, send }: RouteStarChange): void {
     if (this.#routeStarsInFlight.has(group)) return;
     this.#routeStarsInFlight.set(group, starred);
-    void this.#change(send(), group).finally(() => {
+    void this.#change(send(), targetOfRoute(group)).finally(() => {
       this.#routeStarsInFlight.delete(group);
     });
   }
 
-  #errorFor(routeStar: RouteGroup | null): OrderedError {
-    const onRouteView = routeStar !== null && this.#shownRoute() === routeStar;
-    return onRouteView ? this.#routeStarError : this.#favoritesError;
+  #routeViewKey(): Target | null {
+    const group = this.#shownRoute();
+    return group === null ? null : targetOfRoute(group);
   }
 
-  async #change(
-    change: Promise<Favorites>,
-    routeStar: RouteGroup | null,
-  ): Promise<void> {
+  #favoritesKey(): FailureKey | null {
+    const routeViewKey = this.#routeViewKey();
+    const keys = [...this.#failures.keys()];
+    return keys.filter((key) => key !== routeViewKey).at(-1) ?? null;
+  }
+
+  async #change(change: Promise<Favorites>, target: Target): Promise<void> {
     const request = ++this.#requests;
+    let failure: string | null = null;
     try {
       this.#show(await change);
     } catch (err) {
-      const { message } = commandErrorOf(err);
-      this.#errorFor(routeStar).failed({ request, routeStar, message });
-      return;
+      failure = commandErrorOf(err).message;
     }
-    this.#errorFor(routeStar).succeeded({ request, routeStar });
+    if (request < (this.#newestSettledRequest.get(target) ?? 0)) return;
+    this.#newestSettledRequest.set(target, request);
+    if (failure === null) this.#failures.delete(target);
+    else this.#setNewestFailure(target, failure);
+  }
+
+  #setNewestFailure(key: FailureKey, message: string): void {
+    this.#failures.delete(key);
+    this.#failures.set(key, message);
   }
 
   #savedAt(target: StarTarget): SavedStar | undefined {
@@ -207,6 +190,18 @@ export class SavedFavorites {
   #isRouteSaved(group: RouteGroup): boolean {
     return this.list.routes.some((r) => r.routeGroup === group);
   }
+}
+
+function targetOfStar(target: StarTarget): Target {
+  return `star ${starKey(target)}`;
+}
+
+function targetOfRoute(group: RouteGroup): Target {
+  return `route ${group}`;
+}
+
+function targetOfLost({ station, routeGroup }: LostFavorite): Target {
+  return `lost ${station} ${routeGroup}`;
 }
 
 function starKey(target: StarTarget): string {

@@ -1739,7 +1739,7 @@ test("a Route head star stays empty and saves nothing while the route never load
   expect(asked("add_route_favorite")).toBe(false);
 });
 
-test("a Route head star that fails shows why on the route view, and not later on 最愛", async () => {
+test("a Route head star that fails shows why on the route view, then on 最愛 once the rider leaves", async () => {
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
 
@@ -1753,10 +1753,10 @@ test("a Route head star that fails shows why on the route view, and not later on
   expect(
     await screen.findByRole("heading", { name: "還沒有最愛" }),
   ).toBeTruthy();
-  expect(screen.queryByText("最愛沒有存成功")).toBeNull();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
-test("a Route head star's failure goes once the rider leaves its route", async () => {
+test("a Route head star's failure stays until that Route is saved", async () => {
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
   await starT105FromSearch();
@@ -1764,10 +1764,58 @@ test("a Route head star's failure goes once the rider leaves its route", async (
 
   await pressEsc();
   await fireEvent.click(await screen.findByRole("button", { name: /^T105/ }));
-
   await screen.findByRole("heading", { name: "往 桃園區公所" });
-  expect(screen.queryByText("最愛沒有存成功")).toBeNull();
+  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+  starChangeFailure = null;
+  await fireEvent.click(
+    screen.getByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  ).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("最愛沒有存成功")).toBeNull());
 });
+
+test.each([
+  { cover: "設定", open: openSettings },
+  {
+    cover: "時刻表",
+    open: async () => {
+      await fireEvent.click(
+        await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+      );
+    },
+  },
+])(
+  "a Route head star failing under $cover shows on the route view once it is uncovered, then on 最愛",
+  async (c) => {
+    render(App);
+    await openT105();
+    const failAdd = deferred();
+    favoriteGate = failAdd.promise;
+    starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+    await fireEvent.click(
+      screen.getByRole("button", { name: "把 T105 加入最愛" }),
+    );
+    await c.open();
+    await screen.findByRole("heading", { name: c.cover });
+
+    failAdd.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pressEsc();
+    expect(
+      await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+    ).toBeTruthy();
+    expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+    await pressEsc();
+
+    expect(
+      await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+    ).toBeTruthy();
+    expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+  },
+);
 
 test("a rider with only Route Favorites opens on 最愛 without asking for a location", async () => {
   savedRoutes = [T105_ROUTE_FAVORITE];
