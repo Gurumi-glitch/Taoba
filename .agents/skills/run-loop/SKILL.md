@@ -66,6 +66,10 @@ Write or extend tests first and confirm each new test fails before the fix.
 Iterate with `scripts/check.sh` (the loop in `docs/agents/coding-standards.md`).
 Set `CARGO_BUILD_JOBS` and the number of agents by `docs/agents/hosts.md`.
 
+An implementer brief points at the loop and at "Writing and designing code"
+in `docs/agents/coding-standards.md`. "Mistakes not to repeat" is the
+reviewer's list (Step 4).
+
 **Done when** every acceptance criterion has a passing test and the main
 checkout remains untouched on `main`.
 
@@ -83,8 +87,10 @@ Run every applicable check in the worktree, once:
 
 ## 4. Review, visual proof, and lesson encoding
 
-- Run the `code-review` skill on `origin/main..HEAD` and fix every confirmed
-  finding, re-running Step 3 after any code edit.
+- Run the `code-review` skill on `origin/main..HEAD`. Fix confirmed findings
+  in at most two rounds, re-running Step 3 after each. After the second
+  round, fix only real bugs (wrong behaviour, a duplicate request, a wrong
+  error); list the rest in the PR body or a follow-up issue.
 - For **visual** changes: capture headless proof with
   `.agents/skills/verify-taoba/SKILL.md` (and `docs/design/board-vs-app.md`
   when a canvas board applies) and push screenshots to `pr-screenshot-files`
@@ -94,8 +100,8 @@ Run every applicable check in the worktree, once:
   or a test, verify it fails on a violation, and delete replaced prose; skip
   Step 3 ablation unless explicitly requested).
 
-**Done when** review findings are resolved and visual changes have pinned
-screenshots.
+**Done when** every finding is fixed, listed in the PR body or filed as a
+follow-up issue, and visual changes have pinned screenshots.
 
 ## 5. Open PR and watch CI
 

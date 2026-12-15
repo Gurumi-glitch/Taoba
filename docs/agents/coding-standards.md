@@ -126,8 +126,7 @@ Work never opens a window on the owner's desktop.
 ## Mistakes not to repeat
 
 Reviews and agents' own failed runs caught these, in this project and in an
-earlier Rust one. The implementer reads this list before writing code, and
-the reviewer checks the diff against it.
+earlier Rust one. The reviewer checks the diff against this list.
 
 - One user-visible message built in two places. Build it in one function,
   `Display` impl or error variant. Text that names a limit (`30 秒`) is built
