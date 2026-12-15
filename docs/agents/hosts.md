@@ -38,3 +38,6 @@ install command for each missing tool.
 - PC: push any branch you created.
 - Cloud: push only the branch the session names. Ask the owner before
   pushing another, such as a second PR group's branch.
+- Cloud: the pre-push hook runs zizmor without the session's GitHub token,
+  which github.com refuses, so zizmor skips its online audits, such as
+  `known-vulnerable-actions`.
