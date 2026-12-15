@@ -60,8 +60,13 @@ use std::{
         HashMap,
         HashSet, //
     },
+    hash::{
+        BuildHasher,
+        RandomState, //
+    },
     sync::{
         Arc,
+        LazyLock,
         Mutex,
         PoisonError,
         atomic::{
@@ -288,7 +293,7 @@ impl Client {
             route_ids: group,
             with_shape: false,
         };
-        let raw: Answer<RouteLive> = self.live(purpose, "api/routeLive", &body).await?;
+        let raw: Answer<RouteLive> = self.live(purpose, ROUTE_LIVE, &body).await?;
         let mut route = raw.value.into_route().ok_or_else(|| {
             tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
             Error::FormatChanged
@@ -302,7 +307,7 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Shapes = self.post(Purpose::Tap, "api/routeLive", &body).await?;
+        let raw: Shapes = self.post(Purpose::Tap, ROUTE_LIVE, &body).await?;
         let lines: Option<Vec<Vec<RouteLine>>> = raw
             .go_shape
             .into_iter()
@@ -367,10 +372,7 @@ impl Client {
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<Answer<T>, Error> {
-        let key = format!(
-            "{endpoint} {}",
-            serde_json::to_string(body).unwrap_or_default()
-        );
+        let key = request_key(endpoint, body);
         let answer = self.ask_once(purpose, endpoint, body, &key).await?;
         let raw = answer.fresh.then(|| answer.value.clone());
         let value = decode(endpoint, answer.value)?;
@@ -492,7 +494,10 @@ impl Client {
         token: Option<&str>,
     ) -> Result<reqwest::Response, Error> {
         self.schedule.slot(purpose).await?;
-        tracing::debug!("{purpose:?} POST {endpoint}");
+        tracing::debug!(
+            "{purpose:?} POST {endpoint} {}",
+            request_label(endpoint, body)
+        );
         self.http
             .post(format!("{}{endpoint}/", self.home))
             .header("X-CSRFToken", token.unwrap_or_default())
@@ -598,6 +603,31 @@ pub fn https_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
         .map(|cert| reqwest::Certificate::from_der(cert))
         .collect::<reqwest::Result<Vec<_>>>()?;
     Ok(reqwest::Client::builder().tls_certs_only(roots))
+}
+
+fn request_key(endpoint: &str, body: &impl Serialize) -> String {
+    format!(
+        "{endpoint} {}",
+        serde_json::to_string(body).unwrap_or_default()
+    )
+}
+
+const ROUTE_LIVE: &str = "api/routeLive";
+const REQUEST_TAG_LEN: usize = 8;
+const HASH_HEX_DIGITS: usize = 2 * size_of::<u64>();
+
+static REQUEST_TAG_SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+
+/// A `routeLive` body holds only route ids and `withShape`; other bodies can
+/// hold the rider's position or Favorites.
+fn request_label(endpoint: &str, body: &impl Serialize) -> String {
+    if endpoint == ROUTE_LIVE {
+        return serde_json::to_string(body).unwrap_or_default();
+    }
+    let hash = REQUEST_TAG_SEED.hash_one(request_key(endpoint, body));
+    let mut tag = format!("{hash:0HASH_HEX_DIGITS$x}");
+    tag.truncate(REQUEST_TAG_LEN);
+    format!("#{tag}")
 }
 
 fn transport_error(err: &reqwest::Error) -> Error {
