@@ -1165,6 +1165,7 @@
   }
   .mapbox {
     position: relative;
+    isolation: isolate;
     flex: 1;
   }
   .tab-head {
