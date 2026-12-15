@@ -5,6 +5,8 @@ use std::{
     time::Duration, //
 };
 
+const NEVER_ADVANCED_AFTER: Duration = Duration::from_secs(10);
+
 #[derive(Default)]
 pub struct FakeClock {
     time: std::sync::Mutex<FakeTime>,
@@ -25,11 +27,19 @@ impl Timer for FakeClock {
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
         Box::pin(async move {
             let _asleep = Asleep::new(self, at);
-            let mut tick = self.ticks.notified();
-            while self.now() < at {
-                tick.await;
-                tick = self.ticks.notified();
-            }
+            let woken = async {
+                let mut tick = self.ticks.notified();
+                while self.now() < at {
+                    tick.await;
+                    tick = self.ticks.notified();
+                }
+            };
+            let in_time = tokio::time::timeout(NEVER_ADVANCED_AFTER, woken).await;
+            assert!(
+                in_time.is_ok(),
+                "a fake clock sleep until {at:?} was not woken within {NEVER_ADVANCED_AFTER:?}: \
+                 nothing advances this clock, or the test waits for a task that never sleeps"
+            );
         })
     }
 }
