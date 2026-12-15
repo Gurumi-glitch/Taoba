@@ -433,10 +433,64 @@ test("Stops off the map merge into no bubble on it", async () => {
   expect(stopBubbles(view.container)).toEqual([]);
 });
 
-function bothLayers(paint: Record<string, unknown>) {
-  const drawn = { ...paint, "raster-fade-duration": 0 };
+function bothLayers(paint: Record<string, unknown>, fadeMs = 0) {
+  const drawn = { ...paint, "raster-fade-duration": fadeMs };
   return { nlsc: drawn, "nlsc-detail": drawn };
 }
+
+function addStyle(css: string) {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+}
+
+test.each([
+  { motionFade: "160ms ease-out", fadeMs: 160 },
+  { motionFade: ".16s ease-out", fadeMs: 160 },
+  { motionFade: "0ms", fadeMs: 0 },
+  { motionFade: "0s", fadeMs: 0 },
+])(
+  "--motion-fade: $motionFade fades both basemap layers in over $fadeMs ms",
+  ({ motionFade, fadeMs }) => {
+    addStyle(`:root { --motion-fade: ${motionFade}; }`);
+
+    showMap("dark");
+
+    expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK, fadeMs));
+  },
+);
+
+test("the basemap draws without a fade when --motion-fade is missing", () => {
+  showMap("dark");
+
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK, 0));
+});
+
+test("every new basemap tile fades in, not only those at the edge", () => {
+  const tile = { setSelfFadeLogic: vi.fn() };
+  showMap("dark");
+
+  maps.at(-1)?.fire("sourcedataloading", { source: { type: "raster" }, tile });
+
+  expect(tile.setSelfFadeLogic).toHaveBeenCalledOnce();
+});
+
+test("a tile of the app's own layers gets no fade", () => {
+  const tile = { setSelfFadeLogic: vi.fn() };
+  showMap("dark");
+
+  maps.at(-1)?.fire("sourcedataloading", { source: { type: "geojson" }, tile });
+
+  expect(tile.setSelfFadeLogic).not.toHaveBeenCalled();
+});
+
+test("a basemap source that starts loading without a tile is ignored", () => {
+  showMap("dark");
+  const loading = { source: { type: "raster" } };
+
+  expect(() => maps.at(-1)?.fire("sourcedataloading", loading)).not.toThrow();
+});
 
 test("the dark theme draws the grey basemap inverted", () => {
   showMap("dark");
@@ -451,14 +505,15 @@ test("the light theme draws the basemap plain grey", () => {
 });
 
 test("the basemap follows a theme change while the map is open", async () => {
+  addStyle(":root { --motion-fade: 160ms ease-out; }");
   const view = showMap("dark");
   maps.at(-1)?.load();
 
   await view.rerender({ theme: "light" });
-  expect(maps.at(-1)?.paint).toEqual(bothLayers(LIGHT));
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(LIGHT, 160));
 
   await view.rerender({ theme: "dark" });
-  expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK));
+  expect(maps.at(-1)?.paint).toEqual(bothLayers(DARK, 160));
 });
 
 test("both basemap layers ask the app's basemap protocol for tiles", () => {
@@ -490,14 +545,11 @@ test("the open basemap loads no tiles under the detail one at zoom 16", () => {
 });
 
 test("the map's own layers take the theme's colours when it changes", async () => {
-  const tokens = document.createElement("style");
-  tokens.textContent = `
+  addStyle(`
     :root { --accuracy: rgb(1, 1, 1); --brand: rgb(2, 2, 2); --on-brand: rgb(5, 5, 5); }
     :root[data-theme="light"] { --accuracy: rgb(3, 3, 3); --brand: rgb(4, 4, 4); --on-brand: rgb(6, 6, 6); }
-  `;
-  document.head.append(tokens);
+  `);
   onTestFinished(() => {
-    tokens.remove();
     delete document.documentElement.dataset.theme;
   });
   document.documentElement.dataset.theme = "dark";
