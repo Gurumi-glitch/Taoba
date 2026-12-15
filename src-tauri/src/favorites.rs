@@ -156,7 +156,7 @@ impl Store {
             let mut saved = read(&file.path)?;
             if edit(&mut saved) {
                 write(&file.path, &saved)?;
-                file.revision += 1;
+                file.revision = file.revision.saturating_add(1);
             }
             saved.revision = file.revision;
             Ok(saved)
