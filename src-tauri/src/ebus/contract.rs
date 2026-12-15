@@ -4,6 +4,7 @@ use super::{
     RoutesRequest,
     WeekTimetable,
     schedule::{
+        Lead,
         Purpose,
         SystemClock, //
     }, //
@@ -70,7 +71,7 @@ async fn live_site_matches_parser_contract() {
 
     let week: WeekTimetable = client
         .post(
-            Purpose::Refresh,
+            &Lead::new(Purpose::Refresh),
             "ibus_gis/getRouteWeekTimeTable",
             &RoutesRequest {
                 route_ids: group.0.clone(),

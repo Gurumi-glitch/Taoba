@@ -473,6 +473,10 @@ mod tests {
             self.ticks.notify_waiters();
         }
 
+        fn sleeps_until(&self, at: Duration) -> bool {
+            self.time.lock().unwrap().sleepers.contains(&at)
+        }
+
         fn next_wake(&self, tasks: usize) -> Option<Duration> {
             let time = self.time.lock().unwrap();
             let asleep = time.sleepers.iter().filter(|s| **s > time.now).count();
@@ -806,6 +810,7 @@ mod tests {
     }
 
     const ASKED_POLL_SPACING: Duration = Duration::from_millis(1);
+    const ASKED_WITHIN: Duration = Duration::from_secs(5);
 
     async fn until_asked(site: &MockServer, endpoint: &str, count: usize, within: Duration) {
         let asked = async {
@@ -888,6 +893,64 @@ mod tests {
         assert_eq!(shown.unwrap_err(), checked.unwrap_err());
 
         to_route(&app, ROUTE_1).await.unwrap_err();
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
+    const ASKER_SPACING: Duration = Duration::from_millis(1);
+    const GAP_ROUNDS: usize = 20;
+    const GAP_SITE_DELAY: Duration = Duration::from_millis(20);
+
+    async fn posts_while_others_ask(site: &MockServer) -> usize {
+        site.reset().await;
+        mount_home(site).await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        let ok = ResponseTemplate::new(200).set_body_json(&live);
+        answer_at(site, ROUTE_LIVE, ok.set_delay(GAP_SITE_DELAY)).await;
+        let client = Arc::new(client_on(site, Arc::default()));
+        let ask = |client: Arc<ebus::Client>| async move {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            client.route_live(&group, Purpose::Tap).await.unwrap();
+        };
+        let first = tokio::spawn(ask(Arc::clone(&client)));
+        until_asked(site, ROUTE_LIVE, 1, ASKED_WITHIN).await;
+        let mut later = Vec::new();
+        while !first.is_finished() {
+            later.push(tokio::spawn(ask(Arc::clone(&client))));
+            tokio::time::sleep(ASKER_SPACING).await;
+        }
+        first.await.unwrap();
+        assert!(
+            !later.is_empty(),
+            "nobody asked while the first answer came"
+        );
+        for asked in later {
+            asked.await.unwrap();
+        }
+        requests_to(site, ROUTE_LIVE).await
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_route_asked_while_the_first_answer_is_kept_is_not_posted_again() {
+        let site = MockServer::start().await;
+        for round in 0..GAP_ROUNDS {
+            let posts = posts_while_others_ask(&site).await;
+            assert_eq!(posts, 1, "round {round}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_route_asked_again_after_a_failed_post_is_posted_again() {
+        let site = fake_site().await;
+        answer_route_slowly(&site, ResponseTemplate::new(503)).await;
+        let app = app_for(&site);
+        let failed_then_again = async {
+            to_route(&app, ROUTE_1).await.unwrap_err();
+            to_route(&app, ROUTE_1).await.unwrap_err();
+        };
+
+        let ((), shared) = tokio::join!(failed_then_again, to_route(&app, ROUTE_1));
+
+        shared.unwrap_err();
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
     }
 
@@ -3458,6 +3521,12 @@ mod tests {
             }
         }
 
+        async fn spend_the_minute(&self) {
+            self.read_routes(0..10).await;
+            let spent = (self.clock.now(), self.busiest_minute());
+            assert_eq!(spent, (Duration::ZERO, 12));
+        }
+
         async fn sleep_s(&self, seconds: u64) {
             let at = self.clock.now() + Duration::from_secs(seconds);
             self.clock.sleep_until(at).await;
@@ -3700,25 +3769,252 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_tapped_route_does_not_wait_for_a_waiting_cross_check_of_it() {
+    async fn a_tapped_route_and_a_waiting_cross_check_of_it_share_one_post_at_once() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        let checks = async {
-            rig.check_routes(5).await;
-            run_check_route(&rig.app, ROUTE_1).await.unwrap();
-        };
         let tap = async {
             rig.sleep_s(1).await;
             let app = &rig.app;
             let group = RouteGroup(ROUTE_1.to_owned());
-            route(app.state(), app.state(), app.state(), group, TAP)
-                .await
-                .unwrap();
+            route(app.state(), app.state(), app.state(), group, TAP).await
+        };
+        rig.check_routes(5).await;
+        let check_and_tap = async {
+            let (checked, tapped) = tokio::join!(run_check_route(&rig.app, ROUTE_1), tap);
+            checked.unwrap();
+            tapped.unwrap();
         };
 
-        side_by_side(&rig.clock, checks, tap).await;
+        side_by_side(&rig.clock, check_and_tap, async {}).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0, 0, 0, 1, 60]);
+        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0, 0, 0, 1]);
+    }
+
+    fn route_1_body(with_shape: bool) -> Value {
+        json!({"routeIds": ROUTE_1, "withShape": with_shape})
+    }
+
+    #[tokio::test]
+    async fn a_route_line_asked_twice_while_the_minute_is_spent_is_posted_once() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let line = || Box::pin(route_line(app.state(), app.state(), group()));
+        let route_page_and_wait = async {
+            rig.sleep_s(1).await;
+            let (route_page, wait) = tokio::join!(line(), line());
+            route_page.unwrap();
+            wait.unwrap();
+        };
+
+        side_by_side(&rig.clock, rig.spend_the_minute(), route_page_and_wait).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(true))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_tapped_route_shares_the_post_of_a_waiting_refresh_of_it() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let read = |priority| {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            route(app.state(), app.state(), app.state(), group, priority)
+        };
+        let wait = async {
+            rig.sleep_s(1).await;
+            read(TAP).await
+        };
+        rig.spend_the_minute().await;
+        let route_page_and_wait = async {
+            let (route_page, wait) = tokio::join!(read(POLL), wait);
+            route_page.unwrap();
+            wait.unwrap();
+        };
+
+        side_by_side(&rig.clock, route_page_and_wait, async {}).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_tap_shares_a_refresh_waiting_to_renew_the_session_for_it() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..5).await;
+        expire_the_session(&rig, 1).await;
+        let app = &rig.app;
+        let read = |priority| {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            route(app.state(), app.state(), app.state(), group, priority)
+        };
+        let route_page = async {
+            read(POLL).await.unwrap();
+        };
+        let wait = async {
+            rig.sleep_s(1).await;
+            read(TAP).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, route_page, wait).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_tapped_route_joins_a_cross_check_of_it_already_sent() {
+        let site = fake_site().await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        answer_route_slowly(&site, ResponseTemplate::new(200).set_body_json(&live)).await;
+        let app = app_for(&site);
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let tap = async {
+            until_asked(&site, ROUTE_LIVE, 1, ASKED_WITHIN).await;
+            route(app.state(), app.state(), app.state(), group(), TAP).await
+        };
+
+        let (checked, shown) = tokio::join!(run_check_route(&app, ROUTE_1), tap);
+
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        assert_eq!(checked.unwrap(), to_ui(shown).unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_cross_check_left_by_a_cancelled_tap_posts_at_the_taps_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let tap_then_cancel = async {
+            rig.read_routes(0..4).await;
+            rig.sleep_s(30).await;
+            rig.read_routes(4..10).await;
+            rig.sleep_s(1).await;
+            let app = &rig.app;
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its slot");
+                }
+                () = rig.sleep_s(2) => {}
+            }
+        };
+        let check = async {
+            rig.sleep_s(32).await;
+            run_check_route(&rig.app, ROUTE_1).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, tap_then_cancel, check).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_route_asked_after_a_cancelled_tap_posts_at_its_own_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let cancel_a_tap_then_check = async {
+            rig.spend_the_minute().await;
+            rig.sleep_s(1).await;
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its slot");
+                }
+                () = rig.sleep_s(1) => {}
+            }
+            rig.sleep_s(58).await;
+            rig.read_routes(10..16).await;
+            rig.sleep_s(1).await;
+            run_check_route(app, ROUTE_1).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, cancel_a_tap_then_check, async {}).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [120]);
+    }
+
+    #[tokio::test]
+    async fn a_session_reload_after_a_cancelled_tap_waits_at_its_own_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let cancel = tokio::sync::Notify::new();
+        let tap = async {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                biased;
+                () = cancel.notified() => {}
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its session reload");
+                }
+            }
+        };
+        let cancel_it_then_check = async {
+            while !rig.clock.sleeps_until(Duration::from_secs(60)) {
+                tokio::task::yield_now().await;
+            }
+            cancel.notify_one();
+            rig.sleep_s(60).await;
+            rig.read_routes(20..25).await;
+            rig.sleep_s(1).await;
+            refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+            run_check_route(app, "R30").await.unwrap();
+        };
+        rig.read_routes(0..9).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+
+        side_by_side(&rig.clock, tap, cancel_it_then_check).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0, 120]);
+    }
+
+    #[tokio::test]
+    async fn a_cross_check_renewing_the_session_is_not_told_busy_by_a_trip_change() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..3).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+        refuse_posts(&rig.site, SCH_CHANGE, 1).await;
+        let checked = std::cell::RefCell::new(None);
+        let check = async {
+            *checked.borrow_mut() = Some(run_check_route(&rig.app, "R9").await);
+        };
+
+        side_by_side(&rig.clock, check, open_13209_after_1_s(&rig)).await;
+
+        assert!(checked.take().unwrap().is_ok());
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0, 60]);
+    }
+
+    #[tokio::test]
+    async fn a_trip_change_joins_a_session_reload_already_sent() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..1).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+        refuse_posts(&rig.site, SCH_CHANGE, 1).await;
+        Mock::given(method("GET"))
+            .and(path(HOME_PAGE))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("set-cookie", "csrftoken=renewed; Path=/")
+                    .set_delay(SITE_DELAY),
+            )
+            .up_to_n_times(1)
+            .with_priority(1)
+            .mount(&rig.site)
+            .await;
+        let ebus = rig.app.state::<ebus::Client>();
+        let trip_change = async {
+            until_asked(&rig.site, HOME_PAGE, 2, ASKED_WITHIN).await;
+            ebus.sch_change(&[RouteId("LHY30101".to_owned())]).await
+        };
+
+        let ((), changes) = tokio::join!(rig.read_routes(5..6), trip_change);
+
+        changes.unwrap();
+        assert_eq!(requests_to(&rig.site, HOME_PAGE).await, 2);
     }
 
     async fn launch_on_nearby(rig: &Rig) {
