@@ -2024,6 +2024,58 @@ test("a Route head star answered late does not clear a Station Favorite failure 
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
+test("a Route head star that fails after the rider left the route shows why on 最愛", async () => {
+  render(App);
+  const starAnswer = deferred();
+  favoriteGate = starAnswer.promise;
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  await starT105FromSearch();
+  await fireEvent.click(navItem("最愛"));
+  await screen.findByRole("heading", { name: "還沒有最愛" });
+
+  starAnswer.resolve();
+
+  expect(await screen.findByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("a Route head star that fails after the rider opened another route shows why on 最愛, not there", async () => {
+  render(App);
+  const starAnswer = deferred();
+  favoriteGate = starAnswer.promise;
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  await starT105FromSearch();
+  await searchFor("101");
+  await fireEvent.click(screen.getByRole("button", { name: /^101/ }));
+  await screen.findByRole("button", { name: "把 101 加入最愛" });
+
+  starAnswer.resolve();
+  await fireEvent.click(navItem("最愛"));
+
+  expect(await screen.findByText("最愛沒有存成功")).toBeTruthy();
+});
+
+test("a first Favorites load that fails after a Station Favorite was saved still finds the rider", async () => {
+  backend({ permission: "granted" });
+  const load = deferred();
+  favoritesLoadGate = load.promise;
+  favoritesLoadFailure = "invalid args for command `favorites`";
+  render(App);
+  await searchFor("東山");
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  await waitFor(() => expect(asked("add_favorite")).toBe(true));
+  const fixes = () =>
+    sent.filter((s) => s.cmd.endsWith("get_current_position"));
+  expect(fixes()).toHaveLength(0);
+
+  load.resolve();
+
+  await waitFor(() => expect(fixes()).toHaveLength(1));
+  expect(navItem("最愛").getAttribute("aria-current")).toBe("page");
+});
+
 test("a first Favorites load that fails shows why even after a later change failed", async () => {
   const load = deferred();
   favoritesLoadGate = load.promise;

@@ -567,27 +567,28 @@
     saved = list;
   }
 
+  function errorSlotFor(routeStar: RouteGroup | null): OrderedError {
+    const shown = routeStar !== null && route?.routeGroup === routeStar;
+    return shown ? routeStarError : favoritesError;
+  }
+
   async function savedChange(
     change: Promise<Favorites>,
-    errorSlot: OrderedError,
+    routeStar: RouteGroup | null,
   ): Promise<void> {
     const request = ++favoritesRequests;
     try {
       showUnlessOutdated(await change);
     } catch (err) {
-      errorSlot.failed(request, commandErrorOf(err).message);
+      const { message } = commandErrorOf(err);
+      errorSlotFor(routeStar).failed({ request, routeStar, message });
       return;
     }
-    errorSlot.succeeded(request);
+    errorSlotFor(routeStar).succeeded({ request, routeStar });
   }
 
   async function changeFavorites(change: Promise<Favorites>): Promise<void> {
-    await savedChange(change, favoritesError);
-  }
-
-  function pickOpeningTab(): void {
-    const empty = saved.stations.length === 0 && saved.routes.length === 0;
-    tab ??= empty ? "nearby" : "favorites";
+    await savedChange(change, null);
   }
 
   function starChange(target: StarTarget): Promise<Favorites> {
@@ -647,8 +648,7 @@
     group: RouteGroup,
     change: Promise<Favorites>,
   ): Promise<void> {
-    const slot = route?.routeGroup === group ? routeStarError : favoritesError;
-    await savedChange(change, slot);
+    await savedChange(change, group);
     routeStarsInFlight.delete(group);
   }
 
@@ -721,20 +721,24 @@
 
   $effect(() => {
     let current = true;
+    const openOnShownList = async (): Promise<void> => {
+      const empty = saved.stations.length === 0 && saved.routes.length === 0;
+      tab ??= empty ? "nearby" : "favorites";
+      if (saved.stations.length === 0) return;
+      pendingLocate = null;
+      const found = await locate("ifNew");
+      if (current) placeFix(found);
+    };
     favorites().then(
-      async (list) => {
+      (list) => {
         if (!current) return;
         showUnlessOutdated(list);
-        pickOpeningTab();
-        if (saved.stations.length === 0) return;
-        pendingLocate = null;
-        const found = await locate("ifNew");
-        if (current) placeFix(found);
+        void openOnShownList();
       },
       (err: unknown) => {
         if (!current) return;
         loadFailure = commandErrorOf(err).message;
-        pickOpeningTab();
+        void openOnShownList();
       },
     );
     return () => {
