@@ -489,6 +489,18 @@
     if (tab !== "wait" || !wait) return tabHead;
     return waitStopsOpen ? waitStopsHead : waitHead;
   });
+  const toolContent = $derived.by(() => {
+    switch (shownTool) {
+      case "search":
+        return searchContent;
+      case "settings":
+        return settingsContent;
+      case "report":
+        return reportContent;
+      case "none":
+        return null;
+    }
+  });
 
   function openStationOverTool(id: StopId): void {
     const under = leaveTool();
@@ -938,20 +950,24 @@
   {/if}
 {/snippet}
 
-{#snippet content()}
-  {#if showSearch}
-    <SearchResults
-      {query}
-      onroute={(listed) => openFromSearch(() => openListedRoute(listed))}
-      onstation={(id) => openFromSearch(() => openStationAt(id))}
-      onrecent={search}
-    />
-  {:else if tool.kind === "settings"}
-    {#if layout === "desktop"}
-      {@render settingsHead()}
-    {/if}
-    <Settings {appearance} onchoose={chooseAppearance} />
-  {:else if tool.kind === "report"}
+{#snippet searchContent()}
+  <SearchResults
+    {query}
+    onroute={(listed) => openFromSearch(() => openListedRoute(listed))}
+    onstation={(id) => openFromSearch(() => openStationAt(id))}
+    onrecent={search}
+  />
+{/snippet}
+
+{#snippet settingsContent()}
+  {#if layout === "desktop"}
+    {@render settingsHead()}
+  {/if}
+  <Settings {appearance} onchoose={chooseAppearance} />
+{/snippet}
+
+{#snippet reportContent()}
+  {#if tool.kind === "report"}
     {#if layout === "desktop"}
       {@render reportHead()}
     {/if}
@@ -960,6 +976,12 @@
       bind:draft={reportDraft}
       ondone={() => close("report")}
     />
+  {/if}
+{/snippet}
+
+{#snippet content()}
+  {#if toolContent}
+    {@render toolContent()}
   {:else if route && timetable}
     {#if layout === "desktop"}
       {@render timetableHead()}
