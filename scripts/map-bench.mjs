@@ -271,7 +271,7 @@ function summary(runs) {
 }
 
 const answers = {
-  favorites: { stations: [], routes: [] },
+  favorites: { stations: [], routes: [], revision: 0 },
   stations: [],
   nearby: await golden("nearby"),
   station: await golden("station_13209"),

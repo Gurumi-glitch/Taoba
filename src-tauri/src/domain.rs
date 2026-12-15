@@ -442,6 +442,7 @@ pub struct RouteFavorite {
 pub struct Favorites {
     pub stations: Vec<StationFavorite>,
     pub routes: Vec<RouteFavorite>,
+    pub revision: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
