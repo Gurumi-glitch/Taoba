@@ -351,7 +351,8 @@ mod tests {
         ebus::{
             fake_clock::{
                 FakeClock,
-                side_by_side, //
+                side_by_side,
+                until, //
             },
             schedule::Timer, //
         }, //
@@ -744,20 +745,14 @@ mod tests {
         requests.iter().filter(|r| r.url.path() == endpoint).count()
     }
 
-    const ASKED_POLL_SPACING: Duration = Duration::from_millis(1);
     const ASKED_WITHIN: Duration = Duration::from_secs(5);
 
     async fn until_asked(site: &MockServer, endpoint: &str, count: usize, within: Duration) {
-        let asked = async {
-            while requests_to(site, endpoint).await < count {
-                tokio::time::sleep(ASKED_POLL_SPACING).await;
-            }
-        };
-        let in_time = tokio::time::timeout(within, asked).await;
-        assert!(
-            in_time.is_ok(),
-            "{endpoint} was not asked {count} times within {within:?}"
-        );
+        let what = format!("{endpoint} asked {count} times");
+        until(&what, within, || async {
+            requests_to(site, endpoint).await >= count
+        })
+        .await;
     }
 
     async fn run_check_route(
@@ -3499,11 +3494,6 @@ mod tests {
             assert_eq!(spent, (Duration::ZERO, 12));
         }
 
-        async fn sleep_s(&self, seconds: u64) {
-            let at = self.clock.now() + Duration::from_secs(seconds);
-            self.clock.sleep_until(at).await;
-        }
-
         async fn check_routes(&self, count: usize) {
             for route in 0..count {
                 run_check_route(&self.app, &format!("R{route}"))
@@ -3527,13 +3517,13 @@ mod tests {
                     .unwrap();
                 let took = rig.clock.now().saturating_sub(asked);
                 longest_refresh.set(longest_refresh.get().max(took));
-                rig.sleep_s(20).await;
+                rig.clock.sleep_s(20).await;
             }
         };
         let checks = async {
             while rig.clock.now() < Duration::from_secs(600) {
                 rig.check_routes(15).await;
-                rig.sleep_s(60).await;
+                rig.clock.sleep_s(60).await;
             }
         };
 
@@ -3570,7 +3560,7 @@ mod tests {
     const TAP_ANSWERED_WITHIN: Duration = Duration::from_secs(3);
 
     async fn open_13209_after_1_s(rig: &Rig) {
-        rig.sleep_s(1).await;
+        rig.clock.sleep_s(1).await;
         let tapped = rig.clock.now();
         let opened = station(
             rig.app.state(),
@@ -3649,7 +3639,7 @@ mod tests {
             run_check_route(&rig.app, "R4").await.unwrap();
         };
         let taps = async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             let open = |stop: &str| {
                 let stop = StopId(stop.to_owned());
                 station(rig.app.state(), rig.app.state(), stop, TAP)
@@ -3688,7 +3678,7 @@ mod tests {
     }
 
     async fn tap_a_row_after_1_s(rig: &Rig) {
-        rig.sleep_s(1).await;
+        rig.clock.sleep_s(1).await;
         let group = RouteGroup(ROUTE_1.to_owned());
         let direction = whole("LHY30101");
         let stop = StopId(STOP_16.to_owned());
@@ -3714,7 +3704,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
         let tap = async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             let app = &rig.app;
             let group = RouteGroup(ROUTE_1.to_owned());
             route(app.state(), app.state(), app.state(), group, TAP).await
@@ -3743,7 +3733,7 @@ mod tests {
         let group = || RouteGroup(ROUTE_1.to_owned());
         let line = || Box::pin(route_line(app.state(), app.state(), group()));
         let route_page_and_wait = async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             let (route_page, wait) = tokio::join!(line(), line());
             route_page.unwrap();
             wait.unwrap();
@@ -3764,7 +3754,7 @@ mod tests {
             route(app.state(), app.state(), app.state(), group, priority)
         };
         let wait = async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             read(TAP).await
         };
         rig.spend_the_minute().await;
@@ -3794,7 +3784,7 @@ mod tests {
             read(POLL).await.unwrap();
         };
         let wait = async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             read(TAP).await.unwrap();
         };
 
@@ -3827,20 +3817,20 @@ mod tests {
         let rig = Rig::new(&dir, &json!([])).await;
         let tap_then_cancel = async {
             rig.read_routes(0..4).await;
-            rig.sleep_s(30).await;
+            rig.clock.sleep_s(30).await;
             rig.read_routes(4..10).await;
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             let app = &rig.app;
             let group = RouteGroup(ROUTE_1.to_owned());
             tokio::select! {
                 _ = route(app.state(), app.state(), app.state(), group, TAP) => {
                     panic!("the tap was answered before its slot");
                 }
-                () = rig.sleep_s(2) => {}
+                () = rig.clock.sleep_s(2) => {}
             }
         };
         let check = async {
-            rig.sleep_s(32).await;
+            rig.clock.sleep_s(32).await;
             run_check_route(&rig.app, ROUTE_1).await.unwrap();
         };
 
@@ -3856,17 +3846,17 @@ mod tests {
         let app = &rig.app;
         let cancel_a_tap_then_check = async {
             rig.spend_the_minute().await;
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             let group = RouteGroup(ROUTE_1.to_owned());
             tokio::select! {
                 _ = route(app.state(), app.state(), app.state(), group, TAP) => {
                     panic!("the tap was answered before its slot");
                 }
-                () = rig.sleep_s(1) => {}
+                () = rig.clock.sleep_s(1) => {}
             }
-            rig.sleep_s(58).await;
+            rig.clock.sleep_s(58).await;
             rig.read_routes(10..16).await;
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             run_check_route(app, ROUTE_1).await.unwrap();
         };
 
@@ -3896,9 +3886,9 @@ mod tests {
                 tokio::task::yield_now().await;
             }
             cancel.notify_one();
-            rig.sleep_s(60).await;
+            rig.clock.sleep_s(60).await;
             rig.read_routes(20..25).await;
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
             run_check_route(app, "R30").await.unwrap();
         };
@@ -4038,7 +4028,7 @@ mod tests {
                 station(rig.app.state(), rig.app.state(), stop, POLL)
                     .await
                     .unwrap();
-                rig.sleep_s(20).await;
+                rig.clock.sleep_s(20).await;
             }
         };
 
@@ -4055,7 +4045,7 @@ mod tests {
     }
 
     async fn search_after_1_s(rig: &Rig) {
-        rig.sleep_s(1).await;
+        rig.clock.sleep_s(1).await;
         let typed = rig.clock.now();
         routes(rig.app.state(), rig.app.state(), TAP).await.unwrap();
         let took = rig.clock.now().saturating_sub(typed);
@@ -4089,7 +4079,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
         let refresh = Box::pin(async {
-            rig.sleep_s(1).await;
+            rig.clock.sleep_s(1).await;
             routes(rig.app.state(), rig.app.state(), POLL)
                 .await
                 .unwrap();
@@ -4102,7 +4092,7 @@ mod tests {
 
     async fn open_13209_then_a_route(rig: &Rig) {
         open_13209_after_1_s(rig).await;
-        rig.sleep_s(2).await;
+        rig.clock.sleep_s(2).await;
         let tapped = rig.clock.now();
         let app = &rig.app;
         let group = || RouteGroup(ROUTE_1.to_owned());
@@ -4155,7 +4145,7 @@ mod tests {
         )
         .await;
         let refresh = async {
-            rig.sleep_s(60).await;
+            rig.clock.sleep_s(60).await;
             let stop = StopId("13209".to_owned());
             station(rig.app.state(), rig.app.state(), stop, POLL)
                 .await

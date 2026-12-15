@@ -6,6 +6,8 @@ use std::{
 };
 
 const NEVER_ADVANCED_AFTER: Duration = Duration::from_secs(10);
+const GIVE_UP_AFTER: Duration = Duration::from_secs(30);
+const POLL_SPACING: Duration = Duration::from_millis(1);
 
 #[derive(Default)]
 pub struct FakeClock {
@@ -65,6 +67,11 @@ impl Drop for Asleep<'_> {
 }
 
 impl FakeClock {
+    pub async fn sleep_s(&self, seconds: u64) {
+        let at = self.now() + Duration::from_secs(seconds);
+        self.sleep_until(at).await;
+    }
+
     pub fn advance_to(&self, at: Duration) {
         self.time.lock().unwrap().now = at;
         self.ticks.notify_waiters();
@@ -84,26 +91,28 @@ impl FakeClock {
     }
 }
 
-pub async fn side_by_side(
+pub async fn side_by_side<A, B>(
     clock: &FakeClock,
-    a: impl Future<Output = ()>,
-    b: impl Future<Output = ()>,
-) {
+    a: impl Future<Output = A>,
+    b: impl Future<Output = B>,
+) -> (A, B) {
     let running = std::cell::Cell::new(2);
     let a = async {
-        a.await;
+        let output = a.await;
         running.set(running.get() - 1);
+        output
     };
     let b = async {
-        b.await;
+        let output = b.await;
         running.set(running.get() - 1);
+        output
     };
     #[expect(
         clippy::disallowed_methods,
         reason = "a hang guard bounds real time, which the fake clock cannot"
     )]
     let drive = async {
-        let give_up = std::time::Instant::now() + Duration::from_secs(30);
+        let give_up = std::time::Instant::now() + GIVE_UP_AFTER;
         while running.get() > 0 {
             assert!(std::time::Instant::now() < give_up, "a task never slept");
             if let Some(at) = clock.next_wake(running.get()) {
@@ -112,5 +121,20 @@ pub async fn side_by_side(
             tokio::task::yield_now().await;
         }
     };
-    tokio::join!(a, b, drive);
+    let (a, b, ()) = tokio::join!(a, b, drive);
+    (a, b)
+}
+
+pub async fn until<F: Future<Output = bool>>(
+    what: &str,
+    within: Duration,
+    mut done: impl FnMut() -> F,
+) {
+    let polled = async {
+        while !done().await {
+            tokio::time::sleep(POLL_SPACING).await;
+        }
+    };
+    let in_time = tokio::time::timeout(within, polled).await;
+    assert!(in_time.is_ok(), "{what} did not happen within {within:?}");
 }
