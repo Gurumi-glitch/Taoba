@@ -39,7 +39,8 @@ Rules the owner set for every agent on this repo, whatever tool it runs in.
 
   ```sh
   git fetch origin
-  git worktree add -b <branch> "../$(basename "$PWD")-wt-<name>" origin/main
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  git worktree add -b <branch> "$main-wt-<name>" origin/main
   ```
 
   Never switch branches inside the main checkout.
