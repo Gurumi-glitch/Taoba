@@ -204,12 +204,15 @@ impl<S: Sender> Gate<S> {
     ) -> Result<(), Error> {
         let still_expired = || self.session_is(expired);
         self.budget.slot_while(&load.lead, still_expired).await?;
-        load.sending.store(true, SeqCst);
+        let sending = Sending::start(&load.sending);
         if !self.session_is(expired) {
+            sending.finish();
             return Ok(());
         }
         tracing::debug!("{:?} GET session", load.lead.purpose());
-        self.sender.load_session().await
+        let loaded = self.sender.load_session().await;
+        sending.finish();
+        loaded
     }
 
     fn session_is(&self, session: Option<&str>) -> bool {
@@ -315,6 +318,27 @@ impl<T> Flight<T> {
 
     fn refuses(&self, asker: &Lead) -> bool {
         !asker.purpose().waits() && self.lead.purpose().waits() && !self.sending.load(SeqCst)
+    }
+}
+
+struct Sending<'a> {
+    flag: &'a AtomicBool,
+}
+
+impl<'a> Sending<'a> {
+    fn start(flag: &'a AtomicBool) -> Self {
+        flag.store(true, SeqCst);
+        Sending { flag }
+    }
+
+    fn finish(self) {
+        std::mem::forget(self);
+    }
+}
+
+impl Drop for Sending<'_> {
+    fn drop(&mut self) {
+        self.flag.store(false, SeqCst);
     }
 }
 

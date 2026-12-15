@@ -527,6 +527,41 @@ async fn a_trip_change_is_busy_while_a_waiting_reload_is_not_sent() {
 }
 
 #[tokio::test]
+async fn a_trip_change_is_busy_while_a_reload_left_by_its_cancelled_leader_waits() {
+    let rig = Rig::new();
+    rig.spend(3).await;
+    rig.site().answer_after(Duration::from_secs(3));
+    rig.site().refuse_next(3);
+    let leader_cancelled_while_its_reload_is_sent = async {
+        tokio::select! {
+            _ = rig.ask(Purpose::CrossCheck, "C1") => panic!("the leader was answered"),
+            () = rig.clock.sleep_s(5) => {}
+        }
+    };
+    let check_joining_the_reload = async {
+        rig.clock.sleep_s(1).await;
+        rig.ask(Purpose::CrossCheck, "C2").await
+    };
+    let trip_change = async {
+        rig.clock.sleep_s(5).await;
+        rig.post(Purpose::TripChange, "T").await
+    };
+    let all = async {
+        tokio::join!(
+            leader_cancelled_while_its_reload_is_sent,
+            check_joining_the_reload,
+            trip_change
+        )
+    };
+
+    let ((), check, changes) = rig.run(all).await;
+
+    check.unwrap();
+    assert_eq!(changes.err(), Some(Error::Busy));
+    assert_eq!((rig.posts_of("T"), rig.loads()), (vec![5], vec![3, 60]));
+}
+
+#[tokio::test]
 async fn a_trip_change_joins_a_reload_already_sent() {
     let rig = Rig::new();
     rig.site().answer_after(Duration::from_secs(2));
