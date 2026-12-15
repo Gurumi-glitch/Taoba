@@ -1,6 +1,7 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { CommandError, Priority } from "./bindings/ipc";
+import { deferred } from "./deferred";
 import { LiveAnswer } from "./liveAnswer.svelte";
 
 type Answer = { ageS: number };
@@ -67,13 +68,11 @@ test("the first request is a tap, later ones polls", async () => {
 });
 
 test("an answer that arrives after stop is dropped", async () => {
-  let reply: (answer: Answer) => void = () => {};
-  const { live, stop } = started(
-    answering(() => new Promise<Answer>((resolve) => (reply = resolve))),
-  );
+  const reply = deferred<Answer>();
+  const { live, stop } = started(answering(() => reply.promise));
 
   stop();
-  reply({ ageS: 0 });
+  reply.resolve({ ageS: 0 });
   await vi.advanceTimersByTimeAsync(0);
 
   expect(live.answer).toBeNull();

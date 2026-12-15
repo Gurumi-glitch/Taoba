@@ -7,6 +7,7 @@ import {
 } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test, vi } from "vitest";
+import { deferred } from "./deferred";
 import Report from "./Report.svelte";
 
 const TYPED = "1 路在東山里顯示 4 分，車 10 分後才到。";
@@ -73,8 +74,8 @@ test("送出 stays off until the rider writes something", async () => {
 });
 
 test("a sent report thanks the rider, and 完成 closes the view", async () => {
-  let deliver = () => {};
-  relay(() => new Promise((resolve) => (deliver = () => resolve(null))));
+  const delivery = deferred<null>();
+  relay(() => delivery.promise);
   const ondone = vi.fn();
   render(Report, { screen: "附近", ondone });
   await fireEvent.input(field(), { target: { value: TYPED } });
@@ -82,7 +83,7 @@ test("a sent report thanks the rider, and 完成 closes the view", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "送出" }));
   const sending = screen.getByRole("button", { name: "送出中" });
   expect(sending).toHaveProperty("disabled", true);
-  deliver();
+  delivery.resolve(null);
 
   expect(await screen.findByText("已送出，謝謝你。")).toBeTruthy();
   expect(reports).toEqual([
