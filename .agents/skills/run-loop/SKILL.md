@@ -62,25 +62,21 @@ approval (`docs/agents/workflow.md`).
 
 Cut a new worktree from freshly fetched `origin/main`, run `npm ci`, and
 fix the issue's root cause by the rules in `docs/agents/coding-standards.md`.
-Write or extend tests first and confirm each new test fails before the fix. Respect machine limits (`CARGO_BUILD_JOBS=4`, at most three agents at once).
+Write or extend tests first and confirm each new test fails before the fix.
+Set `CARGO_BUILD_JOBS` and the number of agents by `docs/agents/hosts.md`.
 
 **Done when** every acceptance criterion has a passing test and the main
 checkout remains untouched on `main`.
 
 ## 3. Local deterministic gates
 
-Run every applicable check in the worktree with `CARGO_BUILD_JOBS=4`:
+Run every applicable check in the worktree:
 
 1. `scripts/gate.sh`
-2. `npm run test:e2e` (offline desktop smoke test against `samples/`)
-3. Android library clippy whenever `src-tauri/` changed:
-
-   ```sh
-   toolchain="$(find ~/Android/Sdk/ndk -maxdepth 1 -mindepth 1 | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin"
-   api_clang="$(find "$toolchain" -maxdepth 1 -name 'aarch64-linux-android*-clang' | sort -V | head -n 1)"
-   CC_aarch64_linux_android="$api_clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
-     cargo clippy --manifest-path src-tauri/Cargo.toml --lib --target aarch64-linux-android -- -D warnings
-   ```
+2. `npm run test:e2e` (offline desktop smoke test against `samples/`; needs
+   `.agents/skills/verify-taoba/taoba-verify doctor` to pass)
+3. `scripts/android-clippy.sh` whenever `src-tauri/` changed, on the hosts
+   `docs/agents/hosts.md` lists for it
 
 **Done when** every applicable check exits 0 with zero warnings.
 

@@ -39,7 +39,7 @@ Rules the owner set for every agent on this repo, whatever tool it runs in.
 
   ```sh
   git fetch origin
-  git worktree add -b <branch> ../TaoyuanBusApp-wt-<name> origin/main
+  git worktree add -b <branch> "../$(basename "$PWD")-wt-<name>" origin/main
   ```
 
   Never switch branches inside the main checkout.
@@ -58,10 +58,7 @@ Rules the owner set for every agent on this repo, whatever tool it runs in.
   has it, with at most two requests in flight (it rate-limits); fall back to
   another search when its results are poor.
 
-## Machine limits
+## Hosts
 
-- Run at most three agents at once on the owner's machine, counting
-  implementers, reviewers and PR openers together. Each sets
-  `CARGO_BUILD_JOBS=4`.
-- A review that spawns its own sub-reviews runs them one after another.
-- Run benchmarks with no other agent running.
+Read `docs/agents/hosts.md` before you install a tool, start another agent
+or push: the owner's PC and cloud containers differ in those.

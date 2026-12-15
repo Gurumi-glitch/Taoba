@@ -22,19 +22,18 @@ success, 1 with a `taoba-verify <command>: <reason>` line on failure, and 2
 on bad usage.
 
 This skill drives the desktop app only. Android is checked on a phone over
-`adb`, with the Android SDK in `~/Android/Sdk` (set `ANDROID_HOME` yourself).
-It also does not cover the packaged `.deb`, `.rpm` and pacman builds.
+`adb` (`docs/agents/hosts.md`). It also does not cover the packaged `.deb`,
+`.rpm` and pacman builds.
 
 ## Prerequisites
 
-Check once per machine; `launch` fails without them.
+```sh
+$H doctor
+```
 
-- `~/.cargo/bin/tauri-driver` (`cargo install tauri-driver --locked`).
-- `/usr/bin/WebKitWebDriver`. On Arch it ships in `webkitgtk-6.0`, not in
-  `webkit2gtk-4.1`.
-- `Xvfb` (xorg-server-xvfb).
-- Node matching `package.json` `engines` on `PATH`. The owner's default node
-  is 20.18 and too old; use `export PATH="$(mise where node@24)/bin:$PATH"`.
+Run it once per machine. It checks tauri-driver, WebKitWebDriver, Xvfb and
+Node, and prints the install command for this distro beside each one
+missing. `launch` refuses to start until `doctor` passes.
 
 ## Launch
 
@@ -71,8 +70,8 @@ Drive only the instance your run started, never another run's.
 $H doctor $RUN
 ```
 
-`doctor` is read-only. It checks that this run's Xvfb and tauri-driver are
-alive, the session answers, the window title is `桃吧！`, and the working
+`doctor` is read-only. With a run dir it also checks that this run's Xvfb and
+tauri-driver are alive, the session answers, the window title is `桃吧！`, and the working
 tree has not changed since launch. On `source changed since launch`, stop
 and launch again, because the running build no longer matches the code. Run
 `doctor` first whenever anything looks off.
