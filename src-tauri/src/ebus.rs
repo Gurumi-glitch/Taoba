@@ -2,6 +2,8 @@
 mod bench;
 #[cfg(test)]
 mod contract;
+#[cfg(test)]
+pub mod fake_clock;
 pub mod schedule;
 
 use crate::domain::{
