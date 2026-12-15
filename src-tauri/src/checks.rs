@@ -154,6 +154,7 @@ fn backing_vehicle(route: &Route, plate: &str, at: Boarding) -> Option<BackingVe
         position: vehicle.position,
         position_age_s: vehicle.position_age_s,
         speed_kmh: vehicle.speed_kmh,
+        accessible: vehicle.accessible,
         passed,
     })
 }

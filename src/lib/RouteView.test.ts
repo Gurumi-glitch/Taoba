@@ -39,6 +39,7 @@ function bus(plate: string, positionAgeS: number, afterStop: number): Vehicle {
     positionAgeS,
     afterStop,
     speedKmh: 18,
+    accessible: false,
   };
 }
 

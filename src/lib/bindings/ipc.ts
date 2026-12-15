@@ -2,7 +2,7 @@
 
 export type AppInfo = { version: string, reportMaxChars: number, reportModelMaxChars: number, };
 
-export type BackingVehicle = { plate: string, position: Point, positionAgeS: number, speedKmh: number, passed: PassedStop | null, };
+export type BackingVehicle = { plate: string, position: Point, positionAgeS: number, speedKmh: number, accessible: boolean, passed: PassedStop | null, };
 
 export type Check = { "kind": "unchecked" } | { "kind": "noVehicle" } | { "kind": "backed", slip: Slip | null, stalledMinutes: number | null, };
 
@@ -86,4 +86,4 @@ export type Timetable = { directions: Array<DirectionTimetable>, };
 
 export type TimetableDay = { weekday: number, departures: Array<Clock>, };
 
-export type Vehicle = { plate: string, position: Point, gpsTime: string, positionAgeS: number, afterStop: number | null, speedKmh: number, };
+export type Vehicle = { plate: string, position: Point, gpsTime: string, positionAgeS: number, afterStop: number | null, speedKmh: number, accessible: boolean, };

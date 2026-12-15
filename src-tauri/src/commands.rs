@@ -934,6 +934,7 @@ mod tests {
                     "position": {"lat": 24.964_701_666_666_667, "lon": 121.2378},
                     "positionAgeS": 2,
                     "speedKmh": 16.0,
+                    "accessible": true,
                     "passed": {"name": "台灣拉鍊", "stopsAway": 5},
                 },
                 "history": [
@@ -1079,6 +1080,7 @@ mod tests {
                 "positionAgeS": 12,
                 "afterStop": 3,
                 "speedKmh": 0.0,
+                "accessible": true,
             })
         );
         assert_eq!(vehicle("EAL-5951")["afterStop"], Value::Null);
@@ -1341,7 +1343,7 @@ mod tests {
         plate: "KKA-1852",
     };
 
-    async fn after_stop_of(bus: &BusIn<'_>, edit: impl FnOnce(&mut Value)) -> Value {
+    async fn vehicle_of(bus: &BusIn<'_>, edit: impl FnOnce(&mut Value)) -> Value {
         let mut live = sample(bus.file);
         let raw = live["vehicles"][bus.way].as_array_mut().unwrap();
         edit(raw.iter_mut().find(|v| v["plate"] == bus.plate).unwrap());
@@ -1351,7 +1353,41 @@ mod tests {
         let way = usize::from(bus.way == "back");
         let vehicles = route["directions"][way]["vehicles"].as_array().unwrap();
         let vehicle = vehicles.iter().find(|v| v["plate"] == bus.plate);
-        vehicle.unwrap()["afterStop"].clone()
+        vehicle.unwrap().clone()
+    }
+
+    async fn after_stop_of(bus: &BusIn<'_>, edit: impl FnOnce(&mut Value)) -> Value {
+        vehicle_of(bus, edit).await["afterStop"].clone()
+    }
+
+    #[tokio::test]
+    async fn only_a_vehicle_the_site_marks_1_is_accessible() {
+        for (sent, accessible) in [
+            (json!(1), true),
+            (json!(0), false),
+            (Value::Null, false),
+            (json!(2), false),
+            (json!(-1), false),
+            (json!("1"), false),
+            (json!({"lift": 1}), false),
+        ] {
+            let vehicle = vehicle_of(&KKA_1852, |bus| bus["accessibility"] = sent.clone()).await;
+
+            assert_eq!(vehicle["accessible"], json!(accessible), "{sent}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_vehicle_the_site_says_nothing_about_is_not_accessible() {
+        let vehicle = vehicle_of(&KKA_1852, |bus| {
+            bus.as_object_mut()
+                .unwrap()
+                .remove("accessibility")
+                .unwrap();
+        })
+        .await;
+
+        assert_eq!(vehicle["accessible"], json!(false));
     }
 
     #[tokio::test]

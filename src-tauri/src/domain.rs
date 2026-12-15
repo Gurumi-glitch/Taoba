@@ -142,6 +142,7 @@ pub struct BackingVehicle {
     pub position: Point,
     pub position_age_s: u32,
     pub speed_kmh: f64,
+    pub accessible: bool,
     pub passed: Option<PassedStop>,
 }
 
@@ -325,6 +326,7 @@ pub struct Vehicle {
     pub position_age_s: u32,
     pub after_stop: Option<u32>,
     pub speed_kmh: f64,
+    pub accessible: bool,
 }
 
 #[derive(Debug, Serialize, TS)]

@@ -231,6 +231,7 @@ const EVIDENCE_T105: Evidence = {
     position: { lat: 24.99, lon: 121.31 },
     positionAgeS: 9,
     speedKmh: 18.2,
+    accessible: false,
     passed: { name: "桃園火車站", stopsAway: 1 },
   },
   history: [],
@@ -2726,6 +2727,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 8,
     afterStop: 13,
     speedKmh: 0,
+    accessible: false,
   },
   {
     plate: "EAL-2513",
@@ -2734,6 +2736,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 15,
     afterStop: 0,
     speedKmh: 17,
+    accessible: false,
   },
   {
     plate: "EAL-2512",
@@ -2742,6 +2745,7 @@ const ROUTE_1_VEHICLES: Vehicle[] = [
     positionAgeS: 0,
     afterStop: 3,
     speedKmh: 0,
+    accessible: false,
   },
 ];
 
@@ -2810,6 +2814,7 @@ function busAfter(plate: string, afterStop: number): Vehicle {
     positionAgeS: 8,
     afterStop,
     speedKmh: 20,
+    accessible: false,
   };
 }
 
