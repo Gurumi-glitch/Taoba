@@ -87,10 +87,6 @@ impl FakeClock {
         self.ticks.notify_waiters();
     }
 
-    pub fn sleeps_until(&self, at: Duration) -> bool {
-        self.time.lock().unwrap().sleepers.contains(&at)
-    }
-
     fn next_wake(&self, tasks: usize) -> Option<Wake> {
         let time = self.time.lock().unwrap();
         let asleep = time.sleepers.iter().filter(|s| **s > time.now).count();

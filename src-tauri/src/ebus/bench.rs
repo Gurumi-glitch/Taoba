@@ -1,19 +1,16 @@
 use super::{
-    Client,
     HOME,
     NearbyResponse,
     RawSpot,
+    Request,
     RouteLive,
     RouteLiveRequest,
+    Site,
     StopArrivals,
     StopArrivalsRequest,
     decode,
-    parse_body,
-    schedule::{
-        Lead,
-        Purpose,
-        SystemClock, //
-    }, //
+    gate::Sender,
+    parse_body, //
 };
 use crate::{
     checks::Checks,
@@ -34,7 +31,6 @@ use serde_json::{
 use std::{
     hint::black_box,
     path::PathBuf,
-    sync::Arc,
     time::Instant, //
 };
 
@@ -132,17 +128,15 @@ struct Split {
     reason = "a bench measures real time on purpose"
 )]
 async fn split(
-    client: &Client,
-    endpoint: &str,
+    site: &Site,
+    endpoint: &'static str,
     body: &impl Serialize,
     own_code: fn(&[u8]) -> String,
 ) -> Split {
-    let token = client.csrf_token();
+    let request = Request::new(endpoint, body).unwrap();
+    let session = site.session();
     let start = Instant::now();
-    let response = client
-        .send_post(&Lead::new(Purpose::Tap), endpoint, body, token.as_deref())
-        .await
-        .unwrap();
+    let response = site.send_post(&request, session.as_deref()).await.unwrap();
     let bytes = response.bytes().await.unwrap();
     let network = start.elapsed();
     let start = Instant::now();
@@ -169,8 +163,8 @@ fn report_path() -> PathBuf {
 #[ignore = "calls the live site: run it with scripts/bench.sh"]
 async fn network_and_own_code_apart() {
     let home = reqwest::Url::parse(HOME).unwrap();
-    let client = Client::new(home, Arc::new(SystemClock)).unwrap();
-    client.open_session(&Lead::new(Purpose::Tap)).await.unwrap();
+    let site = Site::new(home).unwrap();
+    site.load_session().await.unwrap();
     let stop_id = StopId(STATION.to_owned());
     let station = StopArrivalsRequest {
         stop_id: &stop_id,
@@ -184,8 +178,8 @@ async fn network_and_own_code_apart() {
     let mut stations = Vec::new();
     let mut routes = Vec::new();
     for _ in 0..LIVE_ROUNDS {
-        stations.push(split(&client, "api/stopArrivals", &station, station_json).await);
-        routes.push(split(&client, "api/routeLive", &route, route_json).await);
+        stations.push(split(&site, "api/stopArrivals", &station, station_json).await);
+        routes.push(split(&site, "api/routeLive", &route, route_json).await);
     }
     let report = json!({
         "station 13209": medians(&mut stations),
