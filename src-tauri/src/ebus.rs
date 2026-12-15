@@ -46,6 +46,7 @@ use reqwest::{
     }, //
 };
 use schedule::{
+    Lead,
     Purpose,
     Schedule,
     Timer, //
@@ -60,14 +61,22 @@ use std::{
         HashMap,
         HashSet, //
     },
+    hash::{
+        BuildHasher,
+        Hash,
+        RandomState, //
+    },
+    ops::ControlFlow,
     sync::{
         Arc,
+        LazyLock,
         Mutex,
-        PoisonError,
+        MutexGuard,
+        PoisonError, //
         atomic::{
             AtomicBool,
-            Ordering, //
-        }, //
+            Ordering::SeqCst, //
+        },
     },
     time::Duration, //
 };
@@ -110,8 +119,8 @@ pub struct Client {
     home: Url,
     schedule: Schedule,
     live: Mutex<HashMap<String, Cached>>,
-    asking: Mutex<HashMap<String, Asking>>,
-    session: Mutex<Option<Arc<SessionLoad>>>,
+    asking: Flights<String, serde_json::Value>,
+    session: Flights<(), ()>,
 }
 
 struct Answer<T> {
@@ -119,37 +128,109 @@ struct Answer<T> {
     age_s: u32,
 }
 
-struct RawAnswer {
-    value: serde_json::Value,
-    age_s: u32,
-    fresh: bool,
-}
-
-type Shared = tokio::sync::OnceCell<Result<serde_json::Value, Error>>;
-
-struct Asking {
-    leader: Purpose,
-    answer: Arc<Shared>,
-}
-
-struct SessionLoad {
-    leader: Purpose,
+struct Flight<T> {
+    lead: Lead,
     sending: AtomicBool,
-    done: tokio::sync::OnceCell<Result<(), Error>>,
+    done: tokio::sync::OnceCell<Result<T, Error>>,
 }
 
-struct SessionLoadEnd<'a> {
-    session: &'a Mutex<Option<Arc<SessionLoad>>>,
-    load: &'a Arc<SessionLoad>,
+impl<T> Flight<T> {
+    fn new(purpose: Purpose) -> Arc<Self> {
+        Arc::new(Flight {
+            lead: Lead::new(purpose),
+            sending: AtomicBool::new(false),
+            done: tokio::sync::OnceCell::new(),
+        })
+    }
 }
 
-impl Drop for SessionLoadEnd<'_> {
-    fn drop(&mut self) {
-        let mut loading = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-        if loading.as_ref().is_some_and(|l| Arc::ptr_eq(l, self.load)) {
-            *loading = None;
+struct Flights<K, T> {
+    seated: Mutex<HashMap<K, Seated<T>>>,
+}
+
+struct Seated<T> {
+    flight: Arc<Flight<T>>,
+    askers: usize,
+}
+
+impl<K, T> Default for Flights<K, T> {
+    fn default() -> Self {
+        Flights {
+            seated: Mutex::default(),
         }
     }
+}
+
+impl<K: Eq + Hash + Clone, T> Flights<K, T> {
+    fn board<R>(
+        &self,
+        key: K,
+        lead: &Lead,
+        landed: impl FnOnce() -> Option<R>,
+    ) -> ControlFlow<R, Seat<'_, K, T>> {
+        let mut seated = self.lock();
+        if let Some(found) = landed() {
+            return ControlFlow::Break(found);
+        }
+        let purpose = lead.purpose();
+        let joined = seated.contains_key(&key);
+        let taken = seated
+            .entry(key.clone())
+            .and_modify(|taken| {
+                taken.flight.lead.raise(purpose);
+                taken.askers += 1;
+            })
+            .or_insert_with(|| Seated {
+                flight: Flight::new(purpose),
+                askers: 1,
+            });
+        ControlFlow::Continue(Seat {
+            flights: self,
+            key,
+            flight: Arc::clone(&taken.flight),
+            joined,
+        })
+    }
+
+    fn raise(&self, purpose: Purpose) {
+        for taken in self.lock().values() {
+            taken.flight.lead.raise(purpose);
+        }
+    }
+}
+
+impl<K: Eq + Hash, T> Flights<K, T> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<K, Seated<T>>> {
+        self.seated.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+struct Seat<'a, K: Eq + Hash, T> {
+    flights: &'a Flights<K, T>,
+    key: K,
+    flight: Arc<Flight<T>>,
+    joined: bool,
+}
+
+impl<K: Eq + Hash, T> Drop for Seat<'_, K, T> {
+    fn drop(&mut self) {
+        let mut seated = self.flights.lock();
+        let Some(taken) = seated
+            .get_mut(&self.key)
+            .filter(|taken| Arc::ptr_eq(&taken.flight, &self.flight))
+        else {
+            return;
+        };
+        taken.askers -= 1;
+        if taken.askers == 0 || self.flight.done.initialized() {
+            seated.remove(&self.key);
+        }
+    }
+}
+
+struct Asked {
+    value: serde_json::Value,
+    age_s: u32,
 }
 
 struct Cached {
@@ -172,8 +253,8 @@ impl Client {
             home,
             schedule: Schedule::new(clock),
             live: Mutex::default(),
-            asking: Mutex::default(),
-            session: Mutex::default(),
+            asking: Flights::default(),
+            session: Flights::default(),
         })
     }
 
@@ -187,7 +268,7 @@ impl Client {
             stop_id,
             spot: true,
         };
-        let raw: Answer<StopArrivals> = self.live(purpose, "api/stopArrivals", &body).await?;
+        let raw: Answer<StopArrivals> = self.ask_once(purpose, "api/stopArrivals", &body).await?;
         let mut station = raw.value.into_station().ok_or_else(|| {
             tracing::warn!(
                 "stopArrivals: no server_time or no stop_ids for {}",
@@ -208,7 +289,11 @@ impl Client {
     ) -> Result<HashMap<RouteId, DayChanges>, Error> {
         let body = RoutesRequest::new(routes);
         let raw: SchChange = self
-            .post(Purpose::TripChange, "ibus_gis/getSchChange", &body)
+            .post(
+                &Lead::new(Purpose::TripChange),
+                "ibus_gis/getSchChange",
+                &body,
+            )
             .await?;
         raw.into_changes().ok_or_else(|| {
             tracing::warn!("getSchChange: a cancelled Trip has no departure time");
@@ -225,7 +310,7 @@ impl Client {
     ) -> Result<HashMap<RouteId, Vec<Reason>>, Error> {
         let body = RoutesRequest::new(routes);
         let raw: TtChange = self
-            .post(Purpose::TripChange, "api/ttChange", &body)
+            .post(&Lead::new(Purpose::TripChange), "api/ttChange", &body)
             .await?;
         Ok(raw.into_reasons())
     }
@@ -254,7 +339,7 @@ impl Client {
                 value: raw,
                 age_s: age,
             } = self
-                .live::<FavTimes>(purpose, "api/favTimes", &body)
+                .ask_once::<FavTimes>(purpose, "api/favTimes", &body)
                 .await?;
             age_s = age_s.max(age);
             if raw.items.len() != batch.len() {
@@ -277,7 +362,7 @@ impl Client {
             lon: at.lon,
             range: radius,
         };
-        let raw: Answer<NearbyResponse> = self.live(purpose, "api/nearby", &body).await?;
+        let raw: Answer<NearbyResponse> = self.ask_once(purpose, "api/nearby", &body).await?;
         Ok(Nearby {
             radius_m: radius,
             widened_from_m: None,
@@ -296,7 +381,7 @@ impl Client {
             route_ids: group,
             with_shape: false,
         };
-        let raw: Answer<RouteLive> = self.live(purpose, "api/routeLive", &body).await?;
+        let raw: Answer<RouteLive> = self.ask_once(purpose, ROUTE_LIVE, &body).await?;
         let mut route = raw.value.into_route().ok_or_else(|| {
             tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
             Error::FormatChanged
@@ -310,11 +395,12 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Shapes = self.post(Purpose::Tap, "api/routeLive", &body).await?;
+        let raw: Answer<Shapes> = self.ask_once(Purpose::Tap, ROUTE_LIVE, &body).await?;
         let lines: Option<Vec<Vec<RouteLine>>> = raw
+            .value
             .go_shape
             .into_iter()
-            .chain(raw.back_shape)
+            .chain(raw.value.back_shape)
             .map(Shape::into_lines)
             .collect();
         lines
@@ -331,7 +417,11 @@ impl Client {
             route_ids: group.0.clone(),
         };
         let raw: WeekTimetable = self
-            .post(Purpose::Refresh, "ibus_gis/getRouteWeekTimeTable", &body)
+            .post(
+                &Lead::new(Purpose::Refresh),
+                "ibus_gis/getRouteWeekTimeTable",
+                &body,
+            )
             .await?;
         raw.into_timetable(date).inspect_err(|err| {
             if *err == Error::FormatChanged {
@@ -350,6 +440,7 @@ impl Client {
 
     pub async fn all_routes(&self, purpose: Purpose) -> Result<Vec<ListedRoute>, Error> {
         let groups: Vec<RawRouteGroup> = self.get(purpose, "ibus_gis/getRouteGroup").await?;
+        let lead = Lead::new(purpose);
         let mut routes: Vec<ListedRoute> = Vec::new();
         let mut seen = HashSet::new();
         for group in groups {
@@ -357,9 +448,7 @@ impl Client {
                 class: &group.ordid,
                 text: "",
             };
-            let raw: RoutesByClass = self
-                .post(purpose, "ibus_gis/getRoutesByClass", &body)
-                .await?;
+            let raw: RoutesByClass = self.post(&lead, "ibus_gis/getRoutesByClass", &body).await?;
             for route in raw.routes {
                 if seen.insert(route.route_ids.clone()) {
                     routes.push(route.into_listed());
@@ -369,80 +458,42 @@ impl Client {
         Ok(routes)
     }
 
-    async fn live<T: DeserializeOwned>(
+    async fn ask_once<T: DeserializeOwned>(
         &self,
         purpose: Purpose,
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<Answer<T>, Error> {
-        let key = format!(
-            "{endpoint} {}",
-            serde_json::to_string(body).unwrap_or_default()
-        );
-        let answer = self.ask_once(purpose, endpoint, body, &key).await?;
-        let raw = answer.fresh.then(|| answer.value.clone());
-        let value = decode(endpoint, answer.value)?;
-        if let Some(raw) = raw {
-            self.keep(key, raw);
+        let key = request_key(endpoint, body);
+        let asker = Lead::new(purpose);
+        let seat = match self.asking.board(key.clone(), &asker, || self.kept(&key)) {
+            ControlFlow::Break(Asked { value, age_s }) => {
+                let value = decode(endpoint, value)?;
+                return Ok(Answer { value, age_s });
+            }
+            ControlFlow::Continue(seat) => seat,
+        };
+        if seat.joined {
+            self.session.raise(purpose);
         }
+        let send = || self.post(&seat.flight.lead, endpoint, body);
+        let value = seat.flight.done.get_or_init(send).await.clone()?;
+        let decoded = decode(endpoint, value.clone())?;
+        self.keep(key, value);
         Ok(Answer {
-            value,
-            age_s: answer.age_s,
-        })
-    }
-
-    async fn ask_once(
-        &self,
-        purpose: Purpose,
-        endpoint: &str,
-        body: &impl Serialize,
-        key: &str,
-    ) -> Result<RawAnswer, Error> {
-        let shared = {
-            let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(kept) = self.kept(key) {
-                return Ok(kept);
-            }
-            let entry = asking.entry(key.to_owned()).or_insert_with(|| Asking {
-                leader: purpose,
-                answer: Arc::default(),
-            });
-            purpose
-                .can_wait_for(entry.leader)
-                .then(|| Arc::clone(&entry.answer))
-        };
-        let fetch = || async {
-            let answer: Result<serde_json::Value, _> = self.post(purpose, endpoint, body).await;
-            answer
-        };
-        let value = match shared {
-            Some(shared) => {
-                let ask = || async {
-                    let answer = fetch().await;
-                    let mut asking = self.asking.lock().unwrap_or_else(PoisonError::into_inner);
-                    asking.remove(key);
-                    answer
-                };
-                shared.get_or_init(ask).await.clone()?
-            }
-            None => fetch().await?,
-        };
-        Ok(RawAnswer {
-            value,
+            value: decoded,
             age_s: 0,
-            fresh: true,
         })
     }
 
-    fn kept(&self, key: &str) -> Option<RawAnswer> {
+    fn kept(&self, key: &str) -> Option<Asked> {
         let now = self.schedule.now();
         let live = self.live.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = live.get(key).filter(|k| now < k.at + LIVE)?;
         let age = now.saturating_sub(kept.at).as_secs();
-        Some(RawAnswer {
+        Some(Asked {
             value: kept.body.clone(),
             age_s: u32::try_from(age).unwrap_or(u32::MAX),
-            fresh: false,
         })
     }
 
@@ -456,23 +507,23 @@ impl Client {
     /// The site answers 400 or 403 once the session has expired.
     async fn post<T: DeserializeOwned>(
         &self,
-        purpose: Purpose,
+        lead: &Lead,
         endpoint: &str,
         body: &impl Serialize,
     ) -> Result<T, Error> {
-        self.open_session(purpose).await?;
+        self.open_session(lead).await?;
         let token = self.csrf_token();
         let mut response = self
-            .send_post(purpose, endpoint, body, token.as_deref())
+            .send_post(lead, endpoint, body, token.as_deref())
             .await?;
         if matches!(
             response.status(),
             StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
         ) {
-            self.renew_session(purpose, token.as_deref()).await?;
+            self.renew_session(lead, token.as_deref()).await?;
             let token = self.csrf_token();
             response = self
-                .send_post(purpose, endpoint, body, token.as_deref())
+                .send_post(lead, endpoint, body, token.as_deref())
                 .await?;
         }
         read_body(endpoint, response).await
@@ -480,7 +531,7 @@ impl Client {
 
     /// GET endpoints need no session.
     async fn get<T: DeserializeOwned>(&self, purpose: Purpose, endpoint: &str) -> Result<T, Error> {
-        self.schedule.slot(purpose).await?;
+        self.schedule.slot(&Lead::new(purpose)).await?;
         tracing::debug!("{purpose:?} GET {endpoint}");
         let response = self
             .http
@@ -494,13 +545,17 @@ impl Client {
 
     async fn send_post(
         &self,
-        purpose: Purpose,
+        lead: &Lead,
         endpoint: &str,
         body: &impl Serialize,
         token: Option<&str>,
     ) -> Result<reqwest::Response, Error> {
-        self.schedule.slot(purpose).await?;
-        tracing::debug!("{purpose:?} POST {endpoint}");
+        self.schedule.slot(lead).await?;
+        tracing::debug!(
+            "{:?} POST {endpoint} {}",
+            lead.purpose(),
+            request_label(endpoint, body)
+        );
         self.http
             .post(format!("{}{endpoint}/", self.home))
             .header("X-CSRFToken", token.unwrap_or_default())
@@ -512,58 +567,44 @@ impl Client {
             .map_err(|err| transport_error(&err))
     }
 
-    async fn open_session(&self, purpose: Purpose) -> Result<(), Error> {
+    async fn open_session(&self, lead: &Lead) -> Result<(), Error> {
         if self.csrf_token().is_some() {
             return Ok(());
         }
-        self.renew_session(purpose, None).await
+        self.renew_session(lead, None).await
     }
 
-    async fn renew_session(&self, purpose: Purpose, expired: Option<&str>) -> Result<(), Error> {
-        let Some(load) = self.session_load(purpose, expired) else {
-            return Ok(());
-        };
-        let run = || async {
-            let _end = SessionLoadEnd {
-                session: &self.session,
-                load: &load,
+    async fn renew_session(&self, lead: &Lead, expired: Option<&str>) -> Result<(), Error> {
+        loop {
+            let renewed = || (!self.has_token(expired)).then_some(());
+            let seat = match self.session.board((), lead, renewed) {
+                ControlFlow::Break(()) => return Ok(()),
+                ControlFlow::Continue(seat) => seat,
             };
-            self.lead_session_load(purpose, expired, &load.sending)
-                .await
-        };
-        *load.done.get_or_init(run).await
-    }
-
-    fn session_load(&self, purpose: Purpose, expired: Option<&str>) -> Option<Arc<SessionLoad>> {
-        let mut loading = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-        if !self.has_token(expired) {
-            return None;
+            let reload = &seat.flight;
+            if !lead.purpose().waits()
+                && reload.lead.purpose().waits()
+                && !reload.sending.load(SeqCst)
+            {
+                return Err(Error::Busy);
+            }
+            let run = || self.lead_session_load(reload, expired);
+            let loaded = *reload.done.get_or_init(run).await;
+            if !(lead.purpose().waits() && matches!(loaded, Err(Error::Busy))) {
+                return loaded;
+            }
         }
-        let joins = |load: &&Arc<SessionLoad>| {
-            load.sending.load(Ordering::Relaxed) || purpose.can_wait_for(load.leader)
-        };
-        if let Some(load) = loading.as_ref().filter(joins) {
-            return Some(Arc::clone(load));
-        }
-        let load = Arc::new(SessionLoad {
-            leader: purpose,
-            sending: AtomicBool::default(),
-            done: tokio::sync::OnceCell::new(),
-        });
-        *loading = Some(Arc::clone(&load));
-        Some(load)
     }
 
     async fn lead_session_load(
         &self,
-        purpose: Purpose,
+        load: &Flight<()>,
         expired: Option<&str>,
-        sending: &AtomicBool,
     ) -> Result<(), Error> {
         let still_expired = || self.has_token(expired);
-        self.schedule.slot_while(purpose, still_expired).await?;
-        sending.store(true, Ordering::Relaxed);
-        self.load_session(purpose, expired).await
+        self.schedule.slot_while(&load.lead, still_expired).await?;
+        load.sending.store(true, SeqCst);
+        self.load_session(load.lead.purpose(), expired).await
     }
 
     async fn load_session(&self, purpose: Purpose, expired: Option<&str>) -> Result<(), Error> {
@@ -606,6 +647,31 @@ pub fn https_client() -> Result<reqwest::ClientBuilder, reqwest::Error> {
         .map(|cert| reqwest::Certificate::from_der(cert))
         .collect::<reqwest::Result<Vec<_>>>()?;
     Ok(reqwest::Client::builder().tls_certs_only(roots))
+}
+
+fn request_key(endpoint: &str, body: &impl Serialize) -> String {
+    format!(
+        "{endpoint} {}",
+        serde_json::to_string(body).unwrap_or_default()
+    )
+}
+
+const ROUTE_LIVE: &str = "api/routeLive";
+const REQUEST_TAG_LEN: usize = 8;
+const HASH_HEX_DIGITS: usize = 2 * size_of::<u64>();
+
+static REQUEST_TAG_SEED: LazyLock<RandomState> = LazyLock::new(RandomState::new);
+
+/// A `routeLive` body holds only route ids and `withShape`; other bodies can
+/// hold the rider's position or Favorites.
+fn request_label(endpoint: &str, body: &impl Serialize) -> String {
+    if endpoint == ROUTE_LIVE {
+        return serde_json::to_string(body).unwrap_or_default();
+    }
+    let hash = REQUEST_TAG_SEED.hash_one(request_key(endpoint, body));
+    let mut tag = format!("{hash:0HASH_HEX_DIGITS$x}");
+    tag.truncate(REQUEST_TAG_LEN);
+    format!("#{tag}")
 }
 
 fn transport_error(err: &reqwest::Error) -> Error {
