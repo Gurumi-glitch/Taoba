@@ -1166,6 +1166,7 @@
   .mapbox {
     position: relative;
     flex: 1;
+    isolation: isolate;
   }
   .tab-head {
     padding: 0 var(--space-4) var(--space-2);
