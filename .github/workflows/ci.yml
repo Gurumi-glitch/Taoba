@@ -72,9 +72,4 @@ jobs:
           npm run build
 
       - name: Check the Android library target
-        run: |
-          toolchain="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          api_clang=$(find "$toolchain" -maxdepth 1 -name 'aarch64-linux-android*-clang' | sort -V | head -n 1)
-          CC_aarch64_linux_android="$api_clang" \
-            AR_aarch64_linux_android="$toolchain/llvm-ar" \
-            cargo clippy --manifest-path src-tauri/Cargo.toml --lib --target aarch64-linux-android -- -D warnings
+        run: scripts/android-clippy.sh
