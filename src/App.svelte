@@ -57,6 +57,7 @@
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
+  import { OrderedError } from "./lib/orderedError.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
   import TimetableHead from "./lib/TimetableHead.svelte";
@@ -189,9 +190,20 @@
       elapsedS: waitLive.elapsedS,
     };
   });
-  let saved = $state<Favorites>({ stations: [], routes: [] });
-  let favoritesError = $state<string | null>(null);
-  let routeStarError = $state<string | null>(null);
+  const NO_LIST_SHOWN = -1;
+  let saved = $state<Favorites>({
+    stations: [],
+    routes: [],
+    revision: NO_LIST_SHOWN,
+  });
+  let favoritesRequests = 0;
+  const favoritesError = new OrderedError();
+  const routeStarError = new OrderedError();
+  let loadFailure = $state<string | null>(null);
+  const favoritesMessage = $derived(
+    favoritesError.message ??
+      (saved.revision === NO_LIST_SHOWN ? loadFailure : null),
+  );
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
   let nearbyPoller: Poller | undefined;
@@ -345,7 +357,7 @@
   function openRoute(target: RouteTarget): void {
     rememberRoute(target.routeGroup);
     cover("route");
-    routeStarError = null;
+    routeStarError.clear();
     route = target;
     routeShown = null;
     leave("pickedStop");
@@ -372,7 +384,7 @@
 
   function clearRoute(): void {
     leave("timetable");
-    routeStarError = null;
+    routeStarError.clear();
     route = null;
     routeShown = null;
     routeMap = null;
@@ -551,19 +563,33 @@
     return starsInFlight.get(starKey(target)) ?? savedAt(target) !== undefined;
   }
 
+  function showUnlessOutdated(list: Favorites): void {
+    if (list.revision < saved.revision) return;
+    saved = list;
+  }
+
+  function errorSlotFor(routeStar: RouteGroup | null): OrderedError {
+    const shown = routeStar !== null && route?.routeGroup === routeStar;
+    return shown ? routeStarError : favoritesError;
+  }
+
   async function savedChange(
     change: Promise<Favorites>,
-  ): Promise<string | null> {
+    routeStar: RouteGroup | null,
+  ): Promise<void> {
+    const request = ++favoritesRequests;
     try {
-      saved = await change;
-      return null;
+      showUnlessOutdated(await change);
     } catch (err) {
-      return commandErrorOf(err).message;
+      const { message } = commandErrorOf(err);
+      errorSlotFor(routeStar).failed({ request, routeStar, message });
+      return;
     }
+    errorSlotFor(routeStar).succeeded({ request, routeStar });
   }
 
   async function changeFavorites(change: Promise<Favorites>): Promise<void> {
-    favoritesError = await savedChange(change);
+    await savedChange(change, null);
   }
 
   function starChange(target: StarTarget): Promise<Favorites> {
@@ -623,10 +649,8 @@
     group: RouteGroup,
     change: Promise<Favorites>,
   ): Promise<void> {
-    const failure = await savedChange(change);
+    await savedChange(change, group);
     routeStarsInFlight.delete(group);
-    if (route?.routeGroup === group) routeStarError = failure;
-    else favoritesError = failure;
   }
 
   const savedGroups = $derived(
@@ -698,24 +722,25 @@
 
   $effect(() => {
     let current = true;
+    const openOnShownList = async (): Promise<void> => {
+      const empty = saved.stations.length === 0 && saved.routes.length === 0;
+      tab ??= empty ? "nearby" : "favorites";
+      if (saved.stations.length === 0) return;
+      pendingLocate = null;
+      const found = await locate("ifNew");
+      if (current) placeFix(found);
+    };
     favorites().then(
-      async (list) => {
+      (list) => {
         if (!current) return;
-        saved = list;
-        if (list.stations.length === 0 && list.routes.length === 0) {
-          tab ??= "nearby";
-          return;
-        }
-        tab ??= "favorites";
-        if (list.stations.length === 0) return;
-        pendingLocate = null;
-        const found = await locate("ifNew");
-        if (current) placeFix(found);
+        showUnlessOutdated(list);
+        void openOnShownList();
       },
       (err: unknown) => {
         if (!current) return;
-        favoritesError = commandErrorOf(err).message;
-        tab ??= "nearby";
+        loadFailure = commandErrorOf(err).message;
+        favoritesError.clear();
+        void openOnShownList();
       },
     );
     return () => {
@@ -991,8 +1016,8 @@
     {#if layout === "desktop"}
       {@render routeHead()}
     {/if}
-    {#if routeStarError}
-      <p class="body-sm message">{routeStarError}</p>
+    {#if routeStarError.message}
+      <p class="body-sm message">{routeStarError.message}</p>
     {/if}
     <RouteView
       target={route}
@@ -1004,8 +1029,8 @@
       onwait={waitAt}
     />
   {:else}
-    {#if favoritesError}
-      <p class="body-sm message">{favoritesError}</p>
+    {#if favoritesMessage}
+      <p class="body-sm message">{favoritesMessage}</p>
     {/if}
     {#if openStation === null && tab === "favorites"}
       <FavoriteList

@@ -2,6 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
+import { deferred } from "./deferred";
 import { poll, pollCommand } from "./poll";
 
 let logged: unknown[] = [];
@@ -127,14 +128,6 @@ test("stop() ends every refresh, a pending one and now() included", async () => 
   expect(refresh).toHaveBeenCalledTimes(1);
   expect(await callsAfter(refresh, 3600)).toBe(0);
 });
-
-type Deferred<T> = { promise: Promise<T>; resolve: (value: T) => void };
-
-function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
-}
 
 function showPage(state: DocumentVisibilityState): void {
   vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);

@@ -51,7 +51,7 @@
     onstar,
     bus = $bindable(null),
   }: {
-    favorites: Favorites;
+    favorites: Omit<Favorites, "revision">;
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onroute: (row: RowData) => void;

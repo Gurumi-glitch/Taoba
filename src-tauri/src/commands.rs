@@ -3122,6 +3122,7 @@ mod tests {
         let both = json!({
             "stations": [favorite_5065_to_taoke()],
             "routes": [route_1_favorite()],
+            "revision": 2,
         });
         assert_eq!(saved, Ok(both.clone()));
         assert_eq!(to_ui(favorites(app.state()).await), Ok(both));
@@ -3147,7 +3148,7 @@ mod tests {
         }
         assert_eq!(
             to_ui(favorites(app.state()).await),
-            Ok(json!({"stations": [], "routes": []}))
+            Ok(json!({"stations": [], "routes": [], "revision": 0}))
         );
     }
 
@@ -3160,7 +3161,7 @@ mod tests {
 
         let left = remove_route_favorite(app.state(), RouteGroup(ROUTE_1.to_owned())).await;
 
-        let only_station = json!({"stations": [favorite_5065()], "routes": []});
+        let only_station = json!({"stations": [favorite_5065()], "routes": [], "revision": 1});
         assert_eq!(to_ui(left), Ok(only_station));
     }
 
