@@ -55,7 +55,7 @@ size cap.
 
 | Module | Job |
 |---|---|
-| `lib/api.ts` | Wraps each `invoke` call. Types come from ts-rs in `lib/bindings/`. |
+| `lib/api.ts` | Wraps each `invoke` call. Callers that ask for the Station list while a call for it is running share that call's answer, a failure included. Types come from ts-rs in `lib/bindings/`. |
 | `lib/basemap.ts` | The Map's two NLSC raster sources and their zoom limits. Their tile URLs come from `convertFileSrc`, which picks the `basemap` protocol's URL form for the platform. |
 | `lib/poll.ts` | Refresh loop for the visible screen. Backs off while the site fails, stops after a format change until 立即更新. |
 | `lib/liveAnswer.svelte.ts` | One polled answer of the Station view, 最愛, the route view, the Wait or an open row: keeps the answer, its answer time, the error and 立即更新, and gives the elapsed seconds and freshness from one once-a-second clock that every live answer shares. |

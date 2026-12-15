@@ -65,8 +65,17 @@ export function routeLine(group: RouteGroup): Promise<RouteLine[]> {
   return invoke<RouteLine[]>("route_line", { group });
 }
 
+let stationsInFlight: Promise<ListedStation[]> | null = null;
+
+function clearStationsInFlight(): void {
+  stationsInFlight = null;
+}
+
 export function stations(): Promise<ListedStation[]> {
-  return invoke<ListedStation[]>("stations");
+  if (stationsInFlight) return stationsInFlight;
+  stationsInFlight = invoke<ListedStation[]>("stations");
+  stationsInFlight.then(clearStationsInFlight, clearStationsInFlight);
+  return stationsInFlight;
 }
 
 export function routes(priority: Priority): Promise<ListedRoute[]> {
