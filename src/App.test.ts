@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
 import { deferred } from "./lib/deferred";
+import { T105_AT_13209, T105_ROUTE_FAVORITE } from "./lib/favoriteFixtures";
 import { taipeiDate } from "./lib/timetable";
 import type {
   CommandError,
@@ -202,29 +203,6 @@ type Phone = {
 let sent: { cmd: string; args: unknown }[] = [];
 let fixGate: Promise<void> = Promise.resolve();
 let fixAt: Point = RIDER;
-
-const T105_AT_13209: StationFavorite = {
-  station: "13209",
-  stationName: "復興中正路口(桃園火車站)",
-  at: { lat: 24.990577, lon: 121.313636 },
-  routeGroup: "LHY10501",
-  routeNo: "T105",
-  directions: [
-    {
-      routeId: "LHY10501",
-      stopId: "13209",
-      letter: null,
-      destination: "桃園區公所",
-    },
-  ],
-};
-
-const T105_ROUTE_FAVORITE: RouteFavorite = {
-  routeGroup: "LHY10501",
-  routeId: "LHY10501",
-  routeNo: "T105",
-  destinations: ["桃園區公所"],
-};
 
 const EVIDENCE_T105: Evidence = {
   check: { kind: "backed", slip: null, stalledMinutes: null },
