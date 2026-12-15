@@ -78,6 +78,12 @@ pub const HOME: &str = "https://ebus.tycg.gov.tw/ibusWeb/";
 /// The site's own pages wait this long.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Measured: the site closed an idle connection after 9.9 s.
+const SITE_CLOSES_IDLE_AFTER: Duration = Duration::from_secs(9);
+
+/// Covers the time an answer and the next request take to arrive.
+pub const IDLE_MARGIN: Duration = Duration::from_secs(5);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 #[cfg_attr(test, derive(strum::EnumIter))]
 pub enum Error {
@@ -153,10 +159,12 @@ struct Cached {
 
 impl Client {
     pub fn new(home: Url, clock: Arc<dyn Timer>) -> Result<Self, reqwest::Error> {
+        const { assert!(SITE_CLOSES_IDLE_AFTER.as_secs() > IDLE_MARGIN.as_secs()) };
         let jar = Arc::new(Jar::default());
         let http = https_client()?
             .cookie_provider(Arc::clone(&jar))
             .timeout(TIMEOUT)
+            .pool_idle_timeout(SITE_CLOSES_IDLE_AFTER.saturating_sub(IDLE_MARGIN))
             .build()?;
         Ok(Client {
             http,

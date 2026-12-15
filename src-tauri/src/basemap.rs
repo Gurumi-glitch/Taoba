@@ -21,6 +21,7 @@ pub const NLSC_WMTS: &str = "https://wmts.nlsc.gov.tw/wmts/";
 const LAYERS: [&str; 2] = ["EMAP6_OPENDATA", "EMAP16"];
 const KEPT_TILES_DIR: &str = "tiles";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
+const NLSC_CLOSES_IDLE_AFTER: Duration = Duration::from_secs(59);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -76,7 +77,11 @@ impl Tile {
 
 impl Tiles {
     pub fn new(nlsc_wmts: String, cache_dir: &Path) -> Result<Self, reqwest::Error> {
-        let http = ebus::https_client()?.timeout(FETCH_TIMEOUT).build()?;
+        const { assert!(NLSC_CLOSES_IDLE_AFTER.as_secs() > ebus::IDLE_MARGIN.as_secs()) };
+        let http = ebus::https_client()?
+            .timeout(FETCH_TIMEOUT)
+            .pool_idle_timeout(NLSC_CLOSES_IDLE_AFTER.saturating_sub(ebus::IDLE_MARGIN))
+            .build()?;
         Ok(Tiles {
             http,
             nlsc_wmts,

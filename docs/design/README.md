@@ -108,7 +108,8 @@ fact the data shows.
 ### Motion
 
 - The sheet slides in 200 ms. Bus markers glide to their new position on each
-  fetch. Nothing else moves. `prefers-reduced-motion` turns the glide off.
+  fetch. New basemap tiles fade in over `--motion-fade`. Nothing else moves.
+  `prefers-reduced-motion` turns the glide and the fade off.
 
 ### States
 

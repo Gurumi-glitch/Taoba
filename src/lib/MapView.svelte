@@ -24,6 +24,8 @@
     type GeoJSONSource,
     type LngLatLike,
     type RasterLayerSpecification,
+    type SourceSpecification,
+    type Tile,
   } from "maplibre-gl";
   import "maplibre-gl/dist/maplibre-gl.css";
   import type { Feature, FeatureCollection } from "geojson";
@@ -55,7 +57,7 @@
   import MapBuses from "./MapBuses.svelte";
   import MapStations from "./MapStations.svelte";
   import MapStopNames from "./MapStopNames.svelte";
-  import { RADIANS_PER_DEGREE } from "./units";
+  import { MS_PER_SECOND, RADIANS_PER_DEGREE } from "./units";
 
   let {
     layout,
@@ -128,6 +130,21 @@
   };
   const LOCATE_BUTTON_PX = 44;
   const LOCATE_GAP_PX = 12;
+  const FADE_END_SET_ON_TILE_LOAD = 0;
+
+  function motionFadeMs(node: Element): number {
+    const fade = getComputedStyle(node).getPropertyValue("--motion-fade");
+    const [, amount, unit] = /^\s*([\d.]+)(m?s)\b/.exec(fade) ?? [];
+    return Number(amount ?? 0) * (unit === "s" ? MS_PER_SECOND : 1);
+  }
+
+  function fadeInNewTile(loading: {
+    source: SourceSpecification;
+    tile?: Tile;
+  }): void {
+    if (loading.source.type !== "raster") return;
+    loading.tile?.setSelfFadeLogic(FADE_END_SET_ON_TILE_LOAD);
+  }
 
   let container: HTMLDivElement;
   let map: Map | undefined = $state();
@@ -145,7 +162,7 @@
       const start = untrack(() => focus);
       const paint = {
         ...BASEMAP_PAINT[untrack(() => theme)],
-        "raster-fade-duration": 0,
+        "raster-fade-duration": motionFadeMs(container),
       };
       const created = new Map({
         container,
@@ -178,7 +195,8 @@
           ],
         },
       });
-      created.on("load", () => (load = "ready"));
+      created.on("sourcedataloading", fadeInNewTile);
+      created.on("style.load", () => (load = "ready"));
       created.on("movestart", ({ originalEvent }) => {
         if (originalEvent && framesRow) riderMovedRow = route?.row ?? null;
       });
