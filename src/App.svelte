@@ -197,6 +197,10 @@
     revision: NO_LIST_SHOWN,
   });
   let favoritesRequests = 0;
+  let loadFailure = $state<string | null>(null);
+  const shownLoadFailure = $derived(
+    saved.revision === NO_LIST_SHOWN ? loadFailure : null,
+  );
   const favoritesError = new OrderedError();
   const routeStarError = new OrderedError();
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
@@ -565,20 +569,25 @@
 
   async function savedChange(
     change: Promise<Favorites>,
-    errorSlot: () => OrderedError,
+    errorSlot: OrderedError,
   ): Promise<void> {
     const request = ++favoritesRequests;
     try {
       showUnlessOutdated(await change);
     } catch (err) {
-      errorSlot().failed(request, commandErrorOf(err).message);
+      errorSlot.failed(request, commandErrorOf(err).message);
       return;
     }
-    errorSlot().succeeded(request);
+    errorSlot.succeeded(request);
   }
 
   async function changeFavorites(change: Promise<Favorites>): Promise<void> {
-    await savedChange(change, () => favoritesError);
+    await savedChange(change, favoritesError);
+  }
+
+  function pickOpeningTab(): void {
+    const empty = saved.stations.length === 0 && saved.routes.length === 0;
+    tab ??= empty ? "nearby" : "favorites";
   }
 
   function starChange(target: StarTarget): Promise<Favorites> {
@@ -638,9 +647,8 @@
     group: RouteGroup,
     change: Promise<Favorites>,
   ): Promise<void> {
-    await savedChange(change, () =>
-      route?.routeGroup === group ? routeStarError : favoritesError,
-    );
+    const slot = route?.routeGroup === group ? routeStarError : favoritesError;
+    await savedChange(change, slot);
     routeStarsInFlight.delete(group);
   }
 
@@ -713,27 +721,20 @@
 
   $effect(() => {
     let current = true;
-    const request = ++favoritesRequests;
     favorites().then(
       async (list) => {
         if (!current) return;
         showUnlessOutdated(list);
-        const shown = saved;
-        if (shown.stations.length === 0 && shown.routes.length === 0) {
-          tab ??= "nearby";
-          return;
-        }
-        tab ??= "favorites";
-        if (shown.stations.length === 0) return;
+        pickOpeningTab();
+        if (saved.stations.length === 0) return;
         pendingLocate = null;
         const found = await locate("ifNew");
         if (current) placeFix(found);
       },
       (err: unknown) => {
         if (!current) return;
-        if (saved.revision === NO_LIST_SHOWN)
-          favoritesError.failed(request, commandErrorOf(err).message);
-        tab ??= "nearby";
+        loadFailure = commandErrorOf(err).message;
+        pickOpeningTab();
       },
     );
     return () => {
@@ -1022,6 +1023,9 @@
       onwait={waitAt}
     />
   {:else}
+    {#if shownLoadFailure}
+      <p class="body-sm message">{shownLoadFailure}</p>
+    {/if}
     {#if favoritesError.message}
       <p class="body-sm message">{favoritesError.message}</p>
     {/if}
