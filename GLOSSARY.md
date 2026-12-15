@@ -64,6 +64,13 @@ _Avoid_: alert, notice
 A bus on the road, identified by its plate, that reports its position.
 _Avoid_: car
 
+**Accessible vehicle** (無障礙車):
+A **Vehicle** the site says has a low floor or a lift, so a rider with a
+wheelchair or a pram can board. When the site says nothing about a **Vehicle**,
+it is not called accessible.
+_Avoid_: accessible route (the site's mark on a **Route**, which the app does
+not show), low-floor bus
+
 **Vehicle position** (車輛位置):
 Where a **Vehicle** last reported itself, with the time of that report.
 
