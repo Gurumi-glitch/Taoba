@@ -5,6 +5,8 @@ mod device_cache;
 mod domain;
 mod ebus;
 mod favorites;
+#[cfg(test)]
+mod idle_connections;
 mod report;
 mod timetables;
 mod trip_changes;
