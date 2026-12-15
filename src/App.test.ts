@@ -11,6 +11,7 @@ import { clearMocks, mockConvertFileSrc, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
+import { deferred } from "./lib/deferred";
 import { taipeiDate } from "./lib/timetable";
 import type {
   CommandError,
@@ -1809,8 +1810,8 @@ test("a Route Favorite opens on 最愛 and its row opens the Route; back returns
 });
 
 test("a star fills at once, and empties again when saving fails", async () => {
-  let failSave = () => {};
-  favoriteGate = new Promise((resolve) => (failSave = resolve));
+  const failSave = deferred();
+  favoriteGate = failSave.promise;
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
   await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
@@ -1820,7 +1821,7 @@ test("a star fills at once, and empties again when saving fails", async () => {
   );
 
   expect(screen.getByRole("button", { name: "從最愛移除 T105" })).toBeTruthy();
-  failSave();
+  failSave.resolve();
   expect(
     await screen.findByRole("button", { name: "把 T105 加入最愛" }),
   ).toBeTruthy();
@@ -1829,16 +1830,16 @@ test("a star fills at once, and empties again when saving fails", async () => {
 
 test("a star empties at once, and fills again when removing fails", async () => {
   saved = [T105_AT_13209];
-  let failRemove = () => {};
+  const failRemove = deferred();
   render(App);
   const star = await screen.findByRole("button", { name: "從最愛移除 T105" });
-  favoriteGate = new Promise((resolve) => (failRemove = resolve));
+  favoriteGate = failRemove.promise;
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
 
   await fireEvent.click(star);
 
   expect(screen.getByRole("button", { name: "把 T105 加入最愛" })).toBeTruthy();
-  failRemove();
+  failRemove.resolve();
   expect(
     await screen.findByRole("button", { name: "從最愛移除 T105" }),
   ).toBeTruthy();
@@ -1868,18 +1869,12 @@ test("an unexpected failure to load Favorites shows the app failure message on �
   ).toBeTruthy();
 });
 
-function held(): { gate: Promise<void>; release: () => void } {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  return { gate, release };
-}
-
 test("a change written after a later-sent change shows the file's state when it answers last", async () => {
   saved = [T105_AT_13209];
   render(App);
   await screen.findByRole("button", { name: "從最愛移除 T105" });
-  const addWrite = held();
-  favoriteWriteGate = addWrite.gate;
+  const addWrite = deferred();
+  favoriteWriteGate = addWrite.promise;
   await starT105FromSearch();
   favoriteWriteGate = null;
   await fireEvent.click(navItem("最愛"));
@@ -1888,7 +1883,7 @@ test("a change written after a later-sent change shows the file's state when it 
   );
   await screen.findByRole("heading", { name: "還沒有最愛" });
 
-  addWrite.release();
+  addWrite.resolve();
 
   expect(await screen.findByText("點開看全線到站時間")).toBeTruthy();
 });
@@ -1897,8 +1892,8 @@ test("a change written before a later write drops its list when it answers last"
   saved = [T105_AT_13209];
   render(App);
   await screen.findByRole("button", { name: "從最愛移除 T105" });
-  const routeWrite = held();
-  favoriteWriteGate = routeWrite.gate;
+  const routeWrite = deferred();
+  favoriteWriteGate = routeWrite.promise;
   await starT105FromSearch();
   favoriteWriteGate = null;
   await fireEvent.click(navItem("最愛"));
@@ -1908,30 +1903,30 @@ test("a change written before a later write drops its list when it answers last"
   );
   await screen.findByText("最愛沒有存成功");
   starChangeFailure = null;
-  const removeAnswer = held();
-  favoriteGate = removeAnswer.gate;
+  const removeAnswer = deferred();
+  favoriteGate = removeAnswer.promise;
   await fireEvent.click(
     await screen.findByRole("button", { name: "從最愛移除 T105" }),
   );
   await waitFor(() => expect(asks("remove_favorite")).toHaveLength(2));
-  routeWrite.release();
+  routeWrite.resolve();
   await screen.findByText("點開看全線到站時間");
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 
-  removeAnswer.release();
+  removeAnswer.resolve();
 
   await waitFor(() => expect(screen.queryByText("最愛沒有存成功")).toBeNull());
   expect(screen.getByText("點開看全線到站時間")).toBeTruthy();
 });
 
 test("the first Favorites load answering after a change keeps the change's list", async () => {
-  const load = held();
-  favoritesLoadGate = load.gate;
+  const load = deferred();
+  favoritesLoadGate = load.promise;
   render(App);
   await starT105FromSearch();
   await waitFor(() => expect(asked("add_route_favorite")).toBe(true));
 
-  load.release();
+  load.resolve();
 
   await waitFor(() =>
     expect(navItem("最愛").getAttribute("aria-current")).toBe("page"),
@@ -1941,14 +1936,14 @@ test("the first Favorites load answering after a change keeps the change's list"
 });
 
 test("a first Favorites load that fails after a change answered shows the change's list and no error", async () => {
-  const load = held();
-  favoritesLoadGate = load.gate;
+  const load = deferred();
+  favoritesLoadGate = load.promise;
   favoritesLoadFailure = "invalid args for command `favorites`";
   render(App);
   await starT105FromSearch();
   await waitFor(() => expect(asked("add_route_favorite")).toBe(true));
 
-  load.release();
+  load.resolve();
 
   await waitFor(() =>
     expect(navItem("附近").getAttribute("aria-current")).toBe("page"),
@@ -1962,8 +1957,8 @@ test("a change answered late does not clear the error of a later change that fai
   saved = [T105_AT_13209];
   render(App);
   await screen.findByRole("button", { name: "從最愛移除 T105" });
-  const starAnswer = held();
-  favoriteGate = starAnswer.gate;
+  const starAnswer = deferred();
+  favoriteGate = starAnswer.promise;
   await starT105FromSearch();
   await fireEvent.click(navItem("最愛"));
   favoriteGate = Promise.resolve();
@@ -1973,7 +1968,7 @@ test("a change answered late does not clear the error of a later change that fai
   );
   await screen.findByText("最愛沒有存成功");
 
-  starAnswer.release();
+  starAnswer.resolve();
 
   expect(await screen.findByText("點開看全線到站時間")).toBeTruthy();
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
@@ -1985,19 +1980,19 @@ test("a change that fails late shows why and keeps the later change's list", asy
   const stationStar = await screen.findByRole("button", {
     name: "從最愛移除 T105",
   });
-  const removeAnswer = held();
-  favoriteGate = removeAnswer.gate;
+  const removeAnswer = deferred();
+  favoriteGate = removeAnswer.promise;
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   await fireEvent.click(stationStar);
-  const starAnswer = held();
-  favoriteGate = starAnswer.gate;
+  const starAnswer = deferred();
+  favoriteGate = starAnswer.promise;
   starChangeFailure = null;
   await starT105FromSearch();
   await fireEvent.click(navItem("最愛"));
-  starAnswer.release();
+  starAnswer.resolve();
   await screen.findByText("點開看全線到站時間");
 
-  removeAnswer.release();
+  removeAnswer.resolve();
 
   expect(await screen.findByText("最愛沒有存成功")).toBeTruthy();
   expect(screen.getByText("點開看全線到站時間")).toBeTruthy();
@@ -2012,8 +2007,8 @@ test("a failed Route head star does not stop a 最愛 change from clearing its o
   );
   await screen.findByText("最愛沒有存成功");
   starChangeFailure = null;
-  const removeAnswer = held();
-  favoriteGate = removeAnswer.gate;
+  const removeAnswer = deferred();
+  favoriteGate = removeAnswer.promise;
   await fireEvent.click(
     await screen.findByRole("button", { name: "從最愛移除 T105" }),
   );
@@ -2025,7 +2020,7 @@ test("a failed Route head star does not stop a 最愛 change from clearing its o
   await fireEvent.click(navItem("最愛"));
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 
-  removeAnswer.release();
+  removeAnswer.resolve();
 
   await waitFor(() => expect(screen.queryByText("最愛沒有存成功")).toBeNull());
 });
@@ -2043,8 +2038,8 @@ test("of two failed changes answered out of order, the later one's message stays
     name: "從最愛移除 T105",
   });
   if (!routeStar || !stationStar) throw new Error("two stars expected");
-  const routeAnswer = held();
-  favoriteGate = routeAnswer.gate;
+  const routeAnswer = deferred();
+  favoriteGate = routeAnswer.promise;
   starChangeFailure = "invalid args for command `remove_route_favorite`";
   await fireEvent.click(routeStar);
   favoriteGate = Promise.resolve();
@@ -2052,7 +2047,7 @@ test("of two failed changes answered out of order, the later one's message stays
   await fireEvent.click(stationStar);
   await screen.findByText("最愛沒有存成功");
 
-  routeAnswer.release();
+  routeAnswer.resolve();
 
   await waitFor(() =>
     expect(routeStar.getAttribute("aria-pressed")).toBe("true"),
@@ -2065,15 +2060,15 @@ test("a fix that lands after the rider opened 附近 asks 附近 again for it", 
   vi.useFakeTimers();
   saved = [T105_AT_13209];
   backend({ permission: "granted" });
-  let fixLands = () => {};
-  fixGate = new Promise((resolve) => (fixLands = resolve));
+  const fixLands = deferred();
+  fixGate = fixLands.promise;
   render(App);
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(0);
   expect(asks("nearby")).toEqual([{ at: TAOYUAN_STATION, priority: "tap" }]);
 
-  fixLands();
+  fixLands.resolve();
   await vi.advanceTimersByTimeAsync(0);
 
   expect(asks("nearby")).toEqual([
@@ -2086,8 +2081,8 @@ test("a fix that lands after the rider left 附近 does not poll 附近", async 
   vi.useFakeTimers();
   saved = [T105_AT_13209];
   backend({ permission: "granted" });
-  let fixLands = () => {};
-  fixGate = new Promise((resolve) => (fixLands = resolve));
+  const fixLands = deferred();
+  fixGate = fixLands.promise;
   render(App);
   await vi.advanceTimersByTimeAsync(0);
   await fireEvent.click(navItem("附近"));
@@ -2095,7 +2090,7 @@ test("a fix that lands after the rider left 附近 does not poll 附近", async 
   await fireEvent.click(navItem("最愛"));
   const before = asks("nearby").length;
 
-  fixLands();
+  fixLands.resolve();
   await vi.advanceTimersByTimeAsync(60_000);
 
   expect(asks("nearby")).toHaveLength(before);
@@ -2149,15 +2144,15 @@ test("a foreground fix that lands after the rider opened 附近 asks again", asy
   backend({ permission: "granted" });
   render(App);
   await vi.advanceTimersByTimeAsync(0);
-  let fixLands = () => {};
-  fixGate = new Promise((resolve) => (fixLands = resolve));
+  const fixLands = deferred();
+  fixGate = fixLands.promise;
   fixAt = FAR_CENTRE;
   backgroundThenForeground();
   await fireEvent.click(navItem("附近"));
   await vi.advanceTimersByTimeAsync(0);
   expect(asks("nearby")).toEqual([{ at: RIDER, priority: "tap" }]);
 
-  fixLands();
+  fixLands.resolve();
   await vi.advanceTimersByTimeAsync(0);
 
   expect(asks("nearby")).toEqual([
@@ -2481,15 +2476,15 @@ test("a Route Favorite is among the 最近與最愛 pills on the empty 候車 ta
 });
 
 test("the 候車 pills show the loading skeleton until the route list arrives", async () => {
-  let listLands = () => {};
+  const listLands = deferred();
   render(App);
   await screen.findByRole("link", { name: /大林延平路口/ });
-  routeGate = new Promise((resolve) => (listLands = resolve));
+  routeGate = listLands.promise;
 
   await fireEvent.click(navItem("候車"));
   await waitFor(() => expect(asked("routes")).toBe(true));
   expect(screen.getByLabelText("載入中")).toBeTruthy();
-  listLands();
+  listLands.resolve();
 
   expect(await pillsIn("全部路線")).toContain("1");
   expect(screen.queryByLabelText("載入中")).toBeNull();
@@ -2634,8 +2629,8 @@ test("the Wait's own answer replaces the Route page's answer when it lands", asy
   render(App);
   await openT105();
   await within(mine()).findByText("4 分");
-  let land = () => {};
-  routeGate = new Promise((resolve) => (land = resolve));
+  const land = deferred();
+  routeGate = land.promise;
 
   await fireEvent.click(waitButton("在這等車"));
   routeAnswer = {
@@ -2645,7 +2640,7 @@ test("the Wait's own answer replaces the Route page's answer when it lands", asy
       stops: d.stops.map((s) => ({ ...s, eta: { kind: "minutes", value: 2 } })),
     })),
   };
-  land();
+  land.resolve();
 
   const card = screen.getByRole("region", { name: "候車" });
   expect(await within(card).findByText("2 分")).toBeTruthy();
