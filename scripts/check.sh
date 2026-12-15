@@ -17,44 +17,32 @@ else
 	} | sort -u)
 fi
 
-web=() rust=()
+web=() rust=0 deleted_test_input=0
 for file in "${files[@]}"; do
 	case $file in
-	src-tauri/*) rust+=("$file") ;;
-	*) if [ -e "$file" ]; then web+=("$file"); fi ;;
+	src-tauri | src-tauri/*) rust=1 ;;
+	*) if [ -e "$file" ]; then
+		web+=("$file")
+	elif [[ $file == src/* || $file == relay/* ]]; then
+		deleted_test_input=1
+	fi ;;
 	esac
 done
 
-# A Rust file under src-tauri/src/ maps to its module path, the prefix of its
-# test names. Anything else in src-tauri/ can reach every test.
-rust_filters() {
-	local file module
-	for file in "${rust[@]}"; do
-		case $file in
-		src-tauri/src/lib.rs | src-tauri/src/main.rs) return 1 ;;
-		src-tauri/src/*.rs)
-			module=${file#src-tauri/src/}
-			module=${module%.rs}
-			echo "${module//\//::}::"
-			;;
-		*) return 1 ;;
-		esac
-	done
-}
-
 status=0
-if ((${#web[@]} > 0)); then
+if ((deleted_test_input)); then
+	npx vitest run || status=1
+elif ((${#web[@]} > 0)); then
 	npx vitest related --run "${web[@]}" || status=1
 fi
-if ((${#rust[@]} > 0)); then
-	# Every run also exports every ts-rs binding, because a run that exports
-	# only some of them rewrites src/lib/bindings/ipc.ts without the rest.
-	if filters=$(rust_filters); then
-		mapfile -t filters <<<"$filters"
-		filters+=(export_bindings_)
-	else
-		filters=()
+if ((rust)); then
+	# The whole suite: a filtered run rewrites src/lib/bindings without the
+	# types whose tests it skipped.
+	(cd src-tauri && cargo test) || status=1
+	# The bindings hold only types, which no Vitest run checks.
+	if [ -n "$(git status --porcelain -- src/lib/bindings)" ]; then
+		echo "src/lib/bindings changed; commit it with the Rust change" >&2
+		npx svelte-check --fail-on-warnings || status=1
 	fi
-	(cd src-tauri && cargo test -- "${filters[@]}") || status=1
 fi
 exit "$status"
