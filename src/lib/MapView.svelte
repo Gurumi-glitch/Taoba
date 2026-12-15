@@ -196,7 +196,7 @@
         },
       });
       created.on("sourcedataloading", fadeInNewTile);
-      created.on("load", () => (load = "ready"));
+      created.on("style.load", () => (load = "ready"));
       created.on("movestart", ({ originalEvent }) => {
         if (originalEvent && framesRow) riderMovedRow = route?.row ?? null;
       });

@@ -80,8 +80,8 @@ const { FakeMap, FakeMarker, maps } = vi.hoisted(() => {
       for (const listener of this.listeners[event] ?? []) listener(data);
     }
 
-    load() {
-      this.fire("load");
+    loadStyle() {
+      this.fire("style.load");
     }
 
     project([lon, lat]: [number, number]) {
@@ -492,6 +492,20 @@ test("a basemap source that starts loading without a tile is ignored", () => {
   expect(() => maps.at(-1)?.fire("sourcedataloading", loading)).not.toThrow();
 });
 
+test("a Route's line, Stops and buses show before the first tiles have arrived", async () => {
+  const { view, map } = showRoute({
+    stops: stopsAt([121.35]),
+    buses: [busAt("EAL-0565", 121.3)],
+  });
+
+  await tick();
+
+  expect(map?.getLayer("route-line-selected")).toBeDefined();
+  expect(map?.getLayer("route-stops")).toBeDefined();
+  expect(namesShown(view.container)).toEqual(["站0"]);
+  expect(chipsShown(view.container)).toEqual(["EAL-0565"]);
+});
+
 test("the dark theme draws the grey basemap inverted", () => {
   showMap("dark");
 
@@ -507,7 +521,7 @@ test("the light theme draws the basemap plain grey", () => {
 test("the basemap follows a theme change while the map is open", async () => {
   addStyle(":root { --motion-fade: 160ms ease-out; }");
   const view = showMap("dark");
-  maps.at(-1)?.load();
+  maps.at(-1)?.loadStyle();
 
   await view.rerender({ theme: "light" });
   expect(maps.at(-1)?.paint).toEqual(bothLayers(LIGHT, 160));
@@ -559,7 +573,7 @@ test("the map's own layers take the theme's colours when it changes", async () =
     accuracy: 9,
   };
   const view = showMap("dark", found);
-  maps.at(-1)?.load();
+  maps.at(-1)?.loadStyle();
   await tick();
   const layers = maps.at(-1)?.layers ?? {};
   expect(layers["accuracy"]?.["fill-color"]).toBe("rgb(1, 1, 1)");
@@ -576,7 +590,7 @@ test("the map's own layers take the theme's colours when it changes", async () =
 
 test("the selected Direction's line widens and carries arrows every 55 px, the other has none", async () => {
   showMap("dark");
-  maps.at(-1)?.load();
+  maps.at(-1)?.loadStyle();
   await tick();
 
   const layers = maps.at(-1)?.layers ?? {};
@@ -613,7 +627,7 @@ function meanOf(values: number[]): number {
 
 test("the arrow is a tintable chevron that points along the line", async () => {
   showMap("dark");
-  maps.at(-1)?.load();
+  maps.at(-1)?.loadStyle();
   await tick();
 
   const name = maps.at(-1)?.layers["route-arrows"]?.["icon-image"];
@@ -791,7 +805,7 @@ function showRoute(
     map.pxPerDegree = PX_PER_DEGREE_AT_ZOOM.z13;
     map.origin = { lon: 121.299, lat: 24.995 };
   }
-  map?.load();
+  map?.loadStyle();
   return { view, map, props };
 }
 
@@ -875,7 +889,7 @@ test("a route's frame drops the farthest buses until their plates show", async (
       zoom: zoomFitting.get(JSON.stringify(box)) ?? 14,
     }),
   });
-  map.load();
+  map.loadStyle();
 
   props.open = { kind: "route" };
   props.route = {
@@ -907,7 +921,7 @@ test("a route's frame keeps the Stop alone at the plate zoom when no buses fit",
   Object.assign(map, {
     cameraForBounds: (box: unknown) => ({ zoom: box === stop ? 22 : 13 }),
   });
-  map.load();
+  map.loadStyle();
 
   props.open = { kind: "route" };
   props.route = {
@@ -1045,7 +1059,7 @@ test("a map move between closing a route and the next frame does not throw", asy
     ),
   );
   const view = render(MapView, props);
-  maps.at(-1)?.load();
+  maps.at(-1)?.loadStyle();
   await tick();
 
   props.route = null;
