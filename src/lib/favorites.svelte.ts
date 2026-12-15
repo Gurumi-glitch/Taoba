@@ -16,7 +16,6 @@ import type {
   StationFavorite,
 } from "./bindings/ipc";
 import { isSavedFor } from "./direction";
-import { OrderedError } from "./orderedError.svelte";
 import { rowKey } from "./routeMap";
 import type { StarTarget } from "./Star.svelte";
 
@@ -25,6 +24,7 @@ export type LostFavorite = Pick<StationFavorite, "station" | "routeGroup">;
 type FavoriteLists = Omit<Favorites, "revision">;
 type ShownList = { kind: "noList" } | { kind: "list"; favorites: Favorites };
 type SavedStar = { favorite: StationFavorite; direction: FavoriteDirection };
+type ChangeRequest = { request: number; routeStar: RouteGroup | null };
 type RouteStarChange = {
   group: RouteGroup;
   starred: boolean;
@@ -32,6 +32,32 @@ type RouteStarChange = {
 };
 
 const NO_FAVORITES: FavoriteLists = { stations: [], routes: [] };
+
+class OrderedError {
+  #message = $state<string | null>(null);
+  #failed: ChangeRequest = { request: 0, routeStar: null };
+
+  get message(): string | null {
+    return this.#message;
+  }
+
+  failed({ message, ...answered }: ChangeRequest & { message: string }): void {
+    if (answered.request < this.#failed.request) return;
+    this.#failed = answered;
+    this.#message = message;
+  }
+
+  succeeded({ request, routeStar }: ChangeRequest): void {
+    if (request < this.#failed.request) return;
+    if (routeStar !== null && routeStar !== this.#failed.routeStar) return;
+    this.clear();
+  }
+
+  clear(): void {
+    this.#failed = { request: 0, routeStar: null };
+    this.#message = null;
+  }
+}
 
 export class SavedFavorites {
   #shown = $state.raw<ShownList>({ kind: "noList" });
