@@ -26,6 +26,7 @@ const NLSC_LATENCY_MS = 335;
 const RECORDING = "src-tauri/target/bench/nlsc";
 const ANY_ORIGIN = { "access-control-allow-origin": "*" };
 const STATION_13209_ROW = 'a[href="#13209"]';
+const ROUTE_1_ROW = '.tb-row[role="button"]:has(.tb-pill:text-is("1"))';
 const DRAG_FROM = { x: 300, y: 250 };
 const DRAG_STEPS = 120;
 const DRAG_STEP_PX = 2;
@@ -183,8 +184,7 @@ async function zoomIn(shown) {
 async function openRoute1(shown) {
   const since = Date.now();
   await shown.page.locator(STATION_13209_ROW).click();
-  const pill = shown.page.getByRole("button", { name: "1", exact: true });
-  await pill.first().click();
+  await shown.page.locator(ROUTE_1_ROW).click();
   await shown.page
     .locator(".tb-bus.chip")
     .first()
