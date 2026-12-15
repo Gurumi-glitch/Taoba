@@ -252,15 +252,23 @@ def satisfies(version, rule):
 
 
 def node_matches():
-    """Tells whether the node on PATH satisfies package.json engines."""
+    """Tells whether the node on PATH satisfies package.json engines.
+
+    A node that will not run, a prerelease version or an engines field this
+    reads wrong all count as no match.
+    """
     node = shutil.which("node")
     if node is None:
         return False
-    out = subprocess.run([node, "--version"], capture_output=True, text=True,
-                         check=True).stdout
-    engines = json.loads((REPO / "package.json").read_text())["engines"]
-    return any(satisfies(parse_version(out), rule.strip())
-               for rule in engines["node"].split("||"))
+    try:
+        out = subprocess.run([node, "--version"], capture_output=True,
+                             text=True, check=True).stdout
+        engines = json.loads((REPO / "package.json").read_text())["engines"]
+        return any(satisfies(parse_version(out), rule.strip())
+                   for rule in engines["node"].split("||"))
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError,
+            Failure):
+        return False
 
 
 def missing_prerequisites():
@@ -314,6 +322,11 @@ def is_alive(pid):
 
 
 def doctor(run=None):
+    """Reports the prerequisites; with RUN, checks that run instead of them.
+
+    A running instance outlives a shell whose PATH lacks the right node, so
+    a missing prerequisite fails doctor only without RUN.
+    """
     missing = missing_prerequisites()
     family = distro_family()
     for name in INSTALL:
@@ -321,10 +334,10 @@ def doctor(run=None):
             print(f"missing {name}: {install_hint(name, family)}")
         else:
             print(f"ok      {name}")
-    if missing:
-        raise Failure(f"{len(missing)} prerequisite(s) missing")
     if run is not None:
         check_run(run)
+    elif missing:
+        raise Failure(f"{len(missing)} prerequisite(s) missing")
 
 
 def check_run(run):
