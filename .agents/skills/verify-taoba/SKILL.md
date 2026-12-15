@@ -70,8 +70,9 @@ Drive only the instance your run started, never another run's.
 $H doctor $RUN
 ```
 
-`doctor` is read-only. With a run dir it also checks that this run's Xvfb and
-tauri-driver are alive, the session answers, the window title is `桃吧！`, and the working
+`doctor` is read-only. With a run dir, a missing prerequisite only prints,
+and the verdict comes from the run: this run's Xvfb and tauri-driver are
+alive, the session answers, the window title is `桃吧！`, and the working
 tree has not changed since launch. On `source changed since launch`, stop
 and launch again, because the running build no longer matches the code. Run
 `doctor` first whenever anything looks off.
