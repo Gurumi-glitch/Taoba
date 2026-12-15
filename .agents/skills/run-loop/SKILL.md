@@ -62,32 +62,35 @@ approval (`docs/agents/workflow.md`).
 
 Cut a new worktree from freshly fetched `origin/main`, run `npm ci`, and
 fix the issue's root cause by the rules in `docs/agents/coding-standards.md`.
-Write or extend tests first and confirm each new test fails before the fix. Respect machine limits (`CARGO_BUILD_JOBS=4`, at most three agents at once).
+Write or extend tests first and confirm each new test fails before the fix.
+Iterate with `scripts/check.sh` (the loop in `docs/agents/coding-standards.md`).
+Set `CARGO_BUILD_JOBS` and the number of agents by `docs/agents/hosts.md`.
+
+An implementer brief points at the loop and at "Writing and designing code"
+in `docs/agents/coding-standards.md`. "Mistakes not to repeat" is the
+reviewer's list (Step 4).
 
 **Done when** every acceptance criterion has a passing test and the main
 checkout remains untouched on `main`.
 
 ## 3. Local deterministic gates
 
-Run every applicable check in the worktree with `CARGO_BUILD_JOBS=4`:
+Run every applicable check in the worktree, once:
 
 1. `scripts/gate.sh`
-2. `npm run test:e2e` (offline desktop smoke test against `samples/`)
-3. Android library clippy whenever `src-tauri/` changed:
-
-   ```sh
-   toolchain="$(find ~/Android/Sdk/ndk -maxdepth 1 -mindepth 1 | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin"
-   api_clang="$(find "$toolchain" -maxdepth 1 -name 'aarch64-linux-android*-clang' | sort -V | head -n 1)"
-   CC_aarch64_linux_android="$api_clang" AR_aarch64_linux_android="$toolchain/llvm-ar" \
-     cargo clippy --manifest-path src-tauri/Cargo.toml --lib --target aarch64-linux-android -- -D warnings
-   ```
+2. `npm run test:e2e` (offline desktop smoke test against `samples/`; needs
+   `.agents/skills/verify-taoba/taoba-verify doctor` to pass)
+3. `scripts/android-clippy.sh` whenever `src-tauri/` changed, on the hosts
+   `docs/agents/hosts.md` lists for it
 
 **Done when** every applicable check exits 0 with zero warnings.
 
 ## 4. Review, visual proof, and lesson encoding
 
-- Run the `code-review` skill on `origin/main..HEAD` and fix every confirmed
-  finding, re-running Step 3 after any code edit.
+- Run the `code-review` skill on `origin/main..HEAD`. Fix confirmed findings
+  in at most two rounds, re-running Step 3 after each. After the second
+  round, fix only real bugs (wrong behaviour, a duplicate request, a wrong
+  error); list the rest in the PR body or a follow-up issue.
 - For **visual** changes: capture headless proof with
   `.agents/skills/verify-taoba/SKILL.md` (and `docs/design/board-vs-app.md`
   when a canvas board applies) and push screenshots to `pr-screenshot-files`
@@ -97,8 +100,8 @@ Run every applicable check in the worktree with `CARGO_BUILD_JOBS=4`:
   or a test, verify it fails on a violation, and delete replaced prose; skip
   Step 3 ablation unless explicitly requested).
 
-**Done when** review findings are resolved and visual changes have pinned
-screenshots.
+**Done when** every finding is fixed, listed in the PR body or filed as a
+follow-up issue, and visual changes have pinned screenshots.
 
 ## 5. Open PR and watch CI
 

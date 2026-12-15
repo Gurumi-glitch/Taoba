@@ -1,8 +1,17 @@
 # Coding standards
 
-A change is finished when `scripts/gate.sh` passes. It runs the formatters,
-linters, type checks, tests and the project's pattern checks; their error
-messages name the fix. This file holds only what no check can catch.
+A change is finished when `scripts/gate.sh` and `npm run test:e2e` pass. The
+gate runs the formatters, linters, type checks, tests and the project's
+pattern checks; their error messages name the fix. This file holds only what
+no check can catch.
+
+The loop:
+
+1. While you work, run `scripts/check.sh` after each change. It runs only the
+   tests the changed files can affect, and keeps `src/lib/bindings` whole.
+2. Run the gate and `npm run test:e2e` once, before you hand back.
+
+Run a timing-sensitive test at most 10 times to judge whether it is flaky.
 
 ## Writing and designing code
 
@@ -117,8 +126,7 @@ Work never opens a window on the owner's desktop.
 ## Mistakes not to repeat
 
 Reviews and agents' own failed runs caught these, in this project and in an
-earlier Rust one. The implementer reads this list before writing code, and
-the reviewer checks the diff against it.
+earlier Rust one. The reviewer checks the diff against this list.
 
 - One user-visible message built in two places. Build it in one function,
   `Display` impl or error variant. Text that names a limit (`30 秒`) is built
@@ -186,9 +194,6 @@ the reviewer checks the diff against it.
 - A mounted component that starts calling a new command, while other tests'
   `mockIPC` handlers answer it with nothing. Add the command to every
   `mockIPC` handler (`grep -rn mockIPC src`) and to `scripts/map-bench.mjs`.
-- A filtered `cargo test` run, after which ts-rs rewrote `src/lib/bindings`
-  with only the types whose tests ran. Run the whole suite, or restore
-  `src/lib/bindings` from HEAD, before the gate.
 - An assertion on the entry order of a record keyed by ids such as route
   numbers; integer-like keys sort first. Assert lookups, not order.
 - HTML overlays placed inside the MapLibre container, which sets its own
