@@ -10,6 +10,6 @@ disallowed-methods = [
   { path = "tokio::time::Instant::now", reason = "stops in deep sleep and is wall time in tests: read ebus::schedule's SystemClock, or the fake clock in tests" },
 ]
 disallowed-types = [
-  { path = "tokio::sync::Mutex", reason = "a guard held across .await makes a tap wait behind its holder; share the work in flight as ebus::Client::ask_once does" },
-  { path = "tokio::sync::RwLock", reason = "a guard held across .await makes a tap wait behind its holder; share the work in flight as ebus::Client::ask_once does" },
+  { path = "tokio::sync::Mutex", reason = "a guard held across .await makes a tap wait behind its holder; share the work in flight as ebus::gate::Gate::ask does" },
+  { path = "tokio::sync::RwLock", reason = "a guard held across .await makes a tap wait behind its holder; share the work in flight as ebus::gate::Gate::ask does" },
 ]

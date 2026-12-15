@@ -1,24 +1,12 @@
-use super::Error;
 use crate::domain::Priority;
-use futures_util::future;
 use std::{
-    collections::VecDeque,
     future::Future,
-    pin::{
-        Pin,
-        pin, //
-    },
-    sync::{
-        Arc,
-        Mutex,
-        PoisonError, //
-    },
+    pin::Pin,
     time::Duration, //
 };
-use tokio::sync::Notify;
 
 const MAX_REQUESTS_PER_WINDOW: usize = 12;
-const WINDOW: Duration = Duration::from_secs(60);
+pub(super) const WINDOW: Duration = Duration::from_secs(60);
 const REQUESTS_PER_TAP: usize = 2;
 const TAPS_KEPT_FREE: usize = 2;
 const TAP_RESERVE: usize = REQUESTS_PER_TAP * TAPS_KEPT_FREE;
@@ -92,107 +80,13 @@ impl From<Priority> for Purpose {
     }
 }
 
-pub struct Schedule {
-    clock: Arc<dyn Timer>,
-    sent: Mutex<VecDeque<Duration>>,
-}
-
-impl Schedule {
-    pub fn new(clock: Arc<dyn Timer>) -> Self {
-        Schedule {
-            clock,
-            sent: Mutex::default(),
-        }
-    }
-
-    pub fn now(&self) -> Duration {
-        self.clock.now()
-    }
-
-    pub async fn slot(&self, lead: &Lead) -> Result<(), Error> {
-        self.slot_while(lead, || true).await
-    }
-
-    pub async fn slot_while(&self, lead: &Lead, needed: impl Fn() -> bool) -> Result<(), Error> {
-        while needed() {
-            let raised = pin!(lead.raised.notified());
-            let purpose = lead.purpose();
-            let Some(free_at) = self.take(purpose) else {
-                return Ok(());
-            };
-            if !purpose.waits() {
-                tracing::debug!("{purpose:?} request skipped: no slot until {free_at:?}");
-                return Err(Error::Busy);
-            }
-            tracing::debug!("{purpose:?} request waits until {free_at:?}");
-            future::select(self.clock.sleep_until(free_at), raised).await;
-        }
-        Ok(())
-    }
-
-    fn take(&self, purpose: Purpose) -> Option<Duration> {
-        let now = self.clock.now();
-        let mut sent = self.sent.lock().unwrap_or_else(PoisonError::into_inner);
-        while sent.front().is_some_and(|at| *at + WINDOW <= now) {
-            sent.pop_front();
-        }
-        let limit = purpose.limit();
-        if sent.len() < limit {
-            sent.push_back(now);
-            return None;
-        }
-        Some(sent[sent.len() - limit] + WINDOW)
-    }
-}
-
-pub struct Lead {
-    purpose: Mutex<Purpose>,
-    raised: Notify,
-}
-
-impl Lead {
-    pub fn new(purpose: Purpose) -> Self {
-        Lead {
-            purpose: Mutex::new(purpose),
-            raised: Notify::new(),
-        }
-    }
-
-    pub fn purpose(&self) -> Purpose {
-        *self.purpose.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub fn raise(&self, to: Purpose) {
-        let mut purpose = self.purpose.lock().unwrap_or_else(PoisonError::into_inner);
-        let both_wait = to.waits() && purpose.waits();
-        if !(both_wait && to.limit() > purpose.limit()) {
-            return;
-        }
-        *purpose = to;
-        self.raised.notify_waiters();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
-        Lead,
-        Purpose,
         SystemClock,
         Timer, //
     };
     use std::time::Duration;
-
-    #[test]
-    fn a_trip_change_neither_takes_nor_gives_up_a_lead() {
-        let lead = Lead::new(Purpose::TripChange);
-        lead.raise(Purpose::Tap);
-        assert!(matches!(lead.purpose(), Purpose::TripChange));
-
-        let lead = Lead::new(Purpose::CrossCheck);
-        lead.raise(Purpose::TripChange);
-        assert!(matches!(lead.purpose(), Purpose::CrossCheck));
-    }
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
     fn boottime() -> Duration {
