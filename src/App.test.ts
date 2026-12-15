@@ -2095,6 +2095,24 @@ test("a first Favorites load that fails shows why even after a later change fail
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
+test("an unreadable Favorites file says so once when a change fails the same way", async () => {
+  const unreadable = { kind: "unreadable", message: "讀不到最愛的檔案" };
+  favoritesLoadFailure = unreadable;
+  render(App);
+  await screen.findByText("讀不到最愛的檔案");
+  await searchFor("東山");
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
+  starChangeFailure = unreadable;
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  await waitFor(() => expect(asked("add_favorite")).toBe(true));
+  await screen.findByRole("button", { name: "把 T105 加入最愛" });
+  expect(screen.getAllByText("讀不到最愛的檔案")).toHaveLength(1);
+});
+
 test("a failed first Favorites load's message goes once a change shows the list", async () => {
   favoritesLoadFailure = "invalid args for command `favorites`";
   render(App);

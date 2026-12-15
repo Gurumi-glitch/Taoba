@@ -197,12 +197,14 @@
     revision: NO_LIST_SHOWN,
   });
   let favoritesRequests = 0;
-  let loadFailure = $state<string | null>(null);
-  const shownLoadFailure = $derived(
-    saved.revision === NO_LIST_SHOWN ? loadFailure : null,
-  );
   const favoritesError = new OrderedError();
   const routeStarError = new OrderedError();
+  let loadFailure = $state<string | null>(null);
+  const shownLoadFailure = $derived(
+    saved.revision === NO_LIST_SHOWN && favoritesError.message !== loadFailure
+      ? loadFailure
+      : null,
+  );
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
   let nearbyPoller: Poller | undefined;
