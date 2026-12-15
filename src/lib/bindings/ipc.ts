@@ -32,7 +32,7 @@ export type FavoriteStation = { stopId: StopId, name: string, at: Point, rows: A
 
 export type FavoriteTimes = { stations: Array<FavoriteStation>, ageS: number, };
 
-export type Favorites = { stations: Array<StationFavorite>, routes: Array<RouteFavorite>, };
+export type Favorites = { stations: Array<StationFavorite>, routes: Array<RouteFavorite>, revision: number, };
 
 export type Leg = "out" | "back";
 

@@ -375,6 +375,7 @@ mod tests {
         }, //
     };
 
+    const HOME_PAGE: &str = "/ibusWeb/";
     const STOP_ARRIVALS: &str = "/ibusWeb/api/stopArrivals/";
 
     fn whole(route_id: &str) -> DirectionKey {
@@ -397,7 +398,7 @@ mod tests {
 
     async fn mount_home(site: &MockServer) {
         Mock::given(method("GET"))
-            .and(path("/ibusWeb/"))
+            .and(path(HOME_PAGE))
             .respond_with(
                 ResponseTemplate::new(200).insert_header("set-cookie", "csrftoken=tok; Path=/"),
             )
@@ -436,16 +437,33 @@ mod tests {
 
         fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
             Box::pin(async move {
-                self.time.lock().unwrap().sleepers.push(at);
+                let _asleep = Asleep::new(self, at);
                 let mut tick = self.ticks.notified();
                 while self.now() < at {
                     tick.await;
                     tick = self.ticks.notified();
                 }
-                let mut time = self.time.lock().unwrap();
-                let i = time.sleepers.iter().position(|s| *s == at).unwrap();
-                time.sleepers.swap_remove(i);
             })
+        }
+    }
+
+    struct Asleep<'a> {
+        clock: &'a FakeClock,
+        until: Duration,
+    }
+
+    impl<'a> Asleep<'a> {
+        fn new(clock: &'a FakeClock, until: Duration) -> Self {
+            clock.time.lock().unwrap().sleepers.push(until);
+            Asleep { clock, until }
+        }
+    }
+
+    impl Drop for Asleep<'_> {
+        fn drop(&mut self) {
+            let mut time = self.clock.time.lock().unwrap();
+            let i = time.sleepers.iter().position(|s| *s == self.until).unwrap();
+            time.sleepers.swap_remove(i);
         }
     }
 
@@ -453,6 +471,10 @@ mod tests {
         fn advance_to(&self, at: Duration) {
             self.time.lock().unwrap().now = at;
             self.ticks.notify_waiters();
+        }
+
+        fn sleeps_until(&self, at: Duration) -> bool {
+            self.time.lock().unwrap().sleepers.contains(&at)
         }
 
         fn next_wake(&self, tasks: usize) -> Option<Duration> {
@@ -469,11 +491,14 @@ mod tests {
         app_on(site, Arc::default())
     }
 
-    fn app_on(site: &MockServer, clock: Arc<FakeClock>) -> tauri::App<tauri::test::MockRuntime> {
+    fn client_on(site: &MockServer, clock: Arc<FakeClock>) -> ebus::Client {
         let home = reqwest::Url::parse(&format!("{}/ibusWeb/", site.uri())).unwrap();
+        ebus::Client::new(home, clock).unwrap()
+    }
+
+    fn app_on(site: &MockServer, clock: Arc<FakeClock>) -> tauri::App<tauri::test::MockRuntime> {
         let app = tauri::test::mock_app();
-        let timer: Arc<dyn Timer> = clock.clone();
-        app.manage(ebus::Client::new(home, timer).unwrap());
+        app.manage(client_on(site, Arc::clone(&clock)));
         app.manage(clock);
         app.manage(Checks::default());
         app.manage(TripChanges::default());
@@ -784,6 +809,22 @@ mod tests {
         requests.iter().filter(|r| r.url.path() == endpoint).count()
     }
 
+    const ASKED_POLL_SPACING: Duration = Duration::from_millis(1);
+    const ASKED_WITHIN: Duration = Duration::from_secs(5);
+
+    async fn until_asked(site: &MockServer, endpoint: &str, count: usize, within: Duration) {
+        let asked = async {
+            while requests_to(site, endpoint).await < count {
+                tokio::time::sleep(ASKED_POLL_SPACING).await;
+            }
+        };
+        let in_time = tokio::time::timeout(within, asked).await;
+        assert!(
+            in_time.is_ok(),
+            "{endpoint} was not asked {count} times within {within:?}"
+        );
+    }
+
     async fn run_check_route(
         app: &tauri::App<tauri::test::MockRuntime>,
         group: &str,
@@ -852,6 +893,64 @@ mod tests {
         assert_eq!(shown.unwrap_err(), checked.unwrap_err());
 
         to_route(&app, ROUTE_1).await.unwrap_err();
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
+    const ASKER_SPACING: Duration = Duration::from_millis(1);
+    const GAP_ROUNDS: usize = 20;
+    const GAP_SITE_DELAY: Duration = Duration::from_millis(20);
+
+    async fn posts_while_others_ask(site: &MockServer) -> usize {
+        site.reset().await;
+        mount_home(site).await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        let ok = ResponseTemplate::new(200).set_body_json(&live);
+        answer_at(site, ROUTE_LIVE, ok.set_delay(GAP_SITE_DELAY)).await;
+        let client = Arc::new(client_on(site, Arc::default()));
+        let ask = |client: Arc<ebus::Client>| async move {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            client.route_live(&group, Purpose::Tap).await.unwrap();
+        };
+        let first = tokio::spawn(ask(Arc::clone(&client)));
+        until_asked(site, ROUTE_LIVE, 1, ASKED_WITHIN).await;
+        let mut later = Vec::new();
+        while !first.is_finished() {
+            later.push(tokio::spawn(ask(Arc::clone(&client))));
+            tokio::time::sleep(ASKER_SPACING).await;
+        }
+        first.await.unwrap();
+        assert!(
+            !later.is_empty(),
+            "nobody asked while the first answer came"
+        );
+        for asked in later {
+            asked.await.unwrap();
+        }
+        requests_to(site, ROUTE_LIVE).await
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_route_asked_while_the_first_answer_is_kept_is_not_posted_again() {
+        let site = MockServer::start().await;
+        for round in 0..GAP_ROUNDS {
+            let posts = posts_while_others_ask(&site).await;
+            assert_eq!(posts, 1, "round {round}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_route_asked_again_after_a_failed_post_is_posted_again() {
+        let site = fake_site().await;
+        answer_route_slowly(&site, ResponseTemplate::new(503)).await;
+        let app = app_for(&site);
+        let failed_then_again = async {
+            to_route(&app, ROUTE_1).await.unwrap_err();
+            to_route(&app, ROUTE_1).await.unwrap_err();
+        };
+
+        let ((), shared) = tokio::join!(failed_then_again, to_route(&app, ROUTE_1));
+
+        shared.unwrap_err();
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
     }
 
@@ -1852,18 +1951,13 @@ mod tests {
         run_station(&site, "13209").await.unwrap();
 
         let batches = route_ids_sent(&site, SCH_CHANGE).await;
-        let sizes: Vec<usize> = batches.iter().map(Vec::len).collect();
-        assert_eq!(sizes, [12, 12, 10]);
+        let mut sizes: Vec<usize> = batches.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!(sizes, [10, 12, 12]);
         let mut ids: Vec<String> = batches.concat();
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), 34);
-    }
-
-    async fn sch_changes_sent(site: &MockServer, count: usize) {
-        while route_ids_sent(site, SCH_CHANGE).await.len() < count {
-            tokio::task::yield_now().await;
-        }
     }
 
     #[tokio::test]
@@ -1878,15 +1972,10 @@ mod tests {
             .set_delay(SCH_CHANGE_NEVER_ANSWERS);
         answer_at(&site, SCH_CHANGE, sch).await;
 
-        let all_sent = tokio::select! {
+        tokio::select! {
             _ = run_station(&site, "13209") => panic!("a Station answered without its trip changes"),
-            sent = tokio::time::timeout(
-                SOONER_THAN_THE_CLIENT_TIMEOUT,
-                sch_changes_sent(&site, 3),
-            ) => sent,
-        };
-
-        assert!(all_sent.is_ok(), "a batch waited for the one before it");
+            () = until_asked(&site, SCH_CHANGE, 3, SOONER_THAN_THE_CLIENT_TIMEOUT) => {}
+        }
     }
 
     struct SessionPerLoad(std::sync::atomic::AtomicUsize);
@@ -1903,7 +1992,7 @@ mod tests {
     async fn trip_change_batches_sent_on_an_expired_session_reload_it_once() {
         let site = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/ibusWeb/"))
+            .and(path(HOME_PAGE))
             .respond_with(SessionPerLoad(0.into()))
             .mount(&site)
             .await;
@@ -2357,7 +2446,7 @@ mod tests {
     async fn a_session_that_cannot_be_renewed_is_unavailable() {
         let site = MockServer::start().await;
         Mock::given(method("GET"))
-            .and(path("/ibusWeb/"))
+            .and(path(HOME_PAGE))
             .respond_with(ResponseTemplate::new(503))
             .mount(&site)
             .await;
@@ -3033,6 +3122,7 @@ mod tests {
         let both = json!({
             "stations": [favorite_5065_to_taoke()],
             "routes": [route_1_favorite()],
+            "revision": 2,
         });
         assert_eq!(saved, Ok(both.clone()));
         assert_eq!(to_ui(favorites(app.state()).await), Ok(both));
@@ -3058,7 +3148,7 @@ mod tests {
         }
         assert_eq!(
             to_ui(favorites(app.state()).await),
-            Ok(json!({"stations": [], "routes": []}))
+            Ok(json!({"stations": [], "routes": [], "revision": 0}))
         );
     }
 
@@ -3071,7 +3161,7 @@ mod tests {
 
         let left = remove_route_favorite(app.state(), RouteGroup(ROUTE_1.to_owned())).await;
 
-        let only_station = json!({"stations": [favorite_5065()], "routes": []});
+        let only_station = json!({"stations": [favorite_5065()], "routes": [], "revision": 1});
         assert_eq!(to_ui(left), Ok(only_station));
     }
 
@@ -3356,6 +3446,7 @@ mod tests {
     #[derive(Clone)]
     struct Sent {
         path: String,
+        body: Value,
         at: Duration,
     }
 
@@ -3369,18 +3460,19 @@ mod tests {
         fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
             let path = request.url.path().to_owned();
             let at = self.clock.now();
+            let body = request.body_json::<Value>().unwrap_or_default();
             self.sent.lock().unwrap().push(Sent {
                 path: path.clone(),
+                body: body.clone(),
                 at,
             });
             let ok = ResponseTemplate::new(200);
-            let body = request.body_json::<Value>().unwrap_or_default();
             let with_shape = body["withShape"] == json!(true);
             let directions = body["routeIds"]
                 .as_str()
                 .map_or(0, |ids| ids.split(',').count());
             match path.as_str() {
-                "/ibusWeb/" => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
+                HOME_PAGE => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
                 FAV_TIMES => every_fav_in_5_minutes(request),
                 ROUTE_LIVE if with_shape => ok.set_body_json(sample("routeDetails_route1.json")),
                 ROUTE_LIVE => ok.set_body_json(sample("routeLive_route1_running.json")),
@@ -3441,10 +3533,10 @@ mod tests {
             }
         }
 
-        fn times_at(&self, endpoint: &str) -> Vec<u64> {
+        fn times_at(&self, endpoint: &str, body: Option<&Value>) -> Vec<u64> {
             let sent = self.sent.lock().unwrap();
-            let at = sent.iter().filter(|s| s.path == endpoint);
-            at.map(|s| s.at.as_secs()).collect()
+            let asked = |s: &&Sent| s.path == endpoint && body.is_none_or(|b| s.body == *b);
+            sent.iter().filter(asked).map(|s| s.at.as_secs()).collect()
         }
 
         fn busiest_minute(&self) -> usize {
@@ -3454,6 +3546,22 @@ mod tests {
                 sent.iter().filter(|s| start <= s.at && s.at < end).count()
             };
             sent.iter().map(|s| in_minute_from(s.at)).max().unwrap_or(0)
+        }
+
+        async fn read_routes(&self, groups: std::ops::Range<usize>) {
+            for group in groups {
+                let group = RouteGroup(format!("R{group}"));
+                let app = &self.app;
+                route(app.state(), app.state(), app.state(), group, TAP)
+                    .await
+                    .unwrap();
+            }
+        }
+
+        async fn spend_the_minute(&self) {
+            self.read_routes(0..10).await;
+            let spent = (self.clock.now(), self.busiest_minute());
+            assert_eq!(spent, (Duration::ZERO, 12));
         }
 
         async fn sleep_s(&self, seconds: u64) {
@@ -3529,8 +3637,8 @@ mod tests {
 
         assert!(rig.busiest_minute() <= 12);
         assert!(longest_refresh.get() <= 2 * FAVORITES_POLL);
-        assert_eq!(rig.times_at(FAV_TIMES).len(), 60);
-        let checked = rig.times_at(ROUTE_LIVE).len();
+        assert_eq!(rig.times_at(FAV_TIMES, None).len(), 60);
+        let checked = rig.times_at(ROUTE_LIVE, None).len();
         assert!((15..150).contains(&checked), "{checked} cross-checks");
     }
 
@@ -3551,8 +3659,8 @@ mod tests {
 
         side_by_side(&rig.clock, times, checks).await;
 
-        assert_eq!(rig.times_at("/ibusWeb/"), [0]);
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0]);
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
+        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0]);
     }
 
     const TAP_ANSWERED_WITHIN: Duration = Duration::from_secs(3);
@@ -3586,22 +3694,26 @@ mod tests {
 
         side_by_side(&rig.clock, checks, open_13209_after_1_s(&rig)).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 60]);
-        assert_eq!(rig.times_at(SCH_CHANGE)[0], 1);
+        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0, 0, 0, 60]);
+        assert_eq!(rig.times_at(SCH_CHANGE, None)[0], 1);
+    }
+
+    async fn refuse_posts(site: &MockServer, endpoint: &str, times: u64) {
+        Mock::given(method("POST"))
+            .and(path(endpoint))
+            .respond_with(ResponseTemplate::new(403))
+            .up_to_n_times(times)
+            .with_priority(1)
+            .mount(site)
+            .await;
     }
 
     async fn expire_the_session(rig: &Rig, stop_arrivals_refused: u64) {
         for (endpoint, times) in [(ROUTE_LIVE, 1), (STOP_ARRIVALS, stop_arrivals_refused)] {
-            Mock::given(method("POST"))
-                .and(path(endpoint))
-                .respond_with(ResponseTemplate::new(403))
-                .up_to_n_times(times)
-                .with_priority(1)
-                .mount(&rig.site)
-                .await;
+            refuse_posts(&rig.site, endpoint, times).await;
         }
         Mock::given(method("GET"))
-            .and(path("/ibusWeb/"))
+            .and(path(HOME_PAGE))
             .respond_with(SessionPerLoad(0.into()))
             .with_priority(1)
             .mount(&rig.site)
@@ -3665,7 +3777,10 @@ mod tests {
 
         side_by_side(&rig.clock, expired_check, open_13209_after_1_s(&rig)).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 60, 60, 60, 61, 61]);
+        assert_eq!(
+            rig.times_at(ROUTE_LIVE, None),
+            [0, 0, 0, 0, 60, 60, 60, 61, 61]
+        );
     }
 
     async fn tap_a_row_after_1_s(rig: &Rig) {
@@ -3686,30 +3801,257 @@ mod tests {
 
         side_by_side(&rig.clock, rig.check_routes(5), tap_a_row_after_1_s(&rig)).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 1]);
+        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0, 0, 0, 1]);
         assert!(rig.busiest_minute() <= 12);
     }
 
     #[tokio::test]
-    async fn a_tapped_route_does_not_wait_for_a_waiting_cross_check_of_it() {
+    async fn a_tapped_route_and_a_waiting_cross_check_of_it_share_one_post_at_once() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        let checks = async {
-            rig.check_routes(5).await;
-            run_check_route(&rig.app, ROUTE_1).await.unwrap();
-        };
         let tap = async {
             rig.sleep_s(1).await;
             let app = &rig.app;
             let group = RouteGroup(ROUTE_1.to_owned());
-            route(app.state(), app.state(), app.state(), group, TAP)
-                .await
-                .unwrap();
+            route(app.state(), app.state(), app.state(), group, TAP).await
+        };
+        rig.check_routes(5).await;
+        let check_and_tap = async {
+            let (checked, tapped) = tokio::join!(run_check_route(&rig.app, ROUTE_1), tap);
+            checked.unwrap();
+            tapped.unwrap();
         };
 
-        side_by_side(&rig.clock, checks, tap).await;
+        side_by_side(&rig.clock, check_and_tap, async {}).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE), [0, 0, 0, 0, 0, 1, 60]);
+        assert_eq!(rig.times_at(ROUTE_LIVE, None), [0, 0, 0, 0, 0, 1]);
+    }
+
+    fn route_1_body(with_shape: bool) -> Value {
+        json!({"routeIds": ROUTE_1, "withShape": with_shape})
+    }
+
+    #[tokio::test]
+    async fn a_route_line_asked_twice_while_the_minute_is_spent_is_posted_once() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let line = || Box::pin(route_line(app.state(), app.state(), group()));
+        let route_page_and_wait = async {
+            rig.sleep_s(1).await;
+            let (route_page, wait) = tokio::join!(line(), line());
+            route_page.unwrap();
+            wait.unwrap();
+        };
+
+        side_by_side(&rig.clock, rig.spend_the_minute(), route_page_and_wait).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(true))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_tapped_route_shares_the_post_of_a_waiting_refresh_of_it() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let read = |priority| {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            route(app.state(), app.state(), app.state(), group, priority)
+        };
+        let wait = async {
+            rig.sleep_s(1).await;
+            read(TAP).await
+        };
+        rig.spend_the_minute().await;
+        let route_page_and_wait = async {
+            let (route_page, wait) = tokio::join!(read(POLL), wait);
+            route_page.unwrap();
+            wait.unwrap();
+        };
+
+        side_by_side(&rig.clock, route_page_and_wait, async {}).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_tap_shares_a_refresh_waiting_to_renew_the_session_for_it() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..5).await;
+        expire_the_session(&rig, 1).await;
+        let app = &rig.app;
+        let read = |priority| {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            route(app.state(), app.state(), app.state(), group, priority)
+        };
+        let route_page = async {
+            read(POLL).await.unwrap();
+        };
+        let wait = async {
+            rig.sleep_s(1).await;
+            read(TAP).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, route_page, wait).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [1]);
+    }
+
+    #[tokio::test]
+    async fn a_tapped_route_joins_a_cross_check_of_it_already_sent() {
+        let site = fake_site().await;
+        let live = route_1_at("2026-12-10T16:40:14", |_| {});
+        answer_route_slowly(&site, ResponseTemplate::new(200).set_body_json(&live)).await;
+        let app = app_for(&site);
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let tap = async {
+            until_asked(&site, ROUTE_LIVE, 1, ASKED_WITHIN).await;
+            route(app.state(), app.state(), app.state(), group(), TAP).await
+        };
+
+        let (checked, shown) = tokio::join!(run_check_route(&app, ROUTE_1), tap);
+
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+        assert_eq!(checked.unwrap(), to_ui(shown).unwrap());
+    }
+
+    #[tokio::test]
+    async fn a_cross_check_left_by_a_cancelled_tap_posts_at_the_taps_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let tap_then_cancel = async {
+            rig.read_routes(0..4).await;
+            rig.sleep_s(30).await;
+            rig.read_routes(4..10).await;
+            rig.sleep_s(1).await;
+            let app = &rig.app;
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its slot");
+                }
+                () = rig.sleep_s(2) => {}
+            }
+        };
+        let check = async {
+            rig.sleep_s(32).await;
+            run_check_route(&rig.app, ROUTE_1).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, tap_then_cancel, check).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [60]);
+    }
+
+    #[tokio::test]
+    async fn a_route_asked_after_a_cancelled_tap_posts_at_its_own_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let cancel_a_tap_then_check = async {
+            rig.spend_the_minute().await;
+            rig.sleep_s(1).await;
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its slot");
+                }
+                () = rig.sleep_s(1) => {}
+            }
+            rig.sleep_s(58).await;
+            rig.read_routes(10..16).await;
+            rig.sleep_s(1).await;
+            run_check_route(app, ROUTE_1).await.unwrap();
+        };
+
+        side_by_side(&rig.clock, cancel_a_tap_then_check, async {}).await;
+
+        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(false))), [120]);
+    }
+
+    #[tokio::test]
+    async fn a_session_reload_after_a_cancelled_tap_waits_at_its_own_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let app = &rig.app;
+        let cancel = tokio::sync::Notify::new();
+        let tap = async {
+            let group = RouteGroup(ROUTE_1.to_owned());
+            tokio::select! {
+                biased;
+                () = cancel.notified() => {}
+                _ = route(app.state(), app.state(), app.state(), group, TAP) => {
+                    panic!("the tap was answered before its session reload");
+                }
+            }
+        };
+        let cancel_it_then_check = async {
+            while !rig.clock.sleeps_until(Duration::from_secs(60)) {
+                tokio::task::yield_now().await;
+            }
+            cancel.notify_one();
+            rig.sleep_s(60).await;
+            rig.read_routes(20..25).await;
+            rig.sleep_s(1).await;
+            refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+            run_check_route(app, "R30").await.unwrap();
+        };
+        rig.read_routes(0..9).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+
+        side_by_side(&rig.clock, tap, cancel_it_then_check).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0, 120]);
+    }
+
+    #[tokio::test]
+    async fn a_cross_check_renewing_the_session_is_not_told_busy_by_a_trip_change() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..3).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+        refuse_posts(&rig.site, SCH_CHANGE, 1).await;
+        let checked = std::cell::RefCell::new(None);
+        let check = async {
+            *checked.borrow_mut() = Some(run_check_route(&rig.app, "R9").await);
+        };
+
+        side_by_side(&rig.clock, check, open_13209_after_1_s(&rig)).await;
+
+        assert!(checked.take().unwrap().is_ok());
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0, 60]);
+    }
+
+    #[tokio::test]
+    async fn a_trip_change_joins_a_session_reload_already_sent() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        rig.read_routes(0..1).await;
+        refuse_posts(&rig.site, ROUTE_LIVE, 1).await;
+        refuse_posts(&rig.site, SCH_CHANGE, 1).await;
+        Mock::given(method("GET"))
+            .and(path(HOME_PAGE))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("set-cookie", "csrftoken=renewed; Path=/")
+                    .set_delay(SITE_DELAY),
+            )
+            .up_to_n_times(1)
+            .with_priority(1)
+            .mount(&rig.site)
+            .await;
+        let ebus = rig.app.state::<ebus::Client>();
+        let trip_change = async {
+            until_asked(&rig.site, HOME_PAGE, 2, ASKED_WITHIN).await;
+            ebus.sch_change(&[RouteId("LHY30101".to_owned())]).await
+        };
+
+        let ((), changes) = tokio::join!(rig.read_routes(5..6), trip_change);
+
+        changes.unwrap();
+        assert_eq!(requests_to(&rig.site, HOME_PAGE).await, 2);
     }
 
     async fn launch_on_nearby(rig: &Rig) {
@@ -3747,7 +4089,7 @@ mod tests {
         )
         .await;
 
-        assert_eq!(rig.times_at(TT_CHANGE), [1]);
+        assert_eq!(rig.times_at(TT_CHANGE, None), [1]);
     }
 
     #[tokio::test]
@@ -3798,13 +4140,13 @@ mod tests {
 
         side_by_side(&rig.clock, polls, async {}).await;
 
-        let mut asked = rig.times_at(SCH_CHANGE);
+        let mut asked = rig.times_at(SCH_CHANGE, None);
         asked.dedup();
         assert_eq!(
             asked,
             [0, 300],
             "getSchChange at {:?}",
-            rig.times_at(SCH_CHANGE)
+            rig.times_at(SCH_CHANGE, None)
         );
     }
 
@@ -3823,7 +4165,7 @@ mod tests {
 
         side_by_side(&rig.clock, launch_on_nearby(&rig), search_after_1_s(&rig)).await;
 
-        assert_eq!(rig.times_at(ROUTES_BY_CLASS), [1; 6]);
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
         assert!(rig.busiest_minute() <= 12);
     }
 
@@ -3835,7 +4177,23 @@ mod tests {
         let search = || Box::pin(search_after_1_s(&rig));
         side_by_side(&rig.clock, search(), search()).await;
 
-        assert_eq!(rig.times_at(ROUTES_BY_CLASS), [1; 6]);
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
+    }
+
+    #[tokio::test]
+    async fn a_route_search_shares_the_requests_of_a_background_refresh() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let refresh = Box::pin(async {
+            rig.sleep_s(1).await;
+            routes(rig.app.state(), rig.app.state(), POLL)
+                .await
+                .unwrap();
+        });
+
+        side_by_side(&rig.clock, refresh, Box::pin(search_after_1_s(&rig))).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
     }
 
     async fn open_13209_then_a_route(rig: &Rig) {
@@ -3871,47 +4229,27 @@ mod tests {
     async fn a_station_refresh_never_waits_for_trip_changes() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        let refreshes = async {
-            for group in 0..9 {
-                let group = RouteGroup(format!("R{group}"));
-                route(
-                    rig.app.state(),
-                    rig.app.state(),
-                    rig.app.state(),
-                    group,
-                    TAP,
-                )
-                .await
-                .unwrap();
-            }
-        };
+        side_by_side(
+            &rig.clock,
+            rig.read_routes(0..9),
+            open_13209_after_1_s(&rig),
+        )
+        .await;
 
-        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
-
-        assert_eq!(rig.times_at(STOP_ARRIVALS), [1]);
-        assert_eq!(rig.times_at(SCH_CHANGE), [0]);
+        assert_eq!(rig.times_at(STOP_ARRIVALS, None), [1]);
+        assert_eq!(rig.times_at(SCH_CHANGE, None), [0]);
     }
 
     #[tokio::test]
     async fn trip_changes_skipped_for_no_slot_are_asked_on_the_next_refresh() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        let refreshes = async {
-            for group in 0..9 {
-                let group = RouteGroup(format!("R{group}"));
-                route(
-                    rig.app.state(),
-                    rig.app.state(),
-                    rig.app.state(),
-                    group,
-                    TAP,
-                )
-                .await
-                .unwrap();
-            }
-        };
-
-        side_by_side(&rig.clock, refreshes, open_13209_after_1_s(&rig)).await;
+        side_by_side(
+            &rig.clock,
+            rig.read_routes(0..9),
+            open_13209_after_1_s(&rig),
+        )
+        .await;
         let refresh = async {
             rig.sleep_s(60).await;
             let stop = StopId("13209".to_owned());
@@ -3922,7 +4260,7 @@ mod tests {
 
         side_by_side(&rig.clock, refresh, async {}).await;
 
-        assert_eq!(rig.times_at(SCH_CHANGE), [0, 61, 61, 61]);
+        assert_eq!(rig.times_at(SCH_CHANGE, None), [0, 61, 61, 61]);
     }
 
     #[test]

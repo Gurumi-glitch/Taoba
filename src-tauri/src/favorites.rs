@@ -48,14 +48,23 @@ enum Entry {
     Route(RouteFavorite),
 }
 
+struct FavoritesFile {
+    path: PathBuf,
+    revision: u32,
+}
+
 pub struct Store {
-    file: Arc<Mutex<PathBuf>>,
+    file: Arc<Mutex<FavoritesFile>>,
 }
 
 impl Store {
     pub fn new(dir: &Path) -> Self {
+        let file = FavoritesFile {
+            path: dir.join(FILE),
+            revision: 0,
+        };
         Store {
-            file: Arc::new(Mutex::new(dir.join(FILE))),
+            file: Arc::new(Mutex::new(file)),
         }
     }
 
@@ -143,11 +152,13 @@ impl Store {
     ) -> Result<Favorites, Error> {
         let file = Arc::clone(&self.file);
         let job = move || {
-            let path = file.lock().unwrap_or_else(PoisonError::into_inner);
-            let mut saved = read(&path)?;
+            let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut saved = read(&file.path)?;
             if edit(&mut saved) {
-                write(&path, &saved)?;
+                write(&file.path, &saved)?;
+                file.revision = file.revision.saturating_add(1);
             }
+            saved.revision = file.revision;
             Ok(saved)
         };
         tauri::async_runtime::spawn_blocking(job)
@@ -287,6 +298,31 @@ mod tests {
         let saved = store.add_route(route_2003()).await.unwrap();
 
         assert_eq!(saved.routes, [route_2003()]);
+    }
+
+    fn route_t105() -> RouteFavorite {
+        RouteFavorite {
+            route_group: RouteGroup("LHY10501".to_owned()),
+            route_id: RouteId("LHY10501".to_owned()),
+            route_no: "T105".to_owned(),
+            destinations: vec!["桃園區公所".to_owned()],
+        }
+    }
+
+    #[tokio::test]
+    async fn changes_made_at_once_answer_with_revisions_in_the_order_they_were_written() {
+        let (_dir, store) = store_with("[]");
+
+        let (one, other) =
+            tokio::join!(store.add_route(route_2003()), store.add_route(route_t105()));
+
+        let mut answers = [one.unwrap(), other.unwrap()];
+        answers.sort_by_key(|answer| answer.revision);
+        let [earlier, later] = answers;
+        assert_eq!([earlier.revision, later.revision], [1, 2]);
+        assert_eq!(earlier.routes.len(), 1);
+        assert_eq!(later.routes.len(), 2);
+        assert_eq!(store.list().await.unwrap().revision, 2);
     }
 
     #[tokio::test]

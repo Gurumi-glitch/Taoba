@@ -56,6 +56,9 @@ forbid '#[0-9a-fA-F]{3,8}\b' "use a var(--...) token from tokens.css" \
 forbid 'bigint' "no u64 or i64 in types sent to the UI" src/lib/bindings
 forbid '\.css\?raw' "Vitest returns an empty string for .css?raw; read the file with node:fs" \
 	src
+forbid 'new Promise(<[^>]*>)?\(\(\w+\) => \(\w+ = ' \
+	"hold a promise with deferred() from src/lib/deferred.ts" \
+	src ':!src/lib/deferred.ts'
 forbid '\bUint8Array\b' "use Uint8ClampedArray so computed pixel values clamp to 0..255 instead of wrapping" \
 	src
 while read -r xml; do
