@@ -4,8 +4,8 @@ import type { LayerSpecification, MapOptions } from "maplibre-gl";
 import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { ComponentProps } from "svelte";
-import type { ListedStation } from "./bindings/ipc";
-import type { MapBus, RouteMap } from "./routeMap";
+import type { ListedStation, Vehicle } from "./bindings/ipc";
+import { routeBuses, type MapBus, type RouteMap } from "./routeMap";
 import type { Rider } from "./location";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -767,6 +767,25 @@ test("buses whose chips would overlap merge into one icon and a bubble", async (
 
   expect(chipsShown(view.container)).toEqual(["KKA-3519"]);
   expect(bubbles(view.container)).toEqual([["EAL-0565", "698-U7"]]);
+});
+
+test("an accessible Vehicle's chip has its plate and no sign", async () => {
+  const vehicle: Vehicle = {
+    plate: "EAL-0565",
+    position: { lat: 24.99, lon: 121.3 },
+    gpsTime: "2026-12-10T08:40:03Z",
+    positionAgeS: 0,
+    afterStop: 0,
+    speedKmh: 0,
+    accessible: true,
+  };
+  const { view } = showRoute({
+    buses: routeBuses({ vehicles: [vehicle], elapsedS: 0, bounds: null }),
+  });
+  await tick();
+
+  expect(chipsShown(view.container)).toEqual(["EAL-0565"]);
+  expect(screen.queryByRole("img", { name: "無障礙車" })).toBeNull();
 });
 
 test("a route's buses show plates from two zooms above the whole-route zoom, icons below", async () => {

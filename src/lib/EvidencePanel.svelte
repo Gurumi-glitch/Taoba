@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CommandError, Evidence } from "./bindings/ipc";
   import { ago, clockText, etaView } from "./EtaCell.svelte";
+  import Plate from "./Plate.svelte";
 
   let {
     evidence,
@@ -36,7 +37,9 @@
   {#if evidence}
     <dl>
       <dt>車牌</dt>
-      <dd>{vehicle?.plate ?? "—"}</dd>
+      <dd>
+        {#if vehicle}<Plate bus={vehicle} />{:else}—{/if}
+      </dd>
       <dt>位置</dt>
       <dd>{place}</dd>
       {#if vehicle}

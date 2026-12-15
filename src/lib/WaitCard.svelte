@@ -2,14 +2,16 @@
   import type { Eta, Route, Vehicle } from "./bindings/ipc";
   import { ago, etaView } from "./EtaCell.svelte";
   import { now, type LiveAnswer } from "./liveAnswer.svelte";
+  import Plate from "./Plate.svelte";
+  import PlateLine from "./PlateLine.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
   import {
     busAgeS,
     freshBus,
-    nextLine,
+    nextBehind,
     passedLine,
-    plateLine,
     progressOf,
+    stopsLeft,
     stopsLeftTo,
     type Boarding,
     type Following,
@@ -54,13 +56,13 @@
   );
   const old = $derived(live.freshness !== "fresh");
   const backed = $derived(boarding && bus ? { boarding, bus } : null);
-  const plate = $derived(bus && plateLine({ bus, elapsedS: live.elapsedS }));
   const announcement = $derived(
     stop && ANNOUNCED.includes(stop.eta.kind) ? etaView(stop.eta).big : "",
   );
   const arrived = $derived(stop?.eta.kind === "atStop");
   const passed = $derived(backed && passedLine(backed));
-  const next = $derived(backed && nextLine(backed));
+  const next = $derived(backed && nextBehind(backed));
+  const nextLeft = $derived(next && stopsLeft(next.left));
   const track: Track | null = $derived.by(() => {
     if (!backed) return null;
     const { boarding, bus } = backed;
@@ -95,8 +97,10 @@
   {#if stop}
     <div class="big">
       <WaitEta {stop} ageS={live.elapsedS} />
-      {#if plate}
-        <span class="body-sm plate" class:old>{plate}</span>
+      {#if bus}
+        <span class="body-sm plate" class:old>
+          <PlateLine {bus} elapsedS={live.elapsedS} />
+        </span>
       {/if}
       {#if passed}
         <span class="body-sm muted">{passed}</span>
@@ -123,7 +127,7 @@
   {#if next}
     <div class="next">
       <span class="label muted">下一班</span>
-      <span class="label plate">{next}</span>
+      <span class="label plate"><Plate bus={next.vehicle} />・{nextLeft}</span>
     </div>
   {/if}
   <button class="tb-btn end" type="button" onclick={onend}>停止等候</button>

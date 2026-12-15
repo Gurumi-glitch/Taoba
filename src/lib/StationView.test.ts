@@ -579,6 +579,23 @@ describe("the Evidence panel", () => {
     expect(etaTexts(container, "1")).toEqual(["6 分"]);
   });
 
+  test.each([
+    { accessible: true, signs: ["EAL-0573"] },
+    { accessible: false, signs: [] },
+  ])(
+    "a backing vehicle with accessible $accessible has the sign after $signs",
+    async ({ accessible, signs }) => {
+      const { vehicle } = BACKED;
+      if (!vehicle) throw new Error("no backing vehicle");
+      evidence = { ...BACKED, vehicle: { ...vehicle, accessible } };
+
+      await open("5068");
+
+      const shown = screen.queryAllByRole("img", { name: "無障礙車" });
+      expect(shown.map((s) => s.previousSibling?.textContent)).toEqual(signs);
+    },
+  );
+
   test("an open panel checks its route again every 60 s", async () => {
     await open("5068");
 

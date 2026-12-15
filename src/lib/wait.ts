@@ -7,7 +7,7 @@ import type {
   Vehicle,
 } from "./bindings/ipc";
 import { directionOf, isSavedFor, routeVehicles } from "./direction";
-import { positionAge, type Freshness } from "./EtaCell.svelte";
+import type { Freshness } from "./EtaCell.svelte";
 import { taipeiDate } from "./timetable";
 
 export type Wait = Pick<
@@ -137,17 +137,7 @@ export function busAgeS(bus: Vehicle, elapsedS: number): number {
   return bus.positionAgeS + elapsedS;
 }
 
-export function plateLine({
-  bus,
-  elapsedS,
-}: {
-  bus: Vehicle;
-  elapsedS: number;
-}): string {
-  return `車牌 ${bus.plate} · ${positionAge(busAgeS(bus, elapsedS))}`;
-}
-
-function stopsLeft(left: number): string {
+export function stopsLeft(left: number): string {
   return `還有 ${left} 站`;
 }
 
@@ -188,9 +178,9 @@ export function passedLine({
   return progress && `已過 ${progress.passed} · ${stopsLeft(progress.left)}`;
 }
 
-type Behind = { plate: string; left: number };
+type Behind = { vehicle: Vehicle; left: number };
 
-function nextBehind({
+export function nextBehind({
   boarding,
   bus,
 }: {
@@ -202,22 +192,11 @@ function nextBehind({
   if (after === null || after >= index) return null;
   const behind = direction.vehicles.flatMap((v) =>
     v.afterStop !== null && v.afterStop < after
-      ? [{ plate: v.plate, left: index - v.afterStop }]
+      ? [{ vehicle: v, left: index - v.afterStop }]
       : [],
   );
   return behind.reduce<Behind | null>(
     (nearest, b) => (nearest && nearest.left <= b.left ? nearest : b),
     null,
   );
-}
-
-export function nextLine({
-  boarding,
-  bus,
-}: {
-  boarding: Boarding;
-  bus: Vehicle;
-}): string | null {
-  const next = nextBehind({ boarding, bus });
-  return next && `${next.plate}・${stopsLeft(next.left)}`;
 }
