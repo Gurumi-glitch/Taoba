@@ -61,7 +61,9 @@ export class SavedFavorites {
         ? this.#failuresOnRouteView()
         : this.#failuresOnFavorites();
     const newest = failures.at(-1);
-    return newest ? { text: newest.message, failures } : null;
+    if (!newest) return null;
+    const text = newest.message;
+    return { text, failures: failures.filter((f) => f.message === text) };
   }
 
   load(onsettled: () => void): () => void {

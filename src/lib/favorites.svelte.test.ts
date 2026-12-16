@@ -705,7 +705,19 @@ test("closing 最愛's message hides it and sends nothing", async () => {
   expect(sentAfterLoad().map(({ cmd }) => cmd)).toEqual(["add_favorite"]);
 });
 
-test("closing 最愛's Notice closes every failure 最愛 showed", async () => {
+test("closing 最愛's Notice closes every failure on 最愛 with its words", async () => {
+  await loaded(listed(0));
+  starT105Route().reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(saved.isStarred(T105_ROW)).toBe(false));
+
+  saved.closeNotice(noticeOn("favorites"));
+
+  expect(shownOn("favorites")).toBeNull();
+});
+
+test("closing 最愛's Notice leaves a failure with other words, which shows next", async () => {
   await loaded(listed(0));
   starT105Route().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
@@ -716,7 +728,17 @@ test("closing 最愛's Notice closes every failure 最愛 showed", async () => {
 
   saved.closeNotice(noticeOn("favorites"));
 
-  expect(shownOn("favorites")).toBeNull();
+  expect(shownOn("favorites")).toBe(NOT_SAVED.message);
+});
+
+test("closing a change's Notice leaves a failed first load, which shows next", async () => {
+  await loaded(failed(UNREADABLE));
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
+
+  saved.closeNotice(noticeOn("favorites"));
+
+  expect(shownOn("favorites")).toBe(UNREADABLE.message);
 });
 
 test("a failure set after 最愛's Notice was drawn stays when that Notice closes", async () => {
