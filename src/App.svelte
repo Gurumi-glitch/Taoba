@@ -44,7 +44,7 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
-  import { SavedFavorites, type MessagePlace } from "./lib/favorites.svelte";
+  import { SavedFavorites, type Notice } from "./lib/favorites.svelte";
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
@@ -846,15 +846,15 @@
   {/if}
 {/snippet}
 
-{#snippet notice(text: string | null, place: MessagePlace)}
-  {#if text}
+{#snippet notice(shown: Notice | null)}
+  {#if shown}
     <p class="tb-notice" role="status">
-      <span>{text}</span>
+      <span>{shown.text}</span>
       <button
         class="tb-iconbtn"
         type="button"
         aria-label="關閉訊息"
-        onclick={() => saved.closeMessage(place)}
+        onclick={() => saved.closeNotice(shown)}
       >
         <svg
           viewBox="0 0 24 24"
@@ -885,7 +885,7 @@
     {#if layout === "desktop"}
       {@render routeHead()}
     {/if}
-    {@render notice(saved.routeViewMessage, "routeView")}
+    {@render notice(saved.noticeAt("routeView"))}
     <RouteView
       target={route}
       bind:shown={routeShown}
@@ -896,7 +896,7 @@
       onwait={waitAt}
     />
   {:else}
-    {@render notice(saved.favoritesMessage, "favorites")}
+    {@render notice(saved.noticeAt("favorites"))}
     {#if openStation === null && tab === "favorites"}
       <FavoriteList
         favorites={saved.list}

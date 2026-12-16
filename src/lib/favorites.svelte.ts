@@ -20,7 +20,8 @@ import { rowKey } from "./routeMap";
 import type { StarTarget } from "./Star.svelte";
 
 export type LostFavorite = Pick<StationFavorite, "station" | "routeGroup">;
-export type MessagePlace = "favorites" | "routeView";
+export type NoticePlace = "favorites" | "routeView";
+export type Notice = { text: string; failures: readonly Failure[] };
 
 type FavoriteLists = Omit<Favorites, "revision">;
 type ShownList = { kind: "noList" } | { kind: "list"; favorites: Favorites };
@@ -54,14 +55,13 @@ export class SavedFavorites {
     return this.#shown.kind === "list" ? this.#shown.favorites : NO_FAVORITES;
   }
 
-  get favoritesMessage(): string | null {
-    const key = this.#favoritesKey();
-    return key === null ? null : (this.#failures.get(key)?.message ?? null);
-  }
-
-  get routeViewMessage(): string | null {
-    const key = this.#routeViewKey();
-    return key === null ? null : (this.#failures.get(key)?.message ?? null);
+  noticeAt(place: NoticePlace): Notice | null {
+    const failures =
+      place === "routeView"
+        ? this.#failuresOnRouteView()
+        : this.#failuresOnFavorites();
+    const newest = failures.at(-1);
+    return newest ? { text: newest.message, failures } : null;
   }
 
   load(onsettled: () => void): () => void {
@@ -127,10 +127,10 @@ export class SavedFavorites {
     void this.#change(change, { kind: "lostGone", lost });
   };
 
-  closeMessage = (place: MessagePlace): void => {
-    const key =
-      place === "routeView" ? this.#routeViewKey() : this.#favoritesKey();
-    if (key !== null) this.#failures.delete(key);
+  closeNotice = (notice: Notice): void => {
+    for (const [key, failure] of [...this.#failures]) {
+      if (notice.failures.includes(failure)) this.#failures.delete(key);
+    }
   };
 
   #show(list: Favorites): void {
@@ -153,15 +153,14 @@ export class SavedFavorites {
     });
   }
 
-  #routeViewKey(): string | null {
-    const group = this.#shownRoute();
-    return group === null ? null : routeKey(group);
+  #failuresOnRouteView(): Failure[] {
+    const shown = this.#shownRoute();
+    return [...this.#failures.values()].filter((f) => isOfRoute(f, shown));
   }
 
-  #favoritesKey(): string | null {
-    const routeViewKey = this.#routeViewKey();
-    const keys = [...this.#failures.keys()];
-    return keys.filter((key) => key !== routeViewKey).at(-1) ?? null;
+  #failuresOnFavorites(): Failure[] {
+    const shown = this.#shownRoute();
+    return [...this.#failures.values()].filter((f) => !isOfRoute(f, shown));
   }
 
   async #change(change: Promise<Favorites>, outcome: Outcome): Promise<void> {
@@ -221,14 +220,14 @@ function keyOf(outcome: Outcome): string {
     case "star":
       return `star ${starKey(outcome.target)}`;
     case "route":
-      return routeKey(outcome.group);
+      return `route ${outcome.group}`;
     case "lostGone":
       return `lost ${outcome.lost.station} ${outcome.lost.routeGroup}`;
   }
 }
 
-function routeKey(group: RouteGroup): string {
-  return `route ${group}`;
+function isOfRoute({ outcome }: Failure, group: RouteGroup | null): boolean {
+  return outcome.kind === "route" && outcome.group === group;
 }
 
 function starKey(target: StarTarget): string {
