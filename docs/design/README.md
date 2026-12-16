@@ -137,8 +137,8 @@ fact the data shows.
 
 - Icons are 24px outlines in the style of Lucide: stroke 2, round caps and
   joins, `currentColor`. The set is search, locate (crosshair), refresh, star,
-  bus, map-pin, triangle-alert (doubt), circle-x (cancel) and clock
-  (scheduled). Icon-only buttons carry `aria-label`.
+  bus, map-pin, triangle-alert (doubt), circle-x (cancel), x (closes a
+  Notice) and clock (scheduled). Icon-only buttons carry `aria-label`.
 - The accessible sign (`tb-acc`) is the one filled, coloured mark: riders know
   it by its blue, so it looks the same in both themes.
 - Icons sit beside words in doubt and cancel lines and never replace the words.
@@ -149,7 +149,12 @@ fact the data shows.
 The components are plain CSS in `components/bundle.css`, with classes prefixed
 `tb-`. The consumer writes the markup, and there is no script. Put
 `class="tb-app"` on the root. StopRow, RoutePill, MapMarks, UpdateStatus,
-EvidencePanel and Button each have a card with every state.
+EvidencePanel, Notice and Button each have a card with every state.
+
+A Notice (`tb-notice`) is a `doubt` line on `doubt-tint` that says one of the
+rider's own actions failed, such as 最愛沒有存成功, with an × (`關閉訊息`) that
+closes it without retrying. It is never used for site data, which has
+UpdateStatus and doubt lines.
 
 ## Themes
 
