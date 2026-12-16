@@ -28,6 +28,11 @@ to the tab that was open.
 - `search-clear` emptying the box returns to 附近 or 最愛.
 - `search-cap` a short text such as 路 shows 50 rows per section and
   還有 N 筆，請輸入更多字.
+- `search-report-back` 回報問題 opens over the results or over a route or
+  Station picked from them, and keeps them: back walks the report, then the
+  picked view, then the results with the text kept. 取消 leaves search and
+  the report together. 設定 cannot open over search: 取消 takes the gear's
+  place while search is open.
 
 ## How to get to it (user POV)
 
@@ -44,7 +49,8 @@ Preconditions:
 
 Run live on 2026-12-11, desktop layout: route, open a route, Station, empty
 and clear passed once the route list had loaded. Station on the phone has
-not been run yet.
+not been run yet. Report over a picked route passed on 2026-12-16 on the
+desktop and phone layouts.
 
 - **Route.** Run
   `$H type $RUN '//input[@aria-label="搜尋路線或站名"]' '1'`, then
@@ -52,17 +58,26 @@ not been run yet.
   any result. Station matches show first, so a wait on any result can pass
   before the routes arrive. Then run
   `$H text $RUN '//li[.="路線" or .="站牌"]'` and
-  `$H text $RUN '//ul[@aria-label="搜尋結果"]//a'`. The first lines start
+  `$H text $RUN '//ul[@aria-label="搜尋結果"]//button'`. The first lines start
   with `1`, then `1` followed by more characters, such as `101`. Shot
   `search-route.png`.
 - **Open a route.** Run
-  `$H click $RUN '(//ul[@aria-label="搜尋結果"]//a)[1]'` and
+  `$H click $RUN '(//ul[@aria-label="搜尋結果"]//button)[1]'` and
   `$H wait $RUN '//h1[starts-with(.,"往 ")]'`. Shot `search-open-route.png`.
-  Then run `$H click $RUN '//button[@aria-label="回到搜尋結果"]'` and
+  Then run `$H click $RUN '//button[@aria-label="返回"]'` (every back
+  button on the desktop is 返回; on the phone it is 回到搜尋結果) and
   `$H wait $RUN '//ul[@aria-label="搜尋結果"]'`.
+- **Report over a picked route.** After **Open a route**, click
+  `(//ul[@aria-label="搜尋結果"]//button)[1]` again and wait for the h1. Click
+  `//button[contains(.,"回報問題")]` and wait for `//h1[.="回報問題"]`;
+  `//p[contains(.,"目前畫面")]` names the route. Click
+  `//button[@aria-label="返回"]` and wait for `//h1[starts-with(.,"往 ")]`,
+  then click `//button[@aria-label="返回"]` again and wait for
+  `//ul[@aria-label="搜尋結果"]`. The box still holds `1`. Shot
+  `search-report-back.png`.
 - **Station.** Run `$H clear $RUN '//input[@aria-label="搜尋路線或站名"]'`,
   then type `東山里`. Wait for
-  `//ul[@aria-label="搜尋結果"]//a[normalize-space(.)="東山里"]` and check
+  `//ul[@aria-label="搜尋結果"]//button[normalize-space(.)="東山里"]` and check
   that `//li[.="站牌"]` exists. Click the row and wait for
   `//h1[.="東山里"]`. On the desktop, the 附近 and 最愛 tabs show and
   `//button[@aria-label="回到搜尋結果"]` is absent. Shot
@@ -74,7 +89,7 @@ not been run yet.
 - **Empty.** Clear the box, type `火星`, then
   `$H wait $RUN '//p[.="找不到「火星」"]'`.
 - **Cap.** Clear the box, type `路`, wait for `//li[.="站牌"]`, then
-  `$H text $RUN '//ul[@aria-label="搜尋結果"]//a'` gives 50 rows and
+  `$H text $RUN '//ul[@aria-label="搜尋結果"]//button'` gives 50 rows and
   `$H text $RUN '//p[contains(.,"請輸入更多字")]'`
   gives the line. The line sits under the last row, and taoba-verify
   cannot scroll, so read its text rather than shoot it.
