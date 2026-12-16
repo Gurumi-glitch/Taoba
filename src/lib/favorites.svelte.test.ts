@@ -27,6 +27,19 @@ const T105_ROW: StarTarget = {
 
 const T105_ROW_AT_13210: StarTarget = { ...T105_ROW, stopId: "13210" };
 
+const T105_BACK_AT_13209: StationFavorite["directions"][number] = {
+  routeId: "LHY10502",
+  leg: "back",
+  stopId: "13209",
+  letter: null,
+  destination: "桃園區公所",
+};
+
+const T105_BOTH_WAYS_AT_13209: StationFavorite = {
+  ...T105_AT_13209,
+  directions: [...T105_AT_13209.directions, T105_BACK_AT_13209],
+};
+
 const NOT_SAVED: CommandError = { kind: "notSaved", message: "最愛沒有存成功" };
 const UNREADABLE: CommandError = {
   kind: "unreadable",
@@ -298,19 +311,7 @@ test("unstarring a Route only ever removes it", async () => {
 });
 
 test("removing a lost Favorite removes every Direction saved for it, and nothing for one not saved", async () => {
-  const both: StationFavorite["directions"] = [
-    ...T105_AT_13209.directions,
-    {
-      routeId: "LHY10502",
-      leg: "back",
-      stopId: "13209",
-      letter: null,
-      destination: "桃園區公所",
-    },
-  ];
-  await loaded(
-    listed(0, { stations: [{ ...T105_AT_13209, directions: both }] }),
-  );
+  await loaded(listed(0, { stations: [T105_BOTH_WAYS_AT_13209] }));
 
   saved.removeLost({ station: "99999", routeGroup: T105 });
   removeT105Lost();
@@ -383,7 +384,7 @@ test("of two failures on different targets, the one set last shows, then the oth
   );
 });
 
-test("a success answered late does not clear a newer failure", async () => {
+test("a removal answered late clears a newer failure to remove the same Direction", async () => {
   await loaded(listed(0, { stations: [T105_AT_13209] }));
   const older = removeT105Lost();
   const newer = starT105Row();
@@ -393,7 +394,56 @@ test("a success answered late does not clear a newer failure", async () => {
     expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
   );
   older.reply(listed(1));
+
+  await vi.waitFor(() => expect(saved.favoritesMessage).toBeNull());
+});
+
+test("removing a lost Favorite clears a star's failure to remove its Direction", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  removeT105Lost().reply(listed(1));
+
+  await vi.waitFor(() => expect(saved.favoritesMessage).toBeNull());
+});
+
+test("a star's failure to remove a Direction a newer removal already took does not show", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  const older = starT105Row();
+  removeT105Lost().reply(listed(1));
   await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
+
+  older.reply(failed(NOT_SAVED));
+  await everyAnswerSettled();
+
+  expect(saved.favoritesMessage).toBeNull();
+});
+
+test("a star removing a lost Favorite's only Direction clears that Favorite's failure", async () => {
+  await loaded(listed(0, { stations: [T105_AT_13209] }));
+  removeT105Lost().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  starT105Row().reply(listed(1));
+
+  await vi.waitFor(() => expect(saved.favoritesMessage).toBeNull());
+});
+
+test("a star removing one of a lost Favorite's two Directions keeps that Favorite's failure", async () => {
+  await loaded(listed(0, { stations: [T105_BOTH_WAYS_AT_13209] }));
+  removeT105Lost().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  const backOnly = { ...T105_AT_13209, directions: [T105_BACK_AT_13209] };
+  starT105Row().reply(listed(1, { stations: [backOnly] }));
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([backOnly]));
 
   expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
 });
@@ -442,7 +492,7 @@ test("an older failure answered after a newer success on the same lost Favorite 
   expect(saved.favoritesMessage).toBeNull();
 });
 
-test("an older success answered after a newer failure on the same lost Favorite does not clear it", async () => {
+test("an older success answered after a newer failure on the same lost Favorite clears it", async () => {
   await loaded(listed(0, { stations: [T105_AT_13209] }));
   const older = removeT105Lost();
   removeT105Lost().reply(failed(NOT_SAVED));
@@ -451,9 +501,8 @@ test("an older success answered after a newer failure on the same lost Favorite 
   );
 
   older.reply(listed(1));
-  await vi.waitFor(() => expect(saved.list.stations).toEqual([]));
 
-  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+  await vi.waitFor(() => expect(saved.favoritesMessage).toBeNull());
 });
 
 test("an older route star's failure answered after a newer station star's success still shows", async () => {
@@ -508,7 +557,8 @@ test("a Route's failure on 最愛 clears when that Route succeeds on its view", 
 });
 
 test("a Route's failure answered after another Route's failure still shows on its view", async () => {
-  await loaded(listed(0));
+  const route101 = { ...T105_ROUTE_FAVORITE, routeGroup: ROUTE_101 };
+  await loaded(listed(0, { routes: [route101] }));
   shownRoute = T105;
   const add = starT105Route();
   shownRoute = ROUTE_101;
@@ -543,7 +593,8 @@ test("a route star's success does not clear a station star's failure on 最愛",
     expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
   );
 
-  starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
+  const stations = [T105_AT_13209];
+  starT105Route().reply(listed(1, { stations, routes: [T105_ROUTE_FAVORITE] }));
   await vi.waitFor(() =>
     expect(saved.list.routes).toEqual([T105_ROUTE_FAVORITE]),
   );
