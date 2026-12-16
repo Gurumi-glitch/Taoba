@@ -32,7 +32,7 @@ Run live on 2026-12-11: every step passed.
 - **Version.** Wait for the value next to 版本, then read it. Run
   `$H wait $RUN '//dt[.="版本"]/following-sibling::dd[1][normalize-space(.)!="…"]'`
   and `$H text $RUN '//dt[.="版本"]/following-sibling::dd[1]'`. Output equals
-  `node -p 'require("./package.json").version'`, `0.2.0` today.
+  `node -p 'require("./package.json").version'`, `0.2.1` today.
 - **Source.** Run `$H text $RUN '//p[starts-with(.,"資料來源")]'`. Output is
   `資料來源：桃園市政府公車動態系統`.
 - **Map attribution.** Run `$H text $RUN '//h2[.="地圖"]/following-sibling::p'`.
