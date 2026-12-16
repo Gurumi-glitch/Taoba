@@ -1,23 +1,53 @@
-# Builds every package from a pushed v* tag into a draft Release.
+# Builds every package into a draft Release, for a pushed v* tag or for a
+# version bump merged to main. The owner publishes the draft by hand.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+    # GitHub never applies path filters to tag pushes.
+    paths: [package.json]
 
-permissions:
-  contents: write
+# One release run at a time, so a tag push and a merged bump for the same
+# version see each other's draft instead of racing to build it twice.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions: {}
 
 jobs:
-  release:
-    runs-on: ubuntu-22.04
+  plan:
+    runs-on: ubuntu-24.04
+    permissions:
+      # Only users with push access see draft Releases in the list.
+      contents: write
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
 
-      - name: Check the tag matches package.json
-        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+      - name: Pick the version to build
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-plan.sh
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
@@ -56,13 +86,16 @@ jobs:
           unsigned=$(find src-tauri/gen/android -name '*-release-unsigned.apk')
           "$tools/apksigner" sign --ks "$RUNNER_TEMP/release.jks" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --out "Taoba_${GITHUB_REF_NAME#v}_arm64.apk" "$unsigned"
+            --out "Taoba_${TAG#v}_arm64.apk" "$unsigned"
 
+      # From main the tag does not exist yet. The ruleset on v* tags lets only
+      # an admin create one, so the draft names the tag and the commit, and
+      # GitHub creates the tag when the owner publishes the draft.
       - name: Create the draft Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           bundle=src-tauri/target/release/bundle
-          gh release create "$GITHUB_REF_NAME" --draft --generate-notes \
+          gh release create "$TAG" --draft --generate-notes --target "$GITHUB_SHA" \
             Taoba_*.apk "$bundle"/deb/*.deb "$bundle"/rpm/*.rpm \
             "$bundle"/pacman/PKGBUILD "$bundle"/pacman/*.tar.gz

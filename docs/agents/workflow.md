@@ -51,6 +51,20 @@ Rules the owner set for every agent on this repo, whatever tool it runs in.
 - Merge PRs with a merge commit unless the owner asks otherwise. Do not
   rewrite a branch just to make it rebase-able.
 
+## Releases
+
+- A release starts from a version bump PR: it changes the version in
+  `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/Cargo.lock` and `.agents/skills/verify-taoba/features/about.md`.
+- Merging it to `main` is the whole release step. `release.yml` builds every
+  package into a draft Release for `v<version>`, and the owner publishes the
+  draft, which creates the tag. Do not push a tag yourself; a cloud session
+  cannot.
+- A pushed `v*` tag still builds a draft. Whichever of the two runs first
+  builds the version, and the other stops.
+- When the build fails, rerun its failed jobs; the run builds nothing when the
+  version already has a draft or a Release.
+
 ## Tools
 
 - For code questions, use the codebase-memory MCP server first when your tool
