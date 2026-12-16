@@ -69,6 +69,11 @@
 .tb-honesty { display: flex; gap: var(--space-1); padding: var(--space-3) var(--space-4); color: var(--ink-muted); font-size: 14px; line-height: 20px; }
 .tb-honesty svg { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--doubt); }
 
+/* A failed action of the rider's own, such as a Favorite not saved: stays until that action succeeds or the rider closes it */
+.tb-notice { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-2) var(--space-3); padding-left: var(--space-3); min-height: var(--target-min); border-radius: var(--radius-md); background: var(--doubt-tint); color: var(--doubt); font-size: 14px; line-height: 20px; }
+.tb-notice > span { flex: 1; padding: var(--space-2) 0; }
+.tb-notice .tb-iconbtn, .tb-notice .tb-btn.is-text { color: inherit; }
+
 /* Evidence panel, opened under a row */
 .tb-evidence { margin: 0 var(--space-4) var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); font-size: 14px; line-height: 20px; color: var(--ink); }
 .tb-evidence dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-1) var(--space-3); }

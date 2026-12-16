@@ -44,7 +44,7 @@
     type PickedStop,
     type Theme,
   } from "./lib/MapView.svelte";
-  import { SavedFavorites } from "./lib/favorites.svelte";
+  import { SavedFavorites, type Notice } from "./lib/favorites.svelte";
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
   import { liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
@@ -359,7 +359,6 @@
 
   function clearRoute(): void {
     leave("timetable");
-    saved.leaveRoute();
     route = null;
     routeShown = null;
     routeMap = null;
@@ -847,6 +846,44 @@
   {/if}
 {/snippet}
 
+{#snippet notice(shown: Notice | null)}
+  {#if shown}
+    <p class="tb-notice" role="status">
+      <span>{shown.text}</span>
+      {#if shown.kind === "retry"}
+        <button
+          class="tb-btn is-text"
+          type="button"
+          disabled={shown.reading}
+          onclick={saved.retryLoad}
+        >
+          再試一次
+        </button>
+      {:else}
+        <button
+          class="tb-iconbtn"
+          type="button"
+          aria-label="關閉訊息"
+          onclick={() => saved.closeNotice(shown)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18"></path>
+            <path d="m6 6 12 12"></path>
+          </svg>
+        </button>
+      {/if}
+    </p>
+  {/if}
+{/snippet}
+
 {#snippet content()}
   {#if toolContent}
     {@render toolContent()}
@@ -859,9 +896,7 @@
     {#if layout === "desktop"}
       {@render routeHead()}
     {/if}
-    {#if saved.routeViewMessage}
-      <p class="body-sm message">{saved.routeViewMessage}</p>
-    {/if}
+    {@render notice(saved.noticeAt("routeView"))}
     <RouteView
       target={route}
       bind:shown={routeShown}
@@ -872,9 +907,7 @@
       onwait={waitAt}
     />
   {:else}
-    {#if saved.favoritesMessage}
-      <p class="body-sm message">{saved.favoritesMessage}</p>
-    {/if}
+    {@render notice(saved.noticeAt("favorites"))}
     {#if openStation === null && tab === "favorites"}
       <FavoriteList
         favorites={saved.list}
@@ -1048,11 +1081,6 @@
   .in-panel {
     box-shadow: none;
     border: 1px solid var(--line-strong);
-  }
-  .message {
-    margin: 0;
-    padding: var(--space-3) var(--space-4);
-    color: var(--doubt);
   }
   :global(.tb-search input:focus-visible) {
     outline: none;

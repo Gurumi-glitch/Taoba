@@ -1712,6 +1712,12 @@ test("the Route head star saves the whole Route with no Stop picked, and a secon
   });
 });
 
+function shownMessages(): string[] {
+  return [...document.querySelectorAll("p.tb-notice > span")].map(
+    (p) => p.textContent?.trim() ?? "",
+  );
+}
+
 async function openT105FromSearch(): Promise<void> {
   await searchFor("T1");
   await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
@@ -1739,13 +1745,13 @@ test("a Route head star stays empty and saves nothing while the route never load
   expect(asked("add_route_favorite")).toBe(false);
 });
 
-test("a Route head star that fails shows why on the route view, and not later on 最愛", async () => {
+test("a Route head star that fails shows why on the route view, then on 最愛 once the rider leaves", async () => {
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
 
   await starT105FromSearch();
 
-  expect(await screen.findByText("最愛沒有存成功")).toBeTruthy();
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
   expect(
     await screen.findByRole("button", { name: "把 T105 加入最愛" }),
   ).toBeTruthy();
@@ -1753,21 +1759,81 @@ test("a Route head star that fails shows why on the route view, and not later on
   expect(
     await screen.findByRole("heading", { name: "還沒有最愛" }),
   ).toBeTruthy();
-  expect(screen.queryByText("最愛沒有存成功")).toBeNull();
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
 });
 
-test("a Route head star's failure goes once the rider leaves its route", async () => {
+test("a Route head star's failure stays until that Route is saved", async () => {
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
   await starT105FromSearch();
-  await screen.findByText("最愛沒有存成功");
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
 
   await pressEsc();
   await fireEvent.click(await screen.findByRole("button", { name: /^T105/ }));
-
   await screen.findByRole("heading", { name: "往 桃園區公所" });
-  expect(screen.queryByText("最愛沒有存成功")).toBeNull();
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
+  starChangeFailure = null;
+  await fireEvent.click(
+    screen.getByRole("button", { name: "把 T105 加入最愛" }),
+  );
+
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
+  ).toBeTruthy();
+  await waitFor(() => expect(shownMessages()).toEqual([]));
 });
+
+test.each([
+  {
+    cover: "設定",
+    open: async () => {
+      await openSettings();
+      await screen.findByRole("heading", { name: "設定" });
+    },
+  },
+  {
+    cover: "時刻表",
+    open: async () => {
+      await fireEvent.click(
+        await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+      );
+      await screen.findByRole("heading", { name: "時刻表" });
+    },
+  },
+  {
+    cover: "搜尋",
+    open: async () => {
+      await searchFor("T1");
+    },
+  },
+])(
+  "a Route head star failing under $cover shows on the route view once it is uncovered, then on 最愛",
+  async (c) => {
+    render(App);
+    await openT105();
+    const failAdd = deferred();
+    favoriteGate = failAdd.promise;
+    starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+    await fireEvent.click(
+      screen.getByRole("button", { name: "把 T105 加入最愛" }),
+    );
+    await c.open();
+
+    failAdd.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await pressEsc();
+    expect(
+      await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+    ).toBeTruthy();
+    expect(shownMessages()).toEqual(["最愛沒有存成功"]);
+    await pressEsc();
+
+    expect(
+      await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
+    ).toBeTruthy();
+    expect(shownMessages()).toEqual(["最愛沒有存成功"]);
+  },
+);
 
 test("a rider with only Route Favorites opens on 最愛 without asking for a location", async () => {
   savedRoutes = [T105_ROUTE_FAVORITE];
@@ -1833,6 +1899,53 @@ test("a star empties at once, and fills again when removing fails", async () => 
   expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
 });
 
+test("the × closes a star's failure on 最愛 without saving again", async () => {
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
+
+  await fireEvent.click(screen.getByRole("button", { name: "關閉訊息" }));
+
+  expect(shownMessages()).toEqual([]);
+  expect(asks("add_favorite")).toHaveLength(1);
+});
+
+test("one × on 最愛 closes every failure 最愛 shows", async () => {
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await fireEvent.click(await screen.findByText("復興中正路口(桃園火車站)"));
+  await fireEvent.click(
+    await screen.findByRole("button", { name: "把 T105 加入最愛" }),
+  );
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
+  await starT105FromSearch();
+  await waitFor(() => expect(asked("add_route_favorite")).toBe(true));
+  await fireEvent.click(navItem("最愛"));
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
+
+  await fireEvent.click(screen.getByRole("button", { name: "關閉訊息" }));
+
+  expect(shownMessages()).toEqual([]);
+});
+test("the × closes a Route star's failure on its route view, and it does not move to 最愛", async () => {
+  starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
+  render(App);
+  await starT105FromSearch();
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
+
+  await fireEvent.click(screen.getByRole("button", { name: "關閉訊息" }));
+
+  expect(shownMessages()).toEqual([]);
+  await fireEvent.click(navItem("最愛"));
+  expect(
+    await screen.findByRole("heading", { name: "還沒有最愛" }),
+  ).toBeTruthy();
+  expect(shownMessages()).toEqual([]);
+});
 test("an unexpected failure to save a star shows the app failure message", async () => {
   starChangeFailure = "invalid args `stopId` for command `add_favorite`";
   render(App);
@@ -1853,6 +1966,29 @@ test("an unexpected failure to load Favorites shows the app failure message on �
   expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("a Favorites file that cannot be read offers 再試一次 and no ×, and 再試一次 reads it again", async () => {
+  favoritesLoadFailure = { kind: "unreadable", message: "讀不到最愛的檔案" };
+  render(App);
+  const retry = await screen.findByRole("button", { name: "再試一次" });
+  expect(shownMessages()).toEqual(["讀不到最愛的檔案"]);
+  expect(screen.queryByRole("button", { name: "關閉訊息" })).toBeNull();
+  saved = [T105_AT_13209];
+  favoritesLoadFailure = null;
+  const read = deferred();
+  favoritesLoadGate = read.promise;
+
+  await fireEvent.click(retry);
+
+  expect(asks("favorites")).toHaveLength(2);
+  expect(retry.hasAttribute("disabled")).toBe(true);
+  read.resolve();
+  await waitFor(() => expect(shownMessages()).toEqual([]));
+  await fireEvent.click(navItem("最愛"));
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
   ).toBeTruthy();
 });
 
@@ -1926,13 +2062,7 @@ test("a first Favorites load that fails after a Station Favorite was saved still
   expect(navItem("最愛").getAttribute("aria-current")).toBe("page");
 });
 
-function shownMessages(): string[] {
-  return [...document.querySelectorAll("p.message")].map(
-    (p) => p.textContent?.trim() ?? "",
-  );
-}
-
-test("a first Favorites load that fails after a change failed shows only its own message", async () => {
+test("a first Favorites load that fails after a change failed shows its own message once the rider closes the change's", async () => {
   const load = deferred();
   favoritesLoadGate = load.promise;
   favoritesLoadFailure = "invalid args for command `favorites`";
@@ -1946,10 +2076,14 @@ test("a first Favorites load that fails after a change failed shows only its own
   await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
 
   load.resolve();
+  await waitFor(() => expect(asks("favorites")).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
 
-  await waitFor(() =>
-    expect(shownMessages()).toEqual(["這個 app 出錯了，無法更新"]),
-  );
+  await fireEvent.click(screen.getByRole("button", { name: "關閉訊息" }));
+
+  expect(await screen.findByRole("button", { name: "再試一次" })).toBeTruthy();
+  expect(shownMessages()).toEqual(["這個 app 出錯了，無法更新"]);
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {
