@@ -2062,7 +2062,7 @@ test("a first Favorites load that fails after a Station Favorite was saved still
   expect(navItem("最愛").getAttribute("aria-current")).toBe("page");
 });
 
-test("a first Favorites load that fails after a change failed shows only its own message", async () => {
+test("a first Favorites load that fails after a change failed shows its own message once the rider closes the change's", async () => {
   const load = deferred();
   favoritesLoadGate = load.promise;
   favoritesLoadFailure = "invalid args for command `favorites`";
@@ -2076,10 +2076,14 @@ test("a first Favorites load that fails after a change failed shows only its own
   await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
 
   load.resolve();
+  await waitFor(() => expect(asks("favorites")).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
 
-  await waitFor(() =>
-    expect(shownMessages()).toEqual(["這個 app 出錯了，無法更新"]),
-  );
+  await fireEvent.click(screen.getByRole("button", { name: "關閉訊息" }));
+
+  expect(await screen.findByRole("button", { name: "再試一次" })).toBeTruthy();
+  expect(shownMessages()).toEqual(["這個 app 出錯了，無法更新"]);
 });
 
 test("a fix that lands after the rider opened 附近 asks 附近 again for it", async () => {

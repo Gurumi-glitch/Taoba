@@ -646,7 +646,7 @@ test("a failed first load shows on 最愛 until a list shows", async () => {
   await vi.waitFor(() => expect(shownOn("favorites")).toBeNull());
 });
 
-test("a failed first load replaces an earlier change's failure on 最愛", async () => {
+test("a failed first load waits on 最愛 behind an earlier change's failure until it is closed", async () => {
   const load = startLoad();
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
@@ -654,7 +654,32 @@ test("a failed first load replaces an earlier change's failure on 最愛", async
   load.asked.reply(failed(UNREADABLE));
   await load.settled;
 
-  expect(shownOn("favorites")).toBe(UNREADABLE.message);
+  expect(saved.noticeAt("favorites")).toMatchObject({
+    kind: "close",
+    text: NOT_SAVED.message,
+  });
+  saved.closeNotice(closableOn("favorites"));
+  expect(saved.noticeAt("favorites")).toEqual({
+    kind: "retry",
+    text: UNREADABLE.message,
+    reading: false,
+  });
+});
+
+test("a failed 再試一次 does not replace a change's failure on 最愛", async () => {
+  await loaded(failed(UNREADABLE));
+  saved.retryLoad();
+  const read = lastAsked();
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
+
+  read.reply(failed(UNREADABLE));
+  await everyAnswerSettled();
+
+  expect(saved.noticeAt("favorites")).toMatchObject({
+    kind: "close",
+    text: NOT_SAVED.message,
+  });
 });
 
 test("a late failed first load keeps a change's failure on 最愛 while a list shows", async () => {
@@ -672,13 +697,13 @@ test("a late failed first load keeps a change's failure on 最愛 while a list s
   expect(shownOn("favorites")).toBe(NOT_SAVED.message);
 });
 
-test("a change's failure covered by a failed first load shows again once a list shows", async () => {
+test("a change's failure shown through a failed first load stays once a list shows", async () => {
   const load = startLoad();
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
   load.asked.reply(failed(UNREADABLE));
   await load.settled;
-  expect(shownOn("favorites")).toBe(UNREADABLE.message);
+  expect(shownOn("favorites")).toBe(NOT_SAVED.message);
 
   starT105Route().reply(listed(1, { routes: [T105_ROUTE_FAVORITE] }));
 

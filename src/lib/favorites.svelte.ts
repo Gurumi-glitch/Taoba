@@ -64,16 +64,17 @@ export class SavedFavorites {
       place === "routeView"
         ? this.#failuresOnRouteView()
         : this.#failuresOnFavorites();
-    const newest = failures.at(-1);
-    if (!newest) return null;
-    const text = newest.message;
-    if (newest.outcome.kind === "listShown") {
-      return { kind: "retry", text, reading: this.#reading };
+    const changes = failures.filter((f) => f.outcome.kind !== "listShown");
+    const newest = changes.at(-1);
+    if (newest) {
+      const text = newest.message;
+      const closed = changes.filter((f) => f.message === text);
+      return { kind: "close", text, failures: closed };
     }
-    const closed = failures.filter(
-      (f) => f.message === text && f.outcome.kind !== "listShown",
-    );
-    return { kind: "close", text, failures: closed };
+    const load = failures.find((f) => f.outcome.kind === "listShown");
+    return load
+      ? { kind: "retry", text: load.message, reading: this.#reading }
+      : null;
   }
 
   load(onsettled: () => void): () => void {
