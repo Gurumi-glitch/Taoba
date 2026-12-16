@@ -1751,7 +1751,7 @@ test("a Route head star that fails shows why on the route view, then on 最愛 o
 
   await starT105FromSearch();
 
-  expect(await screen.findByText("最愛沒有存成功")).toBeTruthy();
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
   expect(
     await screen.findByRole("button", { name: "把 T105 加入最愛" }),
   ).toBeTruthy();
@@ -1759,19 +1759,19 @@ test("a Route head star that fails shows why on the route view, then on 最愛 o
   expect(
     await screen.findByRole("heading", { name: "還沒有最愛" }),
   ).toBeTruthy();
-  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
 });
 
 test("a Route head star's failure stays until that Route is saved", async () => {
   starChangeFailure = { kind: "notSaved", message: "最愛沒有存成功" };
   render(App);
   await starT105FromSearch();
-  await screen.findByText("最愛沒有存成功");
+  await waitFor(() => expect(shownMessages()).toEqual(["最愛沒有存成功"]));
 
   await pressEsc();
   await fireEvent.click(await screen.findByRole("button", { name: /^T105/ }));
   await screen.findByRole("heading", { name: "往 桃園區公所" });
-  expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+  expect(shownMessages()).toEqual(["最愛沒有存成功"]);
   starChangeFailure = null;
   await fireEvent.click(
     screen.getByRole("button", { name: "把 T105 加入最愛" }),
@@ -1780,17 +1780,30 @@ test("a Route head star's failure stays until that Route is saved", async () => 
   expect(
     await screen.findByRole("button", { name: "從最愛移除 T105" }),
   ).toBeTruthy();
-  await waitFor(() => expect(screen.queryByText("最愛沒有存成功")).toBeNull());
+  await waitFor(() => expect(shownMessages()).toEqual([]));
 });
 
 test.each([
-  { cover: "設定", open: openSettings },
+  {
+    cover: "設定",
+    open: async () => {
+      await openSettings();
+      await screen.findByRole("heading", { name: "設定" });
+    },
+  },
   {
     cover: "時刻表",
     open: async () => {
       await fireEvent.click(
         await screen.findByRole("button", { name: /今天 首班 05:25/ }),
       );
+      await screen.findByRole("heading", { name: "時刻表" });
+    },
+  },
+  {
+    cover: "搜尋",
+    open: async () => {
+      await searchFor("T1");
     },
   },
 ])(
@@ -1805,7 +1818,6 @@ test.each([
       screen.getByRole("button", { name: "把 T105 加入最愛" }),
     );
     await c.open();
-    await screen.findByRole("heading", { name: c.cover });
 
     failAdd.resolve();
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -1813,13 +1825,13 @@ test.each([
     expect(
       await screen.findByRole("button", { name: "把 T105 加入最愛" }),
     ).toBeTruthy();
-    expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+    expect(shownMessages()).toEqual(["最愛沒有存成功"]);
     await pressEsc();
 
     expect(
       await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
     ).toBeTruthy();
-    expect(screen.getByText("最愛沒有存成功")).toBeTruthy();
+    expect(shownMessages()).toEqual(["最愛沒有存成功"]);
   },
 );
 
