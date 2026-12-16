@@ -10,7 +10,7 @@ import { deferred } from "./deferred";
 import { T105_AT_13209, T105_ROUTE_FAVORITE } from "./favoriteFixtures";
 import {
   SavedFavorites,
-  type Notice,
+  type ClosableNotice,
   type NoticePlace,
 } from "./favorites.svelte";
 import type { StarTarget } from "./Star.svelte";
@@ -94,9 +94,9 @@ function shownOn(place: NoticePlace): string | null {
   return saved.noticeAt(place)?.text ?? null;
 }
 
-function noticeOn(place: NoticePlace): Notice {
+function closableOn(place: NoticePlace): ClosableNotice {
   const notice = saved.noticeAt(place);
-  if (!notice) throw new Error(`no Notice on ${place}`);
+  if (notice?.kind !== "close") throw new Error(`no × on ${place}`);
   return notice;
 }
 
@@ -698,7 +698,7 @@ test("closing 最愛's message hides it and sends nothing", async () => {
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
 
-  saved.closeNotice(noticeOn("favorites"));
+  saved.closeNotice(closableOn("favorites"));
 
   expect(shownOn("favorites")).toBeNull();
   await everyAnswerSettled();
@@ -712,7 +712,7 @@ test("closing 最愛's Notice closes every failure on 最愛 with its words", as
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(saved.isStarred(T105_ROW)).toBe(false));
 
-  saved.closeNotice(noticeOn("favorites"));
+  saved.closeNotice(closableOn("favorites"));
 
   expect(shownOn("favorites")).toBeNull();
 });
@@ -726,7 +726,7 @@ test("closing 最愛's Notice leaves a failure with other words, which shows nex
     expect(shownOn("favorites")).toBe(APP_FAILURE_MESSAGE),
   );
 
-  saved.closeNotice(noticeOn("favorites"));
+  saved.closeNotice(closableOn("favorites"));
 
   expect(shownOn("favorites")).toBe(NOT_SAVED.message);
 });
@@ -736,7 +736,7 @@ test("closing a change's Notice leaves a failed first load, which shows next", a
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
 
-  saved.closeNotice(noticeOn("favorites"));
+  saved.closeNotice(closableOn("favorites"));
 
   expect(shownOn("favorites")).toBe(UNREADABLE.message);
 });
@@ -745,7 +745,7 @@ test("a failure set after 最愛's Notice was drawn stays when that Notice close
   await loaded(listed(0));
   starT105Route().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
-  const drawn = noticeOn("favorites");
+  const drawn = closableOn("favorites");
   starT105Row().reply(failed(UNEXPECTED));
   await vi.waitFor(() =>
     expect(shownOn("favorites")).toBe(APP_FAILURE_MESSAGE),
@@ -760,7 +760,7 @@ test("a failure set again after its Notice was drawn stays when that Notice clos
   await loaded(listed(0));
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
-  const drawn = noticeOn("favorites");
+  const drawn = closableOn("favorites");
   await everyAnswerSettled();
   starT105Row().reply(failed(UNEXPECTED));
   await vi.waitFor(() =>
@@ -776,7 +776,7 @@ test("a closed failure shows again when its target fails again", async () => {
   await loaded(listed(0));
   starT105Row().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("favorites")).toBe(NOT_SAVED.message));
-  saved.closeNotice(noticeOn("favorites"));
+  saved.closeNotice(closableOn("favorites"));
   await everyAnswerSettled();
 
   starT105Row().reply(failed(NOT_SAVED));
@@ -791,17 +791,83 @@ test("closing the route view's message hides only that Route's failure", async (
   starT105Route().reply(failed(NOT_SAVED));
   await vi.waitFor(() => expect(shownOn("routeView")).toBe(NOT_SAVED.message));
 
-  saved.closeNotice(noticeOn("routeView"));
+  saved.closeNotice(closableOn("routeView"));
 
   expect(shownOn("routeView")).toBeNull();
   shownRoute = null;
   expect(shownOn("favorites")).toBe(APP_FAILURE_MESSAGE);
 });
 
-test("closing 最愛's message hides a failed first load", async () => {
+test("a failed first load's Notice offers 再試一次 instead of a ×", async () => {
   await loaded(failed(UNREADABLE));
 
-  saved.closeNotice(noticeOn("favorites"));
+  expect(saved.noticeAt("favorites")).toEqual({
+    kind: "retry",
+    text: UNREADABLE.message,
+    reading: false,
+  });
+});
 
-  expect(shownOn("favorites")).toBeNull();
+test("再試一次 reads the Favorites again, and its list clears the Notice", async () => {
+  await loaded(failed(UNREADABLE));
+
+  saved.retryLoad();
+  expect(lastAsked().cmd).toBe("favorites");
+  expect(saved.noticeAt("favorites")).toMatchObject({ reading: true });
+  lastAsked().reply(listed(0, { stations: [T105_AT_13209] }));
+
+  await vi.waitFor(() => expect(saved.list.stations).toEqual([T105_AT_13209]));
+  expect(saved.noticeAt("favorites")).toBeNull();
+});
+
+test("再試一次 failing again keeps the Notice, ready to retry", async () => {
+  await loaded(failed(UNREADABLE));
+  saved.retryLoad();
+
+  lastAsked().reply(failed(UNREADABLE));
+
+  await vi.waitFor(() =>
+    expect(saved.noticeAt("favorites")).toEqual({
+      kind: "retry",
+      text: UNREADABLE.message,
+      reading: false,
+    }),
+  );
+});
+
+test("再試一次 takes no second tap while it reads", async () => {
+  await loaded(failed(UNREADABLE));
+
+  saved.retryLoad();
+  saved.retryLoad();
+
+  expect(sentAfterLoad()).toEqual([{ cmd: "favorites", args: {} }]);
+});
+
+test("a read from 再試一次 answered after a newer list keeps the newer list", async () => {
+  await loaded(failed(UNREADABLE));
+  saved.retryLoad();
+  const read = lastAsked();
+  starT105Route().reply(listed(2, { routes: [T105_ROUTE_FAVORITE] }));
+  await vi.waitFor(() =>
+    expect(saved.list.routes).toEqual([T105_ROUTE_FAVORITE]),
+  );
+
+  read.reply(listed(1));
+  await everyAnswerSettled();
+
+  expect(saved.list.routes).toEqual([T105_ROUTE_FAVORITE]);
+});
+
+test("closing a change's Notice with a failed first load's words leaves that load's 再試一次", async () => {
+  await loaded(failed(UNREADABLE));
+  starT105Row().reply(failed(UNREADABLE));
+  await vi.waitFor(() => expect(saved.isStarred(T105_ROW)).toBe(false));
+
+  saved.closeNotice(closableOn("favorites"));
+
+  expect(saved.noticeAt("favorites")).toMatchObject({
+    kind: "retry",
+    text: UNREADABLE.message,
+  });
 });

@@ -1713,7 +1713,7 @@ test("the Route head star saves the whole Route with no Stop picked, and a secon
 });
 
 function shownMessages(): string[] {
-  return [...document.querySelectorAll("p.tb-notice")].map(
+  return [...document.querySelectorAll("p.tb-notice > span")].map(
     (p) => p.textContent?.trim() ?? "",
   );
 }
@@ -1966,6 +1966,29 @@ test("an unexpected failure to load Favorites shows the app failure message on �
   expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
   expect(
     await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("a Favorites file that cannot be read offers 再試一次 and no ×, and 再試一次 reads it again", async () => {
+  favoritesLoadFailure = { kind: "unreadable", message: "讀不到最愛的檔案" };
+  render(App);
+  const retry = await screen.findByRole("button", { name: "再試一次" });
+  expect(shownMessages()).toEqual(["讀不到最愛的檔案"]);
+  expect(screen.queryByRole("button", { name: "關閉訊息" })).toBeNull();
+  saved = [T105_AT_13209];
+  favoritesLoadFailure = null;
+  const read = deferred();
+  favoritesLoadGate = read.promise;
+
+  await fireEvent.click(retry);
+
+  expect(asks("favorites")).toHaveLength(2);
+  expect(retry.hasAttribute("disabled")).toBe(true);
+  read.resolve();
+  await waitFor(() => expect(shownMessages()).toEqual([]));
+  await fireEvent.click(navItem("最愛"));
+  expect(
+    await screen.findByRole("button", { name: "從最愛移除 T105" }),
   ).toBeTruthy();
 });
 

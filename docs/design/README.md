@@ -153,8 +153,11 @@ EvidencePanel, Notice and Button each have a card with every state.
 
 A Notice (`tb-notice`) is a `doubt` line on `doubt-tint` that says one of the
 rider's own actions failed, such as 最愛沒有存成功, with an × (`關閉訊息`) that
-closes it without retrying. It is never used for site data, which has
-UpdateStatus and doubt lines.
+closes it without retrying. 讀不到最愛的檔案 has a 再試一次 text button
+(`tb-btn is-text`) instead, disabled while it reads, because hiding it would
+leave 最愛 looking empty and every star off; it stays until the Favorites
+load. It is never used for site data, which has UpdateStatus and doubt
+lines.
 
 ## Themes
 

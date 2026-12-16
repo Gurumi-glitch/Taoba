@@ -21,7 +21,10 @@ import type { StarTarget } from "./Star.svelte";
 
 export type LostFavorite = Pick<StationFavorite, "station" | "routeGroup">;
 export type NoticePlace = "favorites" | "routeView";
-export type Notice = { text: string; failures: readonly Failure[] };
+export type Notice =
+  | { kind: "close"; text: string; failures: readonly Failure[] }
+  | { kind: "retry"; text: string; reading: boolean };
+export type ClosableNotice = Extract<Notice, { kind: "close" }>;
 
 type FavoriteLists = Omit<Favorites, "revision">;
 type ShownList = { kind: "noList" } | { kind: "list"; favorites: Favorites };
@@ -42,6 +45,7 @@ const NO_FAVORITES: FavoriteLists = { stations: [], routes: [] };
 
 export class SavedFavorites {
   #shown = $state.raw<ShownList>({ kind: "noList" });
+  #reading = $state(false);
   #failures = new SvelteMap<string, Failure>();
   #starsInFlight = new SvelteMap<string, boolean>();
   #routeStarsInFlight = new SvelteMap<RouteGroup, boolean>();
@@ -63,27 +67,42 @@ export class SavedFavorites {
     const newest = failures.at(-1);
     if (!newest) return null;
     const text = newest.message;
-    return { text, failures: failures.filter((f) => f.message === text) };
+    if (newest.outcome.kind === "listShown") {
+      return { kind: "retry", text, reading: this.#reading };
+    }
+    const closed = failures.filter(
+      (f) => f.message === text && f.outcome.kind !== "listShown",
+    );
+    return { kind: "close", text, failures: closed };
   }
 
   load(onsettled: () => void): () => void {
     let cancelled = false;
-    void favorites().then(
-      (list) => {
-        if (cancelled) return;
-        this.#show(list);
-        onsettled();
-      },
-      (err: unknown) => {
-        if (cancelled) return;
-        this.#fail({ kind: "listShown" }, err);
-        onsettled();
-      },
-    );
+    this.#reading = true;
+    void favorites()
+      .then(
+        (list) => {
+          if (cancelled) return;
+          this.#show(list);
+          onsettled();
+        },
+        (err: unknown) => {
+          if (cancelled) return;
+          this.#fail({ kind: "listShown" }, err);
+          onsettled();
+        },
+      )
+      .finally(() => {
+        this.#reading = false;
+      });
     return () => {
       cancelled = true;
     };
   }
+
+  retryLoad = (): void => {
+    if (!this.#reading) this.load(() => {});
+  };
 
   isStarred = (target: StarTarget): boolean => {
     const inFlight = this.#starsInFlight.get(starKey(target));
@@ -129,7 +148,7 @@ export class SavedFavorites {
     void this.#change(change, { kind: "lostGone", lost });
   };
 
-  closeNotice = (notice: Notice): void => {
+  closeNotice = (notice: ClosableNotice): void => {
     for (const [key, failure] of [...this.#failures]) {
       if (notice.failures.includes(failure)) this.#failures.delete(key);
     }
