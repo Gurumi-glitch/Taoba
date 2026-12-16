@@ -710,7 +710,7 @@ test("on a desktop 回報問題 sits with the map controls and opens in the pane
   expect(within(panel).queryByRole("heading", { name: "回報問題" })).toBeNull();
 });
 
-test("回報問題 over search results closes the search and shows the form", async () => {
+test("回報問題 over search results keeps them: back returns with the text", async () => {
   window.innerWidth = 1280;
   render(App);
   const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
@@ -722,9 +722,24 @@ test("回報問題 over search results closes the search and shows the form", as
   const panel = screen.getByRole("complementary", { name: "站牌與路線" });
   expect(within(panel).getByRole("heading", { name: "回報問題" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /T105/ })).toBeNull();
+  await fireEvent.click(within(panel).getByRole("button", { name: "返回" }));
+  expect(await screen.findByRole("button", { name: /T105/ })).toBeTruthy();
+  expect(box).toHaveProperty("value", "T105");
+});
+
+test("取消 under 回報問題 leaves search and the report together", async () => {
+  window.innerWidth = 1280;
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await searchFor("t1");
+  await report("搜尋找不到");
+
+  await fireEvent.click(screen.getByRole("button", { name: "取消" }));
+
+  expect(screen.queryByRole("heading", { name: "回報問題" })).toBeNull();
   expect(
-    screen.getByRole("searchbox", { name: "搜尋路線或站名" }),
-  ).toHaveProperty("value", "");
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
 });
 
 test("a draft outlasts 設定 replacing the report, and goes once sent", async () => {
@@ -1365,6 +1380,50 @@ test("picking a Station opens the Station view", async () => {
     stopId: "4856",
     priority: "tap",
   });
+});
+
+test("回報問題 over a route picked in search: back walks route, results, Home", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await searchFor("t1");
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+
+  await report("時間不對");
+  expect(await screen.findByText(/目前畫面「路線 T105」/)).toBeTruthy();
+  await pressEsc();
+
+  expect(
+    await screen.findByRole("heading", { name: "往 桃園區公所" }),
+  ).toBeTruthy();
+  await pressEsc();
+  expect(await screen.findByRole("list", { name: "搜尋結果" })).toBeTruthy();
+  expect(
+    screen.getByRole("searchbox", { name: "搜尋路線或站名" }),
+  ).toHaveProperty("value", "t1");
+  await pressEsc();
+  expect(
+    await screen.findByRole("link", { name: /大林延平路口/ }),
+  ).toBeTruthy();
+});
+
+test("回報問題 over a Station picked in search: back walks Station, results", async () => {
+  render(App);
+  await searchFor("東山");
+  await fireEvent.click(screen.getByRole("button", { name: "東山里" }));
+  const heading = "復興中正路口(桃園火車站)";
+  await screen.findByRole("heading", { name: heading });
+
+  await report("站名不對");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await fireEvent.click(await screen.findByRole("button", { name: "完成" }));
+
+  expect(asks("send_report")).toEqual([
+    { kind: "problem", text: "站名不對", model: "", screen: heading },
+  ]);
+  expect(await screen.findByRole("heading", { name: heading })).toBeTruthy();
+  await pressEsc();
+  expect(await screen.findByRole("list", { name: "搜尋結果" })).toBeTruthy();
 });
 
 test("the search box on a picked Station brings the results back", async () => {

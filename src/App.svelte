@@ -139,17 +139,16 @@
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
   let searchInput = $state<HTMLInputElement>();
+  type Search = { picked: boolean };
   type Tool =
-    | { kind: "none" }
-    | { kind: "search"; picked: boolean }
-    | { kind: "settings" }
-    | { kind: "report"; from: string };
+    { kind: "none" } | { kind: "settings" } | { kind: "report"; from: string };
+  let searching = $state<Search | null>(null);
   let tool = $state<Tool>({ kind: "none" });
   let reportDraft = $state.raw<ReportDraft>(emptyReportDraft());
   let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
-    if (tool.kind === "search") return "搜尋結果";
+    if (searching) return "搜尋結果";
     return tabName;
   });
 
@@ -256,7 +255,7 @@
       station: { isOpen: () => openStation !== null, clear: clearStation },
       route: { isOpen: () => route !== null, clear: clearRoute },
       timetable: { isOpen: () => timetable !== null, clear: clearTimetable },
-      search: { isOpen: () => tool.kind === "search", clear: clearSearch },
+      search: { isOpen: () => searching !== null, clear: clearSearch },
       settings: {
         isOpen: () => tool.kind === "settings",
         clear: () => clearTool("settings"),
@@ -405,23 +404,25 @@
 
   function openSearch(): void {
     if (showSearch) return;
-    if (tool.kind === "search") {
+    if (searching) {
+      leaveTool();
       leave("route");
       leave("station");
       sheetStop = "full";
       return;
     }
     cover("search", leaveTool() ?? snapshot());
-    tool = { kind: "search", picked: false };
+    searching = { picked: false };
     sheetStop = "full";
   }
 
   function clearSearch(): void {
-    if (tool.kind === "search" && tool.picked) {
+    if (searching) leaveTool();
+    if (searching?.picked) {
       leave("route");
       leave("station");
     }
-    clearTool("search");
+    searching = null;
     query = "";
     searchInput?.blur();
   }
@@ -429,9 +430,9 @@
   async function openFromSearch(open: () => void): Promise<void> {
     const underRoute = leave("route");
     const underView = leave("station") ?? underRoute;
-    const search = unders.find((u) => u.screen === "search");
-    if (search && underView) search.under = underView;
-    if (tool.kind === "search") tool = { kind: "search", picked: true };
+    const searchUnder = unders.find((u) => u.screen === "search");
+    if (searchUnder && underView) searchUnder.under = underView;
+    if (searching) searching = { picked: true };
     await tick();
     open();
   }
@@ -444,9 +445,11 @@
   const routeOpen = $derived(route !== null);
 
   const viewOpen = $derived(routeOpen || stationOpen);
-  const shownTool = $derived(
-    tool.kind === "search" && tool.picked && viewOpen ? "none" : tool.kind,
-  );
+  const shownTool = $derived.by(() => {
+    if (tool.kind !== "none") return tool.kind;
+    if (searching && !(searching.picked && viewOpen)) return "search";
+    return "none";
+  });
   const showSearch = $derived(shownTool === "search");
   const toolOpen = $derived.by(() => {
     switch (shownTool) {
@@ -490,6 +493,7 @@
 
   function openStationOverTool(id: StopId): void {
     const under = leaveTool();
+    if (searching) searching = { picked: true };
     if (under) cover("station", under);
     openStationAt(id);
   }
@@ -698,7 +702,7 @@
       oninput={(e) => search(e.currentTarget.value)}
       onkeydown={onSearchKey}
     />
-    {#if tool.kind === "search"}
+    {#if searching}
       <button
         class="tb-btn is-text cancel"
         type="button"
