@@ -6,3 +6,8 @@ BRIEF.md
 node_modules/
 dist/
 .claude/worktrees/
+
+# Secrets and signing keys
+.env*
+*.jks
+*.keystore
