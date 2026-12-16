@@ -667,3 +667,74 @@ test("a change failing after a failed first load shows its own message instead",
     expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
   );
 });
+
+test("closing 最愛's message hides it and sends nothing", async () => {
+  await loaded(listed(0));
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+
+  saved.closeMessage("favorites");
+
+  expect(saved.favoritesMessage).toBeNull();
+  await everyAnswerSettled();
+  expect(sentAfterLoad().map(({ cmd }) => cmd)).toEqual(["add_favorite"]);
+});
+
+test("closing 最愛's message shows the failure set before it", async () => {
+  await loaded(listed(0));
+  starT105Route().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+  starT105Row().reply(failed(UNEXPECTED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(APP_FAILURE_MESSAGE),
+  );
+
+  saved.closeMessage("favorites");
+  expect(saved.favoritesMessage).toBe(NOT_SAVED.message);
+  saved.closeMessage("favorites");
+  expect(saved.favoritesMessage).toBeNull();
+});
+
+test("a closed failure shows again when its target fails again", async () => {
+  await loaded(listed(0));
+  starT105Row().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+  saved.closeMessage("favorites");
+  await everyAnswerSettled();
+
+  starT105Row().reply(failed(NOT_SAVED));
+
+  await vi.waitFor(() =>
+    expect(saved.favoritesMessage).toBe(NOT_SAVED.message),
+  );
+});
+
+test("closing the route view's message hides only that Route's failure", async () => {
+  await loaded(listed(0));
+  starT105Row().reply(failed(UNEXPECTED));
+  shownRoute = T105;
+  starT105Route().reply(failed(NOT_SAVED));
+  await vi.waitFor(() =>
+    expect(saved.routeViewMessage).toBe(NOT_SAVED.message),
+  );
+
+  saved.closeMessage("routeView");
+
+  expect(saved.routeViewMessage).toBeNull();
+  shownRoute = null;
+  expect(saved.favoritesMessage).toBe(APP_FAILURE_MESSAGE);
+});
+
+test("closing 最愛's message hides a failed first load", async () => {
+  await loaded(failed(UNREADABLE));
+
+  saved.closeMessage("favorites");
+
+  expect(saved.favoritesMessage).toBeNull();
+});

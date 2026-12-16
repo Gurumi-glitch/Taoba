@@ -20,6 +20,7 @@ import { rowKey } from "./routeMap";
 import type { StarTarget } from "./Star.svelte";
 
 export type LostFavorite = Pick<StationFavorite, "station" | "routeGroup">;
+export type MessagePlace = "favorites" | "routeView";
 
 type FavoriteLists = Omit<Favorites, "revision">;
 type ShownList = { kind: "noList" } | { kind: "list"; favorites: Favorites };
@@ -127,6 +128,12 @@ export class SavedFavorites {
     const { station, routeGroup: group } = found;
     const change = removeFavorite({ station, group, directions });
     void this.#change(change, targetOfLost(found));
+  };
+
+  closeMessage = (place: MessagePlace): void => {
+    const key =
+      place === "routeView" ? this.#routeViewKey() : this.#favoritesKey();
+    if (key !== null) this.#failures.delete(key);
   };
 
   #show(list: Favorites): void {
