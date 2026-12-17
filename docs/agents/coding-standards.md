@@ -275,6 +275,9 @@ earlier Rust one. The reviewer checks the diff against this list.
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
   `ebus::gate::Gate::ask` does.
+- A list drawn from a poller's last answer after its input emptied: the
+  effect stopped polling when the last Station Favorite went, and its rows
+  stayed. Draw only the answered items the current input still holds.
 
 ## Performance
 
