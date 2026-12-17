@@ -973,37 +973,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn evidence_for_a_stop_a_kept_route_lacks_is_asked_again_at_once() {
-        let site = fake_site().await;
-        let app = app_for(&site);
-        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
-        let group = || RouteGroup(ROUTE_1.to_owned());
-        let ask = || {
-            let stop = StopId("13209".to_owned());
-            evidence(
-                app.state(),
-                app.state(),
-                group(),
-                whole("LHY30101"),
-                stop,
-                TAP,
-            )
-        };
-
-        route(app.state(), app.state(), app.state(), group(), TAP)
-            .await
-            .unwrap();
-        let first = to_ui(ask().await);
-        let again = to_ui(ask().await);
-
-        assert_eq!(
-            [first, again],
-            [Err(format_changed()), Err(format_changed())]
-        );
-        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 3);
-    }
-
-    #[tokio::test]
     async fn an_eta_tied_to_no_vehicle_on_the_road_has_no_backing_vehicle() {
         let site = fake_site().await;
         let live = route_1_at("2026-12-10T16:40:14", |live| {

@@ -282,7 +282,7 @@ impl Client {
         &self,
         group: &RouteGroup,
         purpose: Purpose,
-        read: impl Fn(Route) -> Result<T, Error>,
+        read: impl FnOnce(Route) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
@@ -371,7 +371,7 @@ impl Client {
         purpose: Purpose,
         endpoint: &'static str,
         body: &impl Serialize,
-        read: impl Fn(Answer<T>) -> Result<U, Error>,
+        read: impl FnOnce(Answer<T>) -> Result<U, Error>,
     ) -> Result<U, Error> {
         let request = Request::new(endpoint, body)?;
         let read =
