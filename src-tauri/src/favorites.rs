@@ -212,7 +212,7 @@ fn write(path: &Path, saved: &Favorites) -> Result<(), Error> {
     let entries: Vec<Entry> = stations.chain(routes).collect();
     let result = serde_json::to_vec_pretty(&entries)
         .map_err(std::io::Error::other)
-        .and_then(|bytes| device_cache::replace(path, &bytes));
+        .and_then(|bytes| device_cache::replace_durably(path, &bytes));
     result.map_err(|err| {
         tracing::warn!("{}: {err}", path.display());
         Error::NotSaved
@@ -222,9 +222,12 @@ fn write(path: &Path, saved: &Favorites) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{
-        RouteFavorite,
-        RouteId, //
+    use crate::{
+        device_cache::steps::Step,
+        domain::{
+            RouteFavorite,
+            RouteId, //
+        }, //
     };
     use serde_json::{
         Value,
@@ -335,5 +338,31 @@ mod tests {
         assert_eq!(left.routes, []);
         let written: Value = serde_json::from_str(&on_disk(&dir)).unwrap();
         assert_eq!(written, Value::Array(v0_2_0_entries()));
+    }
+
+    #[tokio::test]
+    async fn a_saved_change_is_synced_to_disk_before_and_after_it_replaces_the_file() {
+        let (dir, store) = store_with(V0_2_0_FILE);
+
+        store.add_route(route_2003()).await.unwrap();
+
+        let steps = device_cache::steps::taken_in(dir.path());
+        let temp = steps.iter().find_map(|step| match step {
+            Step::Renamed { from, .. } => Some(from.clone()),
+            Step::Synced(_) => None,
+        });
+        let Some(temp) = temp else {
+            panic!("the save renamed nothing: {steps:?}");
+        };
+        let file = dir.path().join(FILE);
+        let expected = [
+            Step::Synced(temp.clone()),
+            Step::Renamed {
+                from: temp,
+                to: file,
+            },
+            Step::Synced(dir.path().to_owned()),
+        ];
+        assert_eq!(steps, expected);
     }
 }

@@ -3,6 +3,11 @@ use serde::{
     de::DeserializeOwned, //
 };
 use std::{
+    fs::File,
+    io::{
+        self,
+        Write, //
+    },
     path::{
         Path,
         PathBuf, //
@@ -95,17 +100,112 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
 
 static TEMP_FILES_MADE: AtomicU64 = AtomicU64::new(0);
 
-pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    swap_in(path, |temp| std::fs::write(temp, bytes))
+}
+
+pub fn replace_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    swap_in(path, |temp| {
+        let mut file = File::create(temp)?;
+        file.write_all(bytes)?;
+        sync(&file, temp)
+    })?;
+    sync_directory_of(path)
+}
+
+fn swap_in(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
     let made = TEMP_FILES_MADE.fetch_add(1, Ordering::Relaxed);
     let temp = path.with_extension(format!("{}-{made}.tmp", std::process::id()));
     path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-    let replaced = std::fs::write(&temp, bytes).and_then(|()| std::fs::rename(&temp, path));
+    let replaced = write(&temp).and_then(|()| rename(&temp, path));
     if replaced.is_err()
         && let Err(err) = std::fs::remove_file(&temp)
     {
         tracing::warn!("{}: cannot remove: {err}", temp.display());
     }
     replaced
+}
+
+fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::rename(from, to)?;
+    steps::renamed(from, to);
+    Ok(())
+}
+
+fn sync(file: &File, path: &Path) -> io::Result<()> {
+    file.sync_all()?;
+    steps::synced(path);
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn sync_directory_of(path: &Path) -> io::Result<()> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| io::Error::other(format!("{}: no directory", path.display())))?;
+    sync(&File::open(dir)?, dir)
+}
+
+#[cfg(windows)]
+fn sync_directory_of(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(not(test))]
+mod steps {
+    use std::path::Path;
+
+    pub fn synced(_: &Path) {}
+
+    pub fn renamed(_: &Path, _: &Path) {}
+}
+
+#[cfg(test)]
+pub mod steps {
+    use std::{
+        path::{
+            Path,
+            PathBuf, //
+        },
+        sync::{
+            Mutex,
+            PoisonError, //
+        },
+    };
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Step {
+        Synced(PathBuf),
+        Renamed { from: PathBuf, to: PathBuf },
+    }
+
+    static TAKEN: Mutex<Vec<Step>> = Mutex::new(Vec::new());
+
+    fn take(step: Step) {
+        TAKEN
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(step);
+    }
+
+    pub fn synced(path: &Path) {
+        take(Step::Synced(path.to_owned()));
+    }
+
+    pub fn renamed(from: &Path, to: &Path) {
+        take(Step::Renamed {
+            from: from.to_owned(),
+            to: to.to_owned(),
+        });
+    }
+
+    pub fn taken_in(dir: &Path) -> Vec<Step> {
+        let within = |step: &Step| match step {
+            Step::Synced(path) | Step::Renamed { to: path, .. } => path.starts_with(dir),
+        };
+        let taken = TAKEN.lock().unwrap_or_else(PoisonError::into_inner);
+        taken.iter().filter(|step| within(step)).cloned().collect()
+    }
 }
 
 async fn write<T: Serialize>(path: PathBuf, value: &T) {
