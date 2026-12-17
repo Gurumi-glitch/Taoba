@@ -27,9 +27,11 @@ export function poll(
     priority: Priority,
     isLatest: () => boolean,
     failureOf: (err: unknown) => CommandError,
+    left: AbortSignal,
   ) => Promise<FailureKind | null>,
   intervalMs: number | null,
 ): Poller {
+  const leaving = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
   let inFlight = false;
@@ -59,7 +61,7 @@ export function poll(
     appFailed = false;
     let failure: FailureKind | null;
     try {
-      failure = await refresh(priority, isLatest, failureOf);
+      failure = await refresh(priority, isLatest, failureOf, leaving.signal);
     } catch (err) {
       failure = failureOf(err).kind;
     }
@@ -104,6 +106,7 @@ export function poll(
     document.removeEventListener("visibilitychange", onVisibilityChange);
     clearTimeout(timer);
     stopped = true;
+    leaving.abort();
   }
 
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -124,29 +127,28 @@ type Answered<T> = {
   error: (err: CommandError) => void;
 };
 
+export type Command<T> = (priority: Priority, left: AbortSignal) => Promise<T>;
+
 export function pollCommand<T>(
-  command: (priority: Priority) => Promise<T>,
+  command: Command<T>,
   intervalMs: number,
   on: Answered<T>,
 ): Poller {
   return askCommand(command, intervalMs, on);
 }
 
-export function fetchCommand<T>(
-  command: (priority: Priority) => Promise<T>,
-  on: Answered<T>,
-): Poller {
-  return askCommand(() => command("tap"), null, on);
+export function fetchCommand<T>(command: Command<T>, on: Answered<T>): Poller {
+  return askCommand((_priority, left) => command("tap", left), null, on);
 }
 
 function askCommand<T>(
-  command: (priority: Priority) => Promise<T>,
+  command: Command<T>,
   intervalMs: number | null,
   on: Answered<T>,
 ): Poller {
-  return poll(async (priority, isLatest, failureOf) => {
+  return poll(async (priority, isLatest, failureOf, left) => {
     try {
-      const answer = await command(priority);
+      const answer = await command(priority, left);
       if (isLatest()) on.answer(answer);
       return null;
     } catch (err) {

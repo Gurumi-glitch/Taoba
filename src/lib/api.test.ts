@@ -1,6 +1,6 @@
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { stations } from "./api";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { station, stations } from "./api";
 import type { CommandError, ListedStation } from "./bindings/ipc";
 
 const STATIONS: ListedStation[] = [
@@ -43,4 +43,13 @@ test("a failed Station list reaches both callers and is asked for again", async 
   siteDown = false;
   expect(await stations()).toEqual(STATIONS);
   expect(asked).toEqual(["stations", "stations"]);
+});
+
+test("a live request is asked where crypto.randomUUID is missing", async () => {
+  vi.stubGlobal("crypto", {});
+
+  await station("13209", "tap", new AbortController().signal);
+
+  expect(asked).toEqual(["station"]);
+  vi.unstubAllGlobals();
 });

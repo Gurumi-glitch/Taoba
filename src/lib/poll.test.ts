@@ -1,6 +1,6 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { isCommandError } from "./api";
+import { isCommandError, route } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 import { deferred } from "./deferred";
 import { fetchCommand, poll, pollCommand } from "./poll";
@@ -285,7 +285,10 @@ test("fetchCommand asks every retry as a tap the rider waits on", async () => {
 
   await vi.advanceTimersByTimeAsync(20_000);
 
-  expect(command.mock.calls).toEqual([["tap"], ["tap"]]);
+  expect(command.mock.calls.map(([priority]) => priority)).toEqual([
+    "tap",
+    "tap",
+  ]);
 });
 
 test.each([
@@ -361,4 +364,49 @@ test("logs no failure the site or the app explains", async () => {
   await vi.advanceTimersByTimeAsync(20_000);
   expect(logged).toEqual([]);
   poller.stop();
+});
+
+function holdRoutes() {
+  const calls: { asked: unknown[]; cancelled: unknown[] } = {
+    asked: [],
+    cancelled: [],
+  };
+  const answer = deferred<unknown>();
+  mockIPC((cmd, args) => {
+    if (cmd === "cancel") calls.cancelled.push(args);
+    if (cmd !== "route") return undefined;
+    calls.asked.push(args);
+    return answer.promise;
+  });
+  const poller = pollCommand(
+    (priority, left) => route("R1", priority, left),
+    20_000,
+    { answer: () => {}, error: () => {} },
+  );
+  return { calls, answer, poller };
+}
+
+test("stop() cancels the request still waiting, by the id it was sent with", async () => {
+  const { calls, poller } = holdRoutes();
+  await vi.advanceTimersByTimeAsync(0);
+
+  poller.stop();
+
+  expect(calls.asked).toEqual([
+    { group: "R1", priority: "tap", id: expect.any(Number) },
+  ]);
+  expect(calls.cancelled).toEqual([{ id: expect.any(Number) }]);
+  expect(calls.asked).toMatchObject(calls.cancelled);
+});
+
+test("stop() after the answer came cancels nothing", async () => {
+  const { calls, answer, poller } = holdRoutes();
+  await vi.advanceTimersByTimeAsync(0);
+  answer.resolve({});
+  await vi.advanceTimersByTimeAsync(0);
+
+  poller.stop();
+
+  expect(calls.asked).toHaveLength(1);
+  expect(calls.cancelled).toEqual([]);
 });

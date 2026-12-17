@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -10,10 +10,14 @@ import type {
   Row,
   Station,
 } from "./bindings/ipc";
+import { deferred } from "./deferred";
 import type { RouteMap } from "./routeMap";
 import StationView from "./StationView.svelte";
 
-afterEach(clearMocks);
+afterEach(() => {
+  cleanup();
+  clearMocks();
+});
 
 const scrolled: Element[] = [];
 
@@ -560,6 +564,7 @@ describe("the Evidence panel", () => {
         direction: { routeId: "R5068" },
         stopId: "3504-1",
         priority: "tap",
+        id: expect.any(Number),
       },
     ]);
     expect(panelTexts(container)).toEqual([
@@ -713,4 +718,28 @@ test("another stop clears the old Station until its own answer comes", async () 
   await view.rerender({ stopId: "4856", shown: null, updatedAt: 0 });
 
   expect(screen.queryByText("T105")).toBeNull();
+});
+
+test("leaving the Station cancels its request still waiting", async () => {
+  const asked: unknown[] = [];
+  const cancelled: unknown[] = [];
+  mockIPC((cmd, args) => {
+    if (cmd === "cancel") cancelled.push(args);
+    if (cmd !== "station") return undefined;
+    asked.push(args);
+    return deferred<Station>().promise;
+  });
+  const { unmount } = render(StationView, {
+    onroute: () => {},
+    stopId: "13209",
+  });
+  await tick();
+
+  unmount();
+
+  expect(asked).toEqual([
+    { stopId: "13209", priority: "tap", id: expect.any(Number) },
+  ]);
+  expect(cancelled).toEqual([{ id: expect.any(Number) }]);
+  expect(asked).toMatchObject(cancelled);
 });

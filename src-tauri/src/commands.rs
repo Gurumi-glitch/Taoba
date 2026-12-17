@@ -36,6 +36,10 @@ use crate::{
         ReportKind,
         Reporter, //
     },
+    requests::{
+        RequestId,
+        Requests, //
+    },
     timetables::Timetables,
     trip_changes::TripChanges, //
 };
@@ -73,6 +77,15 @@ pub fn log_warning(message: &str) {
     tracing::warn!("ui: {message}");
 }
 
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects each State by value"
+)]
+pub fn cancel(requests: tauri::State<'_, Requests>, id: RequestId) {
+    requests.cancel(id);
+}
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export, export_to = "ipc.ts")]
 pub struct CommandError {
@@ -91,6 +104,7 @@ pub enum FailureKind {
     NotSaved,
     NotAtStation,
     Invalid,
+    Cancelled,
 }
 
 impl From<ebus::Error> for CommandError {
@@ -102,6 +116,7 @@ impl From<ebus::Error> for CommandError {
             | ebus::Error::Busy
             | ebus::Error::DayNotInWeek => FailureKind::Unavailable,
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
+            ebus::Error::Left => FailureKind::Cancelled,
         };
         CommandError {
             kind,
@@ -206,34 +221,46 @@ pub async fn favorite_times(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
     favorites: tauri::State<'_, Store>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
     priority: Priority,
 ) -> Result<FavoriteTimes, CommandError> {
-    let list = favorites.list().await?;
-    let directions: Vec<&FavoriteDirection> =
-        list.stations.iter().flat_map(|f| &f.directions).collect();
-    let times = ebus.fav_times(&directions, priority.into()).await?;
-    let mut stations = favorite_stations(&list.stations, times.etas);
-    if let Some(now) = times.site_time {
-        trip_changes
-            .apply_to_favorites(&ebus, &mut stations, now)
-            .await;
-    }
-    Ok(FavoriteTimes {
-        stations,
-        age_s: times.age_s,
-    })
+    requests
+        .run(id, async {
+            let list = favorites.list().await?;
+            let directions: Vec<&FavoriteDirection> =
+                list.stations.iter().flat_map(|f| &f.directions).collect();
+            let times = ebus.fav_times(&directions, priority.into()).await?;
+            let mut stations = favorite_stations(&list.stations, times.etas);
+            if let Some(now) = times.site_time {
+                trip_changes
+                    .apply_to_favorites(&ebus, &mut stations, now)
+                    .await;
+            }
+            Ok(FavoriteTimes {
+                stations,
+                age_s: times.age_s,
+            })
+        })
+        .await
 }
 
 #[tauri::command]
 pub async fn station(
     ebus: tauri::State<'_, ebus::Client>,
     trip_changes: tauri::State<'_, TripChanges>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
     stop_id: StopId,
     priority: Priority,
 ) -> Result<Station, CommandError> {
-    let mut station = ebus.stop_arrivals(&stop_id, priority.into()).await?;
-    trip_changes.apply_to_station(&ebus, &mut station).await;
-    Ok(station)
+    requests
+        .run(id, async {
+            let mut station = ebus.stop_arrivals(&stop_id, priority.into()).await?;
+            trip_changes.apply_to_station(&ebus, &mut station).await;
+            Ok(station)
+        })
+        .await
 }
 
 const NEAR_RADIUS_M: u32 = 300;
@@ -242,6 +269,16 @@ const WIDE_RADIUS_M: u32 = 1000;
 #[tauri::command]
 pub async fn nearby(
     ebus: tauri::State<'_, ebus::Client>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
+    at: Point,
+    priority: Priority,
+) -> Result<Nearby, CommandError> {
+    requests.run(id, nearby_of(&ebus, at, priority)).await
+}
+
+async fn nearby_of(
+    ebus: &ebus::Client,
     at: Point,
     priority: Priority,
 ) -> Result<Nearby, CommandError> {
@@ -260,47 +297,69 @@ pub async fn route(
     ebus: tauri::State<'_, ebus::Client>,
     checks: tauri::State<'_, Checks>,
     trip_changes: tauri::State<'_, TripChanges>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
     group: RouteGroup,
     priority: Priority,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group, priority.into()).await?;
-    checks.check(&mut route);
-    trip_changes.apply_to_route(&ebus, &mut route).await;
-    Ok(route)
+    requests
+        .run(id, async {
+            let mut route = ebus.route_live(&group, priority.into()).await?;
+            checks.check(&mut route);
+            trip_changes.apply_to_route(&ebus, &mut route).await;
+            Ok(route)
+        })
+        .await
 }
 
 #[tauri::command]
 pub async fn check_route(
     ebus: tauri::State<'_, ebus::Client>,
     checks: tauri::State<'_, Checks>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
     group: RouteGroup,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
-    checks.check(&mut route);
-    Ok(route)
+    requests
+        .run(id, async {
+            let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
+            checks.check(&mut route);
+            Ok(route)
+        })
+        .await
 }
 
 #[tauri::command]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Tauri injects each State as its own argument"
+)]
 pub async fn evidence(
     ebus: tauri::State<'_, ebus::Client>,
     checks: tauri::State<'_, Checks>,
+    requests: tauri::State<'_, Requests>,
+    id: RequestId,
     group: RouteGroup,
     direction: DirectionKey,
     stop_id: StopId,
     priority: Priority,
 ) -> Result<Evidence, CommandError> {
-    let mut route = ebus.route_live(&group, priority.into()).await?;
-    checks.check(&mut route);
-    checks
-        .evidence(&route, &direction, &stop_id)
-        .ok_or_else(|| {
-            tracing::warn!(
-                "routeLive: {} has no Stop {}",
-                direction.route_id.0,
-                stop_id.0
-            );
-            ebus::Error::FormatChanged.into()
+    requests
+        .run(id, async {
+            let mut route = ebus.route_live(&group, priority.into()).await?;
+            checks.check(&mut route);
+            checks
+                .evidence(&route, &direction, &stop_id)
+                .ok_or_else(|| {
+                    tracing::warn!(
+                        "routeLive: {} has no Stop {}",
+                        direction.route_id.0,
+                        stop_id.0
+                    );
+                    ebus::Error::FormatChanged.into()
+                })
         })
+        .await
 }
 
 #[tauri::command]
@@ -472,7 +531,14 @@ mod tests {
         app.manage(Checks::default());
         app.manage(TripChanges::default());
         app.manage(Timetables::default());
+        app.manage(Requests::default());
         app
+    }
+
+    fn request_id() -> RequestId {
+        static LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let id = LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        RequestId(id)
     }
 
     fn wait_s(app: &tauri::App<tauri::test::MockRuntime>, seconds: u64) {
@@ -488,7 +554,17 @@ mod tests {
 
     async fn run_station(site: &MockServer, stop_id: &str) -> Result<Value, Value> {
         let app = app_for(site);
-        to_ui(station(app.state(), app.state(), StopId(stop_id.to_owned()), TAP).await)
+        to_ui(
+            station(
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                StopId(stop_id.to_owned()),
+                TAP,
+            )
+            .await,
+        )
     }
 
     const TAP: Priority = Priority::Tap;
@@ -512,6 +588,8 @@ mod tests {
                 app.state(),
                 app.state(),
                 app.state(),
+                app.state(),
+                request_id(),
                 RouteGroup(group.to_owned()),
                 TAP,
             )
@@ -790,7 +868,16 @@ mod tests {
         app: &tauri::App<tauri::test::MockRuntime>,
         group: &str,
     ) -> Result<Value, Value> {
-        to_ui(check_route(app.state(), app.state(), RouteGroup(group.to_owned())).await)
+        to_ui(
+            check_route(
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                RouteGroup(group.to_owned()),
+            )
+            .await,
+        )
     }
 
     #[tokio::test]
@@ -802,13 +889,33 @@ mod tests {
         let stop = || StopId(STOP_16.to_owned());
         let direction = || whole("LHY30101");
 
-        let mut shown =
-            to_ui(route(app.state(), app.state(), app.state(), group(), TAP).await).unwrap();
+        let mut shown = to_ui(
+            route(
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                group(),
+                TAP,
+            )
+            .await,
+        )
+        .unwrap();
         wait_s(&app, 19);
         let checked = run_check_route(&app, ROUTE_1).await.unwrap();
-        evidence(app.state(), app.state(), group(), direction(), stop(), TAP)
-            .await
-            .unwrap();
+        evidence(
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            group(),
+            direction(),
+            stop(),
+            TAP,
+        )
+        .await
+        .unwrap();
 
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
         shown["ageS"] = json!(19);
@@ -824,7 +931,16 @@ mod tests {
     async fn a_kept_station_carries_the_age_of_the_answer() {
         let site = site_at_13209().await;
         let app = app_for(&site);
-        let run = || station(app.state(), app.state(), StopId("13209".to_owned()), TAP);
+        let run = || {
+            station(
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                StopId("13209".to_owned()),
+                TAP,
+            )
+        };
 
         let first = to_ui(run().await).unwrap();
         wait_s(&app, 19);
@@ -844,7 +960,16 @@ mod tests {
         body["server_time"] = json!("not a time");
         answer(&site, ResponseTemplate::new(200).set_body_json(&body)).await;
         let app = app_for(&site);
-        let ask = || station(app.state(), app.state(), StopId("13209".to_owned()), TAP);
+        let ask = || {
+            station(
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                StopId("13209".to_owned()),
+                TAP,
+            )
+        };
 
         let first = to_ui(ask().await);
         let again = to_ui(ask().await);
@@ -880,7 +1005,17 @@ mod tests {
         answer_route(&site, &route_1_at("not a time", |_| {})).await;
         let app = app_for(&site);
         let group = || RouteGroup(ROUTE_1.to_owned());
-        let ask = || route(app.state(), app.state(), app.state(), group(), TAP);
+        let ask = || {
+            route(
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                group(),
+                TAP,
+            )
+        };
 
         let first = to_ui(ask().await);
         let again = to_ui(ask().await);
@@ -907,6 +1042,8 @@ mod tests {
         let result = evidence(
             app.state(),
             app.state(),
+            app.state(),
+            request_id(),
             RouteGroup(ROUTE_1.to_owned()),
             whole("LHY30101"),
             StopId(stop_id.to_owned()),
@@ -1008,7 +1145,16 @@ mod tests {
         let group = RouteGroup(ROUTE_1.to_owned());
 
         let lacking = evidence_at_once(&app, "13209").await;
-        let shown = route(app.state(), app.state(), app.state(), group, TAP).await;
+        let shown = route(
+            app.state(),
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            group,
+            TAP,
+        )
+        .await;
         let checked = run_check_route(&app, ROUTE_1).await;
 
         assert_eq!(lacking, Err(format_changed()));
@@ -1336,6 +1482,8 @@ mod tests {
         let found = evidence(
             app.state(),
             app.state(),
+            app.state(),
+            request_id(),
             group,
             whole("LHY30301"),
             stop,
@@ -1358,7 +1506,19 @@ mod tests {
         let group = RouteGroup("LHY30301".to_owned());
         let stop = StopId("576".to_owned());
 
-        let found = to_ui(evidence(app.state(), app.state(), group, way_back, stop, TAP).await);
+        let found = to_ui(
+            evidence(
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                group,
+                way_back,
+                stop,
+                TAP,
+            )
+            .await,
+        );
 
         assert_eq!(
             found.unwrap()["vehicle"]["passed"],
@@ -1969,7 +2129,15 @@ mod tests {
             .mount(site)
             .await;
         wait_s(app, 60);
-        let result = station(app.state(), app.state(), StopId("13209".to_owned()), TAP).await;
+        let result = station(
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            StopId("13209".to_owned()),
+            TAP,
+        )
+        .await;
         to_ui(result).unwrap()
     }
 
@@ -2511,8 +2679,17 @@ mod tests {
         let clock: Arc<dyn Timer> = Arc::new(FakeClock::default());
         app.manage(ebus::Client::new(home, clock).unwrap());
         app.manage(TripChanges::default());
+        app.manage(Requests::default());
 
-        let result = station(app.state(), app.state(), StopId("1".to_owned()), TAP).await;
+        let result = station(
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            StopId("1".to_owned()),
+            TAP,
+        )
+        .await;
 
         assert_eq!(
             serde_json::to_value(result.unwrap_err()).unwrap(),
@@ -2537,7 +2714,7 @@ mod tests {
             lat: 24.989,
             lon: 121.3133,
         };
-        to_ui(nearby(app.state(), at, TAP).await)
+        to_ui(nearby(app.state(), app.state(), request_id(), at, TAP).await)
     }
 
     #[tokio::test]
@@ -3350,7 +3527,17 @@ mod tests {
     }
 
     async fn run_times(app: &tauri::App<tauri::test::MockRuntime>) -> Result<Value, Value> {
-        let times = to_ui(favorite_times(app.state(), app.state(), app.state(), TAP).await);
+        let times = to_ui(
+            favorite_times(
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                TAP,
+            )
+            .await,
+        );
         times.map(|t| t["stations"].clone())
     }
 
@@ -3603,6 +3790,7 @@ mod tests {
         clock: Arc<FakeClock>,
         sent: Arc<std::sync::Mutex<Vec<Sent>>>,
         sch_change: ResponseTemplate,
+        delay: Duration,
     }
 
     impl wiremock::Respond for Recording {
@@ -3620,7 +3808,7 @@ mod tests {
             let directions = body["routeIds"]
                 .as_str()
                 .map_or(0, |ids| ids.split(',').count());
-            match path.as_str() {
+            let answer = match path.as_str() {
                 HOME_PAGE => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
                 FAV_TIMES => every_fav_in_5_minutes(request),
                 ROUTE_LIVE if with_shape => ok.set_body_json(sample("routeDetails_route1.json")),
@@ -3636,7 +3824,8 @@ mod tests {
                 }
                 TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
                 _ => ResponseTemplate::new(404),
-            }
+            };
+            answer.set_delay(self.delay)
         }
     }
 
@@ -3658,6 +3847,20 @@ mod tests {
             saved: &Value,
             sch_change: ResponseTemplate,
         ) -> Self {
+            Rig::answering_after(dir, saved, sch_change, Duration::ZERO).await
+        }
+
+        async fn slow(dir: &TempDir) -> Self {
+            let sch_change = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+            Rig::answering_after(dir, &json!([]), sch_change, SLOW_SITE).await
+        }
+
+        async fn answering_after(
+            dir: &TempDir,
+            saved: &Value,
+            sch_change: ResponseTemplate,
+            delay: Duration,
+        ) -> Self {
             let site = MockServer::start().await;
             let clock = Arc::<FakeClock>::default();
             let sent = Arc::default();
@@ -3665,6 +3868,7 @@ mod tests {
                 clock: Arc::clone(&clock),
                 sent: Arc::clone(&sent),
                 sch_change,
+                delay,
             };
             Mock::given(wiremock::matchers::any())
                 .respond_with(recording)
@@ -3701,9 +3905,17 @@ mod tests {
             for group in groups {
                 let group = RouteGroup(format!("R{group}"));
                 let app = &self.app;
-                route(app.state(), app.state(), app.state(), group, TAP)
-                    .await
-                    .unwrap();
+                route(
+                    app.state(),
+                    app.state(),
+                    app.state(),
+                    app.state(),
+                    request_id(),
+                    group,
+                    TAP,
+                )
+                .await
+                .unwrap();
             }
         }
 
@@ -3731,9 +3943,16 @@ mod tests {
             for _ in 0..30 {
                 let asked = rig.clock.now();
                 let app = &rig.app;
-                favorite_times(app.state(), app.state(), app.state(), POLL)
-                    .await
-                    .unwrap();
+                favorite_times(
+                    app.state(),
+                    app.state(),
+                    app.state(),
+                    app.state(),
+                    request_id(),
+                    POLL,
+                )
+                .await
+                .unwrap();
                 let took = rig.clock.now().saturating_sub(asked);
                 longest_refresh.set(longest_refresh.get().max(took));
                 rig.clock.sleep_s(20).await;
@@ -3784,6 +4003,8 @@ mod tests {
         let opened = station(
             rig.app.state(),
             rig.app.state(),
+            rig.app.state(),
+            request_id(),
             StopId("13209".to_owned()),
             TAP,
         )
@@ -3817,9 +4038,18 @@ mod tests {
         let direction = whole("LHY30101");
         let stop = StopId(STOP_16.to_owned());
         let app = &rig.app;
-        evidence(app.state(), app.state(), group, direction, stop, TAP)
-            .await
-            .unwrap();
+        evidence(
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            group,
+            direction,
+            stop,
+            TAP,
+        )
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -3833,8 +4063,8 @@ mod tests {
         assert!(rig.busiest_minute() <= 12);
     }
 
-    fn route_1_body(with_shape: bool) -> Value {
-        json!({"routeIds": ROUTE_1, "withShape": with_shape})
+    fn route_body(group: &str, with_shape: bool) -> Value {
+        json!({"routeIds": group, "withShape": with_shape})
     }
 
     #[tokio::test]
@@ -3853,7 +4083,229 @@ mod tests {
 
         side_by_side(&rig.clock, rig.spend_the_minute(), route_page_and_wait).await;
 
-        assert_eq!(rig.times_at(ROUTE_LIVE, Some(&route_1_body(true))), [60]);
+        assert_eq!(
+            rig.times_at(ROUTE_LIVE, Some(&route_body(ROUTE_1, true))),
+            [60]
+        );
+    }
+
+    const MINUTE_SPENT_AT_0_FREES: Duration = Duration::from_secs(60);
+    const UNREAD_ROUTES: [&str; 2] = ["R10", "R11"];
+
+    fn poll_route(rig: &Rig, group: &str, id: RequestId) -> tokio::task::JoinHandle<()> {
+        let app = rig.app.handle().clone();
+        let group = RouteGroup(group.to_owned());
+        tokio::spawn(async move {
+            let polled = route(
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                id,
+                group,
+                POLL,
+            );
+            let _ = polled.await;
+        })
+    }
+
+    fn leave_the_screen(rig: &Rig, id: RequestId) {
+        cancel(rig.app.state(), id);
+    }
+
+    fn routes_sent(rig: &Rig) -> Vec<Vec<u64>> {
+        let sent = |group| rig.times_at(ROUTE_LIVE, Some(&route_body(group, false)));
+        UNREAD_ROUTES.map(sent).into()
+    }
+
+    #[tokio::test]
+    async fn a_route_poll_left_before_it_got_a_slot_is_not_sent() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let poll_then_leave = async {
+            rig.clock.sleep_s(1).await;
+            let id = request_id();
+            let polled = poll_route(&rig, UNREAD_ROUTES[0], id);
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, id);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            polled.await.unwrap();
+        };
+
+        side_by_side(&rig.clock, rig.spend_the_minute(), poll_then_leave).await;
+
+        assert_eq!(routes_sent(&rig)[0], [0u64; 0]);
+    }
+
+    #[tokio::test]
+    async fn leaving_one_screen_keeps_the_poll_of_a_screen_still_shown() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let two_polls_then_leave_one = async {
+            rig.clock.sleep_s(1).await;
+            let [left, kept] = [request_id(), request_id()];
+            let polls = [
+                poll_route(&rig, UNREAD_ROUTES[0], left),
+                poll_route(&rig, UNREAD_ROUTES[1], kept),
+            ];
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, left);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            for polled in polls {
+                polled.await.unwrap();
+            }
+        };
+
+        side_by_side(&rig.clock, rig.spend_the_minute(), two_polls_then_leave_one).await;
+
+        assert_eq!(routes_sent(&rig), [vec![], vec![60]]);
+    }
+
+    #[tokio::test]
+    async fn a_screen_left_before_its_request_started_sends_nothing() {
+        let site = fake_site().await;
+        answer_at(&site, ROUTE_LIVE, ResponseTemplate::new(200)).await;
+        let app = app_for(&site);
+        let id = request_id();
+
+        cancel(app.state(), id);
+        let group = RouteGroup(ROUTE_1.to_owned());
+        let polled = route(
+            app.state(),
+            app.state(),
+            app.state(),
+            app.state(),
+            id,
+            group,
+            POLL,
+        );
+
+        assert_eq!(to_ui(polled.await).unwrap_err()["kind"], json!("cancelled"));
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 0);
+    }
+
+    const SLOW_SITE: Duration = Duration::from_millis(300);
+    const SENT_WITHIN: Duration = Duration::from_secs(5);
+
+    async fn until_sent(rig: &Rig, endpoint: &str) {
+        let what = format!("a POST to {endpoint}");
+        until(&what, SENT_WITHIN, || async {
+            !rig.times_at(endpoint, None).is_empty()
+        })
+        .await;
+    }
+
+    fn open_station(rig: &Rig, id: RequestId) -> tokio::task::JoinHandle<Result<Value, Value>> {
+        let app = rig.app.handle().clone();
+        tokio::spawn(async move {
+            let stop = StopId("13209".to_owned());
+            to_ui(station(app.state(), app.state(), app.state(), id, stop, TAP).await)
+        })
+    }
+
+    #[tokio::test]
+    async fn a_station_left_while_its_request_is_sent_keeps_the_answer() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::slow(&dir).await;
+        let id = request_id();
+        let opened = open_station(&rig, id);
+        until_sent(&rig, STOP_ARRIVALS).await;
+
+        leave_the_screen(&rig, id);
+        opened.await.unwrap().ok();
+        let trip_changes_of_the_left_station = rig.times_at(SCH_CHANGE, None);
+        let reopened = open_station(&rig, request_id()).await.unwrap();
+
+        assert!(reopened.is_ok(), "{reopened:?}");
+        assert_eq!(rig.times_at(STOP_ARRIVALS, None), [0]);
+        assert_eq!(trip_changes_of_the_left_station, [0u64; 0]);
+    }
+
+    #[tokio::test]
+    async fn a_shared_send_left_by_its_leader_is_sent_once_for_the_one_still_asking() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::slow(&dir).await;
+        let [left, kept] = [request_id(), request_id()];
+        let leader = poll_route(&rig, UNREAD_ROUTES[0], left);
+        until_sent(&rig, ROUTE_LIVE).await;
+        let app = rig.app.handle().clone();
+        let group = RouteGroup(UNREAD_ROUTES[0].to_owned());
+        let joiner = tokio::spawn(async move {
+            to_ui(check_route(app.state(), app.state(), app.state(), kept, group).await)
+        });
+        tokio::task::yield_now().await;
+
+        leave_the_screen(&rig, left);
+        leader.await.unwrap();
+        let answered = joiner.await.unwrap();
+
+        assert!(answered.is_ok(), "{answered:?}");
+        assert_eq!(routes_sent(&rig)[0], [0]);
+    }
+
+    #[tokio::test]
+    async fn a_waiting_send_left_by_one_screen_is_sent_once_for_the_other() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let two_screens_then_leave_one = async {
+            rig.clock.sleep_s(1).await;
+            let [left, kept] = [request_id(), request_id()];
+            let polls = [
+                poll_route(&rig, UNREAD_ROUTES[0], left),
+                poll_route(&rig, UNREAD_ROUTES[0], kept),
+            ];
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, left);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            for polled in polls {
+                polled.await.unwrap();
+            }
+        };
+
+        side_by_side(
+            &rig.clock,
+            rig.spend_the_minute(),
+            two_screens_then_leave_one,
+        )
+        .await;
+
+        assert_eq!(routes_sent(&rig)[0], [60]);
+    }
+
+    async fn spend_7_of_the_minute(rig: &Rig) {
+        rig.read_routes(0..5).await;
+        assert_eq!(rig.busiest_minute(), 7);
+    }
+
+    async fn expire_the_session_for(rig: &Rig, group: &str) {
+        Mock::given(method("POST"))
+            .and(path(ROUTE_LIVE))
+            .and(body_json(route_body(group, false)))
+            .respond_with(ResponseTemplate::new(403))
+            .with_priority(1)
+            .up_to_n_times(1)
+            .mount(&rig.site)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_screen_left_while_its_session_reload_waits_sends_no_reload() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        expire_the_session_for(&rig, UNREAD_ROUTES[0]).await;
+        let poll_then_leave = async {
+            rig.clock.sleep_s(1).await;
+            let id = request_id();
+            let polled = poll_route(&rig, UNREAD_ROUTES[0], id);
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, id);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            polled.await.unwrap();
+        };
+
+        side_by_side(&rig.clock, spend_7_of_the_minute(&rig), poll_then_leave).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
     }
 
     async fn launch_on_nearby(rig: &Rig) {
@@ -3861,7 +4313,9 @@ mod tests {
             lat: 24.99,
             lon: 121.31,
         };
-        nearby(rig.app.state(), at, TAP).await.unwrap();
+        nearby(rig.app.state(), rig.app.state(), request_id(), at, TAP)
+            .await
+            .unwrap();
         stations(rig.app.state(), rig.app.state()).await.unwrap();
     }
 
@@ -3933,9 +4387,16 @@ mod tests {
         let polls = async {
             for _ in 0..17 {
                 let stop = StopId("13209".to_owned());
-                station(rig.app.state(), rig.app.state(), stop, POLL)
-                    .await
-                    .unwrap();
+                station(
+                    rig.app.state(),
+                    rig.app.state(),
+                    rig.app.state(),
+                    request_id(),
+                    stop,
+                    POLL,
+                )
+                .await
+                .unwrap();
                 rig.clock.sleep_s(20).await;
             }
         };
@@ -4009,9 +4470,16 @@ mod tests {
         for _ in 0..4 {
             rig.clock.sleep_s(20).await;
             let app = &rig.app;
-            favorite_times(app.state(), app.state(), app.state(), POLL)
-                .await
-                .unwrap();
+            favorite_times(
+                app.state(),
+                app.state(),
+                app.state(),
+                app.state(),
+                request_id(),
+                POLL,
+            )
+            .await
+            .unwrap();
         }
     }
 
@@ -4065,9 +4533,17 @@ mod tests {
         let tapped = rig.clock.now();
         let app = &rig.app;
         let group = || RouteGroup(ROUTE_1.to_owned());
-        route(app.state(), app.state(), app.state(), group(), TAP)
-            .await
-            .unwrap();
+        route(
+            app.state(),
+            app.state(),
+            app.state(),
+            app.state(),
+            request_id(),
+            group(),
+            TAP,
+        )
+        .await
+        .unwrap();
         route_line(app.state(), app.state(), group()).await.unwrap();
         let took = rig.clock.now().saturating_sub(tapped);
         assert!(took < TAP_ANSWERED_WITHIN, "the route took {took:?}");
@@ -4116,9 +4592,16 @@ mod tests {
         let refresh = async {
             rig.clock.sleep_s(60).await;
             let stop = StopId("13209".to_owned());
-            station(rig.app.state(), rig.app.state(), stop, POLL)
-                .await
-                .unwrap();
+            station(
+                rig.app.state(),
+                rig.app.state(),
+                rig.app.state(),
+                request_id(),
+                stop,
+                POLL,
+            )
+            .await
+            .unwrap();
         };
 
         side_by_side(&rig.clock, refresh, async {}).await;
@@ -4367,13 +4850,13 @@ mod tests {
         };
 
         assert_eq!(
-            to_ui(nearby(app.state(), at, TAP).await),
+            to_ui(nearby(app.state(), app.state(), request_id(), at, TAP).await),
             Err(failure(
                 "formatChanged",
                 "公車網站改版了，這個 app 需要更新"
             ))
         );
-        assert!(to_ui(nearby(app.state(), at, TAP).await).is_ok());
+        assert!(to_ui(nearby(app.state(), app.state(), request_id(), at, TAP).await).is_ok());
     }
 
     const RELAY: &str = "/api/report";

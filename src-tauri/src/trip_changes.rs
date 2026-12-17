@@ -156,7 +156,7 @@ impl TripChanges {
         for chunk in wanting.chunks(ebus::Client::TT_CHANGE_MAX_DIRECTIONS) {
             match ebus.tt_change(chunk).await {
                 Ok(found) => self.memory().keep_reasons(chunk, Some(found), now),
-                Err(ebus::Error::Busy) => return,
+                Err(ebus::Error::Busy | ebus::Error::Left) => return,
                 Err(err) => {
                     tracing::debug!("ttChange: {err}");
                     self.memory().keep_reasons(chunk, None, now);
@@ -183,7 +183,7 @@ impl Memory {
         for id in routes {
             let value = match &mut found {
                 Ok(days) => Days::Known(days.remove(id).unwrap_or_default()),
-                Err(ebus::Error::Busy) => return,
+                Err(ebus::Error::Busy | ebus::Error::Left) => return,
                 Err(ebus::Error::Refused) => Days::Refused,
                 Err(_) => self.days.remove(id).map_or(Days::Failed, |k| k.value),
             };

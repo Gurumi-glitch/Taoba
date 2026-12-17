@@ -66,7 +66,10 @@
   const group = $derived(target.routeGroup);
 
   $effect(() =>
-    live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
+    live.start(
+      (priority, left) => route(group, priority, left),
+      ROUTE_REFRESH_MS,
+    ),
   );
 
   let week = $state<

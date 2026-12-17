@@ -193,6 +193,7 @@
     priority: Priority,
     isLatest: () => boolean,
     failureOf: (err: unknown) => CommandError,
+    left: AbortSignal,
   ): Promise<FailureKind | null> {
     nearbyInFlight += 1;
     try {
@@ -201,7 +202,7 @@
         if (!isLatest()) return null;
       }
       const at = untrack(() => searched);
-      const result = await nearby(at, priority);
+      const result = await nearby(at, priority, left);
       if (!isLatest()) return null;
       found = result;
       updatedAt = answeredAtMs(result);
@@ -579,7 +580,7 @@
     if (!wait || tab !== "wait" || viewOpen || showSearch || toolOpen) return;
     const { routeGroup } = wait;
     return waitLive.start(
-      (priority) => fetchRoute(routeGroup, priority),
+      (priority, left) => fetchRoute(routeGroup, priority, left),
       ROUTE_REFRESH_MS,
     );
   });

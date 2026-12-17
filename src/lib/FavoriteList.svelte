@@ -91,10 +91,10 @@
   $effect(() => {
     const groups = [...new Set(favorites.stations.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
-    const checker = poll(async (_priority, isLatest, failureOf) => {
+    const checker = poll(async (_priority, isLatest, failureOf, left) => {
       for (const group of groups) {
         try {
-          const result = await checkRoute(group);
+          const result = await checkRoute(group, left);
           if (!isLatest()) return null;
           checked[group] = { route: result, at: answeredAtMs(result) };
         } catch (err) {

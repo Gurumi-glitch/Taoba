@@ -278,6 +278,7 @@ const answers = {
   route: await golden("route_1"),
   route_line: await golden("route_line_1"),
   timetable: await golden("timetable_1"),
+  cancel: null,
 };
 const server = await preview({ logLevel: "silent" });
 const browser = await chromium.launch({ args: SWIFTSHADER });
