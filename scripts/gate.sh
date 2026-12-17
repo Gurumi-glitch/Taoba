@@ -61,6 +61,9 @@ forbid 'new Promise(<[^>]*>)?\(\(\w+\) => \(\w+ = ' \
 	src ':!src/lib/deferred.ts'
 forbid '\bUint8Array\b' "use Uint8ClampedArray so computed pixel values clamp to 0..255 instead of wrapping" \
 	src
+forbid '^\s*(<[a-z][a-z0-9-]*\s[^>]*)?onpointer(up|cancel)(capture)?=' \
+	"end a pointer gesture from <svelte:window>: a mouse is not captured until it drags, so its pointerup can land outside the element" \
+	'src/*.svelte'
 forbid "[\"']poll[\"']" \
 	"only lib/poll.ts states a poll; a one-shot background request takes its Purpose in Rust, as check_route does" \
 	src ':!src/lib/poll.ts' ':!src/lib/bindings' ':!*.test.ts'

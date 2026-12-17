@@ -107,13 +107,20 @@
     drag = null;
   }
 
+  function cancel(e: PointerEvent): void {
+    if (e.pointerId === drag?.pointerId) drag = null;
+  }
+
   function swallowSwipeClick(e: MouseEvent): void {
-    if (!swiped) return;
+    const fromPointer = e.detail > 0;
+    if (!swiped || !fromPointer) return;
     swiped = false;
     e.stopPropagation();
     e.preventDefault();
   }
 </script>
+
+<svelte:window onpointerup={release} onpointercancel={cancel} />
 
 <div
   class="tb-sheet sheet"
@@ -123,8 +130,6 @@
   style:--drag-dy={`${drag?.dy ?? 0}px`}
   onpointerdowncapture={() => (swiped = false)}
   onpointermove={follow}
-  onpointerup={release}
-  onpointercancel={() => (drag = null)}
   onclickcapture={swallowSwipeClick}
 >
   {#each ORDER as s (s)}
