@@ -61,6 +61,9 @@ forbid 'new Promise(<[^>]*>)?\(\(\w+\) => \(\w+ = ' \
 	src ':!src/lib/deferred.ts'
 forbid '\bUint8Array\b' "use Uint8ClampedArray so computed pixel values clamp to 0..255 instead of wrapping" \
 	src
+forbid "[\"']poll[\"']" \
+	"only lib/poll.ts states a poll; a one-shot background request takes its Purpose in Rust, as check_route does" \
+	src ':!src/lib/poll.ts' ':!src/lib/bindings' ':!*.test.ts'
 while read -r xml; do
 	if awk '/<!--/,/-->/ { s = s "\n" $0 } END {
 		while (match(s, /<!--([^-]|-[^-])*-->/)) {
