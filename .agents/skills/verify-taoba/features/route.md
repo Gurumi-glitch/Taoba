@@ -10,7 +10,8 @@ order, each with an ETA and no star. The times row reads
 `今天 首班 HH:MM · 末班 HH:MM` with `<first Stop>發車時間` and 時刻表, and a
 tap opens the timetable; it reads 今天沒有班次,
 網站沒有提供這條路線的時刻表 or `時刻表沒有載入：…` instead when there is
-none. 我這站 names the Stop the rider came from, marked 你點進來的站 in the
+none. A failed timetable has 再試一次, which asks for the timetable alone
+and is disabled until that answer comes back. 我這站 names the Stop the rider came from, marked 你點進來的站 in the
 list, with its ETA and its bus. Opened from search or 候車, it says
 點下方站牌，選你上車的站 until a Stop row is tapped. The wait button reads
 在這等車, 改等這站 while the rider waits at another Stop, or 等候中 › at the
@@ -35,7 +36,7 @@ order. Going back returns the map to where it was.
 - `route-tabs` one tab per Direction, 往 destination; the tapped row's
   Direction starts selected.
 - `route-times` today's first and last bus with 時刻表, which opens the
-  timetable.
+  timetable; 再試一次 on a timetable that failed to load.
 - `route-mine` the 我這站 card: the Stop the rider came from, or
   點下方站牌，選你上車的站 until a Stop row is tapped.
 - `route-wait` 在這等車, 改等這站 or 等候中 ›; disabled until 我這站 names a

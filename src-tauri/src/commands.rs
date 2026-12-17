@@ -368,8 +368,11 @@ pub async fn timetable(
     timetables: tauri::State<'_, Timetables>,
     group: RouteGroup,
     date: SiteDate,
+    priority: Priority,
 ) -> Result<Timetable, CommandError> {
-    Ok(timetables.of_day(&ebus, &group, &date).await?)
+    Ok(timetables
+        .of_day(&ebus, &group, &date, priority.into())
+        .await?)
 }
 
 #[tauri::command]
@@ -3973,6 +3976,7 @@ mod tests {
                     ResponseTemplate::new(400).set_body_json(json!({"error": "bad_request"}))
                 }
                 TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
+                WEEK_TIMETABLE => ok.set_body_json(sample("routeWeekTimeTable_route1_week.json")),
                 _ => ResponseTemplate::new(404),
             };
             answer.set_delay(self.delay)
@@ -4458,6 +4462,35 @@ mod tests {
         assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
     }
 
+    async fn spend_the_refresh_share(rig: &Rig) {
+        rig.read_routes(0..6).await;
+        assert_eq!(rig.busiest_minute(), 8);
+    }
+
+    async fn retry_the_timetable_after_1_s(rig: &Rig) {
+        rig.clock.sleep_s(1).await;
+        let group = RouteGroup(ROUTE_1.to_owned());
+        let date: SiteDate = serde_json::from_value(json!(SAMPLE_TODAY)).unwrap();
+        timetable(rig.app.state(), rig.app.state(), group, date, TAP)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_tapped_timetable_retry_does_not_wait_for_the_refresh_share() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+
+        side_by_side(
+            &rig.clock,
+            spend_the_refresh_share(&rig),
+            retry_the_timetable_after_1_s(&rig),
+        )
+        .await;
+
+        assert_eq!(rig.times_at(WEEK_TIMETABLE, None), [1]);
+    }
+
     async fn launch_on_nearby(rig: &Rig) {
         let at = Point {
             lat: 24.99,
@@ -4802,7 +4835,7 @@ mod tests {
     ) -> Result<Value, Value> {
         let group = RouteGroup(group.to_owned());
         let date: SiteDate = serde_json::from_value(json!(date)).unwrap();
-        to_ui(timetable(app.state(), app.state(), group, date).await)
+        to_ui(timetable(app.state(), app.state(), group, date, POLL).await)
     }
 
     #[tokio::test]

@@ -17,7 +17,15 @@
     times,
     origin,
     onopen,
-  }: { times: Times; origin: string; onopen: () => void } = $props();
+    retrying,
+    onretry,
+  }: {
+    times: Times;
+    origin: string;
+    onopen: () => void;
+    retrying: boolean;
+    onretry: () => void;
+  } = $props();
 
   const today = $derived(
     times.kind === "found" ? times.days[0]?.departures : undefined,
@@ -39,6 +47,14 @@
     <span class="tb-row-main">
       <span class="tb-dest">時刻表沒有載入：{times.message}</span>
     </span>
+    <button
+      class="tb-btn is-text"
+      type="button"
+      disabled={retrying}
+      onclick={onretry}
+    >
+      再試一次
+    </button>
   </div>
 {:else if times.kind === "found" && !today}
   <div class="tb-row times">

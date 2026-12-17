@@ -17,17 +17,16 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from "svelte";
-  import { route, timetable } from "./api";
-  import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
+  import { route } from "./api";
+  import type { Route, RouteStop, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
+  import type { LiveTimetable } from "./liveTimetable.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
-  import { pollCommand, type Poller } from "./poll";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -48,6 +47,7 @@
   let {
     target,
     live,
+    week,
     picked = null,
     onstop = () => {},
     ontimetable = () => {},
@@ -56,6 +56,7 @@
   }: {
     target: Omit<RouteTarget, "backTo">;
     live: LiveAnswer<Route>;
+    week: LiveTimetable;
     picked?: StopId | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
@@ -72,47 +73,20 @@
     ),
   );
 
-  let week = $state<
-    { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
-  >({ kind: "loading" });
-
-  let timetablePoller: Poller | undefined;
-
-  $effect(() => {
-    const asked = group;
-    week = { kind: "loading" };
-    let kept: { date: string; timetable: Timetable } | null = null;
-    const ofToday = async () => {
-      const date = taipeiDate(Date.now());
-      if (kept?.date === date) return kept;
-      return { date, timetable: await timetable({ group: asked, date }) };
-    };
-    const poller = untrack(() =>
-      pollCommand(ofToday, ROUTE_REFRESH_MS, {
-        answer: (found) => {
-          if (found === kept) return;
-          kept = found;
-          week = { kind: "found", timetable: found.timetable };
-        },
-        error: (err) => (week = { kind: "failed", message: err.message }),
-      }),
-    );
-    timetablePoller = poller;
-    return poller.stop;
-  });
+  $effect(() => week.start(group));
 
   function refresh(): void {
     live.retry();
-    timetablePoller?.now();
+    week.retry();
   }
 
   const direction = $derived(live.answer && directionOf(live.answer, target));
 
+  const today = $derived(taipeiDate(now()));
   const times: Times = $derived.by(() => {
-    if (week.kind !== "found") return week;
-    const id = direction?.routeId;
-    const found = week.timetable.directions.find((d) => d.routeId === id);
-    return { kind: "found", days: found?.days ?? [] };
+    if (week.error) return { kind: "failed", message: week.error.message };
+    const days = week.daysFrom({ routeId: direction?.routeId, today });
+    return days ? { kind: "found", days } : { kind: "loading" };
   });
   const origin = $derived(
     live.answer?.directions.find((d) => d.routeId === direction?.routeId)
@@ -121,8 +95,8 @@
 
   function openTimetable(): void {
     if (times.kind !== "found" || !direction) return;
-    const { destination } = direction;
-    ontimetable({ days: times.days, origin, destination });
+    const { routeId, destination } = direction;
+    ontimetable({ routeId, origin, destination });
   }
 
   type StopItem = {
@@ -202,7 +176,13 @@
 
 <div class="route">
   {#if direction}
-    <TimesRow {times} {origin} onopen={openTimetable} />
+    <TimesRow
+      {times}
+      {origin}
+      onopen={openTimetable}
+      retrying={week.loading}
+      onretry={() => week.retry()}
+    />
   {/if}
   {#if live.answer || live.error}
     <UpdateStatus

@@ -321,12 +321,17 @@ impl Client {
     }
 
     /// One request covers every **Direction** for today and the next 6 days.
-    pub async fn timetable(&self, group: &RouteGroup, date: &SiteDate) -> Result<Timetable, Error> {
+    pub async fn timetable(
+        &self,
+        group: &RouteGroup,
+        date: &SiteDate,
+        purpose: Purpose,
+    ) -> Result<Timetable, Error> {
         let body = RoutesRequest {
             route_ids: group.0.clone(),
         };
         let raw: WeekTimetable = self
-            .post(Purpose::Refresh, "ibus_gis/getRouteWeekTimeTable", &body)
+            .post(purpose, "ibus_gis/getRouteWeekTimeTable", &body)
             .await?;
         raw.into_timetable(date).inspect_err(|err| {
             if *err == Error::FormatChanged {

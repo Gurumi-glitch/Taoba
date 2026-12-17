@@ -1,30 +1,52 @@
 <script lang="ts" module>
-  import type { TimetableDay } from "./bindings/ipc";
+  import type { RouteGroup, RouteId } from "./bindings/ipc";
 
   export type OpenedTimetable = {
-    days: TimetableDay[];
+    routeId: RouteId;
     origin: string;
     destination: string;
   };
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
+  import type { LiveTimetable } from "./liveTimetable.svelte";
   import Segmented from "./Segmented.svelte";
+  import TimesRow, { type Times } from "./TimesRow.svelte";
   import {
     byHour,
+    daysBetween,
     nextDeparture,
     noDepartures,
+    taipeiDate,
     taipeiMinuteOfDay,
   } from "./timetable";
 
   const DAY_NAMES = ["今天", "明天"];
   const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
 
-  let { days, origin }: Pick<OpenedTimetable, "days" | "origin"> = $props();
+  let {
+    week,
+    group,
+    routeId,
+    origin,
+  }: Pick<OpenedTimetable, "routeId" | "origin"> & {
+    week: LiveTimetable;
+    group: RouteGroup;
+  } = $props();
 
-  let shown = $state(0);
+  $effect(() => week.start(group));
+
+  const today = $derived(taipeiDate(now()));
+  const loaded = $derived(week.daysFrom({ routeId, today }));
+  const days = $derived(loaded ?? []);
+
+  let chosen = $state({ index: 0, on: untrack(() => today) });
+  const shown = $derived(
+    Math.max(0, chosen.index - daysBetween({ from: chosen.on, to: today })),
+  );
 
   const options = $derived(
     days.map((d, i) => ({
@@ -37,6 +59,9 @@
   const next = $derived(
     shown === 0 ? nextDeparture(departures, taipeiMinuteOfDay(now())) : null,
   );
+  const failed: Times | null = $derived(
+    week.error && { kind: "failed", message: week.error.message },
+  );
   const hint = $derived(
     departures.length > 0
       ? `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`
@@ -48,15 +73,26 @@
   }
 </script>
 
-<div class="intro">
-  <Segmented
-    label="日期"
-    {options}
-    chosen={shown}
-    onchoose={(i) => (shown = i)}
+{#if failed}
+  <TimesRow
+    times={failed}
+    {origin}
+    onopen={() => {}}
+    retrying={week.loading}
+    onretry={() => week.retry()}
   />
-  <p class="tb-hint">{hint}</p>
-</div>
+{/if}
+{#if loaded}
+  <div class="intro">
+    <Segmented
+      label="日期"
+      {options}
+      chosen={shown}
+      onchoose={(index) => (chosen = { index, on: today })}
+    />
+    <p class="tb-hint">{hint}</p>
+  </div>
+{/if}
 {#each hours as row (row.hour)}
   <div class="hour body">
     <span class="hour-label">{twoDigits(row.hour)}</span>
