@@ -163,6 +163,47 @@ test("showing the page while a refresh is in flight starts no other", async () =
   poller.stop();
 });
 
+test("a refresh that succeeds while hidden ends a format-change halt", async () => {
+  const pending = deferred<FailureKind | null>();
+  const replies = [
+    Promise.resolve<FailureKind | null>("formatChanged"),
+    pending.promise,
+  ];
+  const refresh = vi.fn(() => replies.shift() ?? Promise.resolve(null));
+  const poller = poll(refresh, 20_000);
+  await vi.advanceTimersByTimeAsync(0);
+  poller.now();
+  showPage("hidden");
+
+  pending.resolve(null);
+  expect(await callsAfter(refresh, 3600)).toBe(0);
+  showPage("visible");
+  expect(refresh).toHaveBeenCalledTimes(3);
+  poller.stop();
+});
+
+test("a refresh that succeeds while hidden ends a failure streak", async () => {
+  const pending = deferred<FailureKind | null>();
+  const replies = [
+    Promise.resolve<FailureKind | null>("unavailable"),
+    Promise.resolve<FailureKind | null>("unavailable"),
+    pending.promise,
+    Promise.resolve<FailureKind | null>("unavailable"),
+  ];
+  const refresh = vi.fn(() => replies.shift() ?? Promise.resolve(null));
+  const poller = poll(refresh, 20_000);
+  expect(await callsAfter(refresh, 20 + 40)).toBe(2);
+  showPage("hidden");
+
+  pending.resolve(null);
+  await vi.advanceTimersByTimeAsync(0);
+  showPage("visible");
+  expect(refresh).toHaveBeenCalledTimes(4);
+  expect(await callsAfter(refresh, 19.9)).toBe(0);
+  expect(await callsAfter(refresh, 0.1)).toBe(1);
+  poller.stop();
+});
+
 test("only the newest of two refreshes in flight is the latest", async () => {
   const older = deferred<FailureKind | null>();
   const newer = deferred<FailureKind | null>();
