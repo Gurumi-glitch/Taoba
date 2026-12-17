@@ -16,7 +16,7 @@ const EARTH_RADIUS_M = 6_371_000;
 export type Rider =
   | { kind: "none" }
   | { kind: "off" }
-  | { kind: "coarse" }
+  | { kind: "coarse"; at: Point }
   | { kind: "found"; at: Point; accuracy: number };
 
 export type Ask = "ifNew" | "now";
@@ -40,8 +40,8 @@ export async function locate(ask: Ask): Promise<Rider> {
       timeout: FIX_TIMEOUT_MS,
       maximumAge: 0,
     });
-    if (coords.accuracy > MAX_FIX_ACCURACY_M) return { kind: "coarse" };
     const at = { lat: coords.latitude, lon: coords.longitude };
+    if (coords.accuracy > MAX_FIX_ACCURACY_M) return { kind: "coarse", at };
     return { kind: "found", at, accuracy: coords.accuracy };
   } catch {
     return { kind: "off" };

@@ -3812,6 +3812,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-geolocation",
+ "tauri-plugin-location-settings",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3962,6 +3963,16 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "tauri-plugin-location-settings"
+version = "0.1.0"
+dependencies = [
+ "serde",
  "tauri",
  "tauri-plugin",
  "thiserror 2.0.21",

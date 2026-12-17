@@ -1480,6 +1480,39 @@ test("back from a route, the Station's map is where the rider panned it", async 
   expect(map?.camera).toEqual(RIDER_CAMERA);
 });
 
+test.each([
+  { kind: "none" },
+  { kind: "off" },
+  { kind: "coarse", at: FIX },
+] satisfies Rider[])(
+  "a phone map shows 回到我的位置 also when the rider is $kind",
+  async (rider) => {
+    showMap("light", rider, { coveredBottomPx: 422 });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+  },
+);
+
+test("a map that cannot locate shows no 回到我的位置", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  showMap("light", rider, { coveredBottomPx: 422, onlocate: undefined });
+  await tick();
+
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+});
+
+test("回到我的位置 hands its button to the tap, to take focus back after a dialog", async () => {
+  const onlocate = vi.fn(async () => {});
+  showMap("light", { kind: "off" }, { coveredBottomPx: 422, onlocate });
+  await tick();
+  const button = screen.getByRole("button", { name: "回到我的位置" });
+
+  button.click();
+
+  expect(onlocate).toHaveBeenCalledWith(button);
+});
+
 test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {
   const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
   const props = $state(mapProps("light", rider, { coveredBottomPx: 764 }));
@@ -1521,7 +1554,7 @@ test("回報問題 stacks above 回到我的位置 when both fit, else takes its
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
   expect(report()).toBeNull();
 
-  props.rider = { kind: "none" };
+  props.onlocate = undefined;
   await tick();
   expect(report()?.style.bottom).toBe("calc(604px + var(--space-3))");
 

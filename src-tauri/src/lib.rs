@@ -122,7 +122,14 @@ pub fn run() -> tauri::Result<()> {
         .run(tauri::generate_context!())
 }
 
-#[cfg(mobile)]
+#[cfg(target_os = "android")]
+fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+        .plugin(tauri_plugin_geolocation::init())
+        .plugin(tauri_plugin_location_settings::init())
+}
+
+#[cfg(target_os = "ios")]
 fn with_location(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.plugin(tauri_plugin_geolocation::init())
 }

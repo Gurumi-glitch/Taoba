@@ -201,8 +201,11 @@ type Permission = "granted" | "denied" | "prompt" | "prompt-with-rationale";
 type Phone = {
   permission: Permission;
   answer?: Permission;
+  coarse?: Permission;
   accuracy?: number;
   requestFails?: boolean;
+  deviceOff?: boolean;
+  settingsTurnOn?: boolean;
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
@@ -299,6 +302,7 @@ function hasHandler(
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
+  let deviceOff = phone?.deviceOff ?? false;
   mockIPC((cmd, args) => {
     sent.push({ cmd, args });
     switch (cmd) {
@@ -367,13 +371,24 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return undefined;
     }
     if (!phone) throw new Error(`plugin geolocation not found`);
+    const status = () => ({
+      location: permission,
+      coarseLocation: phone.coarse ?? permission,
+    });
     switch (cmd) {
+      case "plugin:location-settings|is_location_enabled":
+        return !deviceOff;
+      case "plugin:location-settings|open_settings":
+        if (phone.settingsTurnOn) deviceOff = false;
+        return undefined;
       case "plugin:geolocation|check_permissions":
-        return { location: permission, coarseLocation: permission };
+        if (deviceOff) throw new Error("Location services are disabled.");
+        return status();
       case "plugin:geolocation|request_permissions":
+        if (deviceOff) throw new Error("Location services are disabled.");
         if (phone.requestFails) throw new Error("permission request failed");
         permission = phone.answer ?? permission;
-        return { location: permission, coarseLocation: permission };
+        return status();
       case "plugin:geolocation|get_current_position":
         return fixGate.then(() => ({
           timestamp: 0,
@@ -1078,6 +1093,7 @@ test("refreshes the next buses every 60 s while 附近 shows", async () => {
 });
 
 test("with location, lists the Stations around the rider", async () => {
+  onAndroid();
   backend({ permission: "granted" });
   render(App);
 
@@ -1133,6 +1149,323 @@ test("after a denial the app waits for 開啟定位", async () => {
     sent.filter((s) => s.cmd.includes("request_permissions")),
   ).toHaveLength(1);
   expect(screen.queryByRole("button", { name: "開啟定位" })).toBeNull();
+});
+
+const LOCATE = "回到我的位置";
+const ASK_TITLE = "開啟定位，看你附近的站牌";
+const ASK_BODY = "開啟後，地圖會移到你所在的地方，附近會列出離你最近的站牌。";
+const PRIVACY = "位置只用來向公車網站查附近的站牌，不會傳給開發者。";
+const OPEN_SETTINGS = "plugin:location-settings|open_settings";
+const REQUEST = "plugin:geolocation|request_permissions";
+
+const DIALOGS = [
+  {
+    reason: "device-off",
+    phone: { permission: "granted", deviceOff: true },
+    title: ASK_TITLE,
+    body: ASK_BODY,
+    hint: `按「開啟定位」會打開手機的定位設定，打開後回到桃吧！就好。${PRIVACY}`,
+    ok: "開啟定位",
+    sends: { cmd: OPEN_SETTINGS, args: { page: "location" } },
+  },
+  {
+    reason: "ask",
+    phone: { permission: "prompt-with-rationale" },
+    title: ASK_TITLE,
+    body: ASK_BODY,
+    hint: `按「開啟定位」後，手機會問你要不要讓桃吧！使用位置。${PRIVACY}`,
+    ok: "開啟定位",
+    sends: { cmd: REQUEST, args: { permissions: ["location"] } },
+  },
+  {
+    reason: "coarse",
+    phone: {
+      permission: "prompt-with-rationale",
+      coarse: "granted",
+      accuracy: 2000,
+    },
+    title: "開啟精確位置",
+    body: "現在只有大約位置，附近的站牌可能不準。",
+    hint: `按「開啟精確位置」後，手機會問你要不要讓桃吧！使用精確位置。${PRIVACY}`,
+    ok: "開啟精確位置",
+    sends: { cmd: REQUEST, args: { permissions: ["location"] } },
+  },
+  {
+    reason: "blocked",
+    phone: { permission: "denied" },
+    title: "手機設定關掉了位置權限",
+    body: "手機不會再問一次。要用定位，請到手機的 設定 › 應用程式 › 桃吧！ › 權限，打開位置。",
+    hint: "打開後回到桃吧！，再按一次「回到我的位置」。",
+    ok: "開啟設定",
+    sends: { cmd: OPEN_SETTINGS, args: { page: "app" } },
+  },
+] satisfies {
+  reason: string;
+  phone: NonNullable<Phone>;
+  title: string;
+  body: string;
+  hint: string;
+  ok: string;
+  sends: { cmd: string; args: unknown };
+}[];
+
+async function tapLocate(): Promise<HTMLElement> {
+  const button = await screen.findByRole("button", { name: LOCATE });
+  await fireEvent.click(button);
+  return button;
+}
+
+function cameraCentre(): unknown {
+  return maps.at(-1)?.camera.center;
+}
+
+test.each([
+  { state: "off", phone: { permission: "denied" } },
+  { state: "not asked", phone: { permission: "prompt", answer: "prompt" } },
+  { state: "approximate", phone: { permission: "granted", accuracy: 2000 } },
+  { state: "device off", phone: { permission: "granted", deviceOff: true } },
+] satisfies { state: string; phone: NonNullable<Phone> }[])(
+  "on a phone, 回到我的位置 shows while location is $state",
+  async ({ phone }) => {
+    onAndroid();
+    backend(phone);
+    render(App);
+    await screen.findByRole("link", { name: /大林延平路口/ });
+
+    expect(screen.getByRole("button", { name: LOCATE })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+test("the desktop app shows no 回到我的位置, even in a phone-sized window", async () => {
+  backend({ permission: "granted" });
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  expect(screen.queryByRole("button", { name: LOCATE })).toBeNull();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test.each(DIALOGS)(
+  "$reason: 回到我的位置 opens the location dialog in its own words",
+  async ({ phone, title, body, hint, ok }) => {
+    onAndroid();
+    backend(phone);
+    render(App);
+
+    await tapLocate();
+
+    const dialog = await screen.findByRole("dialog", { name: title });
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(within(dialog).getByText(body)).toBeTruthy();
+    expect(within(dialog).getByText(hint)).toBeTruthy();
+    expect(
+      within(dialog)
+        .getAllByRole("button")
+        .map((b) => b.textContent?.trim()),
+    ).toEqual(["取消", ok]);
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("heading", { name: title }),
+    );
+  },
+);
+
+test.each(DIALOGS)(
+  "$reason: the dialog's main button calls Android for it and closes",
+  async ({ phone, title, ok, sends }) => {
+    onAndroid();
+    backend(phone);
+    render(App);
+    const locate = await tapLocate();
+    const dialog = await screen.findByRole("dialog", { name: title });
+
+    await fireEvent.click(within(dialog).getByRole("button", { name: ok }));
+
+    await waitFor(() => expect(asks(sends.cmd)).toEqual([sends.args]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(locate);
+  },
+);
+
+test.each([
+  { way: "取消", close: () => fireEvent.click(screen.getByText("取消")) },
+  { way: "Esc", close: pressEsc },
+  { way: "Android back", close: androidBack },
+  {
+    way: "a tap on the scrim",
+    close: () =>
+      fireEvent.click(document.querySelector(".tb-scrim") ?? document),
+  },
+])(
+  "$way closes the dialog, changes nothing and gives focus back to 回到我的位置",
+  async ({ close }) => {
+    fakeGpu.missing = false;
+    onAndroid();
+    backend({ permission: "denied" });
+    render(App);
+    const locate = await tapLocate();
+    await screen.findByRole("dialog");
+    const before = cameraCentre();
+
+    await close();
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(locate);
+    expect(asked(OPEN_SETTINGS)).toBe(false);
+    expect(cameraCentre()).toEqual(before);
+  },
+);
+
+test("a tap inside the dialog keeps it open", async () => {
+  onAndroid();
+  backend({ permission: "denied" });
+  render(App);
+  await tapLocate();
+  const dialog = await screen.findByRole("dialog");
+
+  await fireEvent.click(within(dialog).getByText(/手機不會再問一次/));
+
+  expect(screen.getByRole("dialog")).toBe(dialog);
+});
+
+test("Tab stays inside the dialog", async () => {
+  onAndroid();
+  backend({ permission: "denied" });
+  render(App);
+  await tapLocate();
+  const dialog = await screen.findByRole("dialog");
+  const [cancel, settings] = within(dialog).getAllByRole("button");
+
+  settings?.focus();
+  await fireEvent.keyDown(window, { key: "Tab" });
+  expect(document.activeElement).toBe(cancel);
+
+  await fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
+  expect(document.activeElement).toBe(settings);
+});
+
+test("with location on and granted, 回到我的位置 moves the map to the rider with no dialog", async () => {
+  fakeGpu.missing = false;
+  onAndroid();
+  backend({ permission: "granted" });
+  render(App);
+  const locate = await screen.findByRole("button", { name: LOCATE });
+  maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+  await fireEvent.click(locate);
+
+  await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test.each([
+  { permission: "granted", asksAgain: 0 },
+  { permission: "prompt-with-rationale", asksAgain: 1 },
+] satisfies { permission: Permission; asksAgain: number }[])(
+  "device location turned on in settings ($permission): the tap goes on with no second dialog",
+  async ({ permission, asksAgain }) => {
+    fakeGpu.missing = false;
+    onAndroid();
+    backend({
+      permission,
+      answer: "granted",
+      deviceOff: true,
+      settingsTurnOn: true,
+    });
+    render(App);
+    await tapLocate();
+    const dialog = await screen.findByRole("dialog");
+    maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+    await fireEvent.click(
+      within(dialog).getByRole("button", { name: "開啟定位" }),
+    );
+
+    await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+    expect(asks(REQUEST)).toHaveLength(asksAgain);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+test("device location still off after settings: nothing more happens", async () => {
+  onAndroid();
+  backend({ permission: "granted", deviceOff: true });
+  render(App);
+  await tapLocate();
+  const dialog = await screen.findByRole("dialog");
+
+  await fireEvent.click(
+    within(dialog).getByRole("button", { name: "開啟定位" }),
+  );
+
+  await waitFor(() => expect(asks(OPEN_SETTINGS)).toHaveLength(1));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(asked(REQUEST)).toBe(false);
+  expect(asked("plugin:geolocation|get_current_position")).toBe(false);
+});
+
+test("a denial for good closes the dialog; only the next tap offers 開啟設定", async () => {
+  onAndroid();
+  backend({ permission: "prompt-with-rationale", answer: "denied" });
+  render(App);
+  await tapLocate();
+  await fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "開啟定位",
+    }),
+  );
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(asked(OPEN_SETTINGS)).toBe(false);
+
+  await tapLocate();
+
+  expect(
+    await screen.findByRole("dialog", { name: "手機設定關掉了位置權限" }),
+  ).toBeTruthy();
+});
+
+test("開啟設定 leaves the map alone when the rider comes back", async () => {
+  fakeGpu.missing = false;
+  onAndroid();
+  backend({ permission: "denied" });
+  render(App);
+  await tapLocate();
+  const before = cameraCentre();
+
+  await fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "開啟設定",
+    }),
+  );
+
+  await waitFor(() => expect(asks(OPEN_SETTINGS)).toHaveLength(1));
+  expect(asked("plugin:geolocation|get_current_position")).toBe(false);
+  expect(cameraCentre()).toEqual(before);
+});
+
+test("with approximate location, the dialog shows once a visit, then 回到我的位置 moves to the approximate place", async () => {
+  fakeGpu.missing = false;
+  onAndroid();
+  backend({
+    permission: "prompt-with-rationale",
+    coarse: "granted",
+    accuracy: 2000,
+  });
+  render(App);
+  await tapLocate();
+  await fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "開啟精確位置",
+    }),
+  );
+  await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+  maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+  await tapLocate();
+
+  await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(asks(REQUEST)).toHaveLength(1);
 });
 
 test("a failed permission request shows an error on 附近", async () => {
@@ -2328,6 +2661,7 @@ test("搜尋這個區域 never shows on search results or a route view", async (
 test("搜尋這個區域 never shows on 最愛", async () => {
   localStorage.setItem("mapCentre", JSON.stringify(FAR_CENTRE));
   saved = [T105_AT_13209];
+  onAndroid();
   backend({ permission: "granted" });
   render(App);
   await screen.findByText("復興中正路口(桃園火車站)");

@@ -23,6 +23,14 @@ results, in a route view or while a Station is open.
   centre.
 - `nearby-location` 開啟定位 and 只有大約位置，附近站牌可能不準 with
   開啟精確位置, on the phone only.
+- `nearby-locate` on the phone, 回到我的位置 stays on the map whatever the
+  location state. With location on and allowed it moves the map to the
+  rider. Otherwise it opens a centred dialog, never at startup:
+  開啟定位，看你附近的站牌 when the device's location is off (開啟定位
+  opens Android's location switch page) or the app may still ask (開啟定位
+  shows Android's permission prompt); 開啟精確位置 once a visit with only
+  an approximate location; 手機設定關掉了位置權限 with 開啟設定 once
+  Android will not ask again. 取消, Esc, back and a tap outside close it.
 
 ## How to get to it (user POV)
 
@@ -59,8 +67,9 @@ came nearest first.
 
 ## Gotchas
 
-- The desktop has no location and no locate button. The list centres on
-  the last kept map centre, else 桃園火車站, so `nearby-location` can only
+- The desktop has no location, no locate button and no location dialog,
+  also in a phone-sized window. The list centres on the last kept map
+  centre, else 桃園火車站, so `nearby-location` and `nearby-locate` can only
   be checked on a phone.
 - A fresh run has empty app data, so it starts at 桃園火車站, which has
   Stations within 300 m. `nearby-widened` is then unreachable; report it as

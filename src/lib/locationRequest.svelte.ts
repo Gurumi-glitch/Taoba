@@ -1,0 +1,40 @@
+import { logWarning } from "./api";
+import { deferred, type Deferred } from "./deferred";
+import { grant, needNow, type Need } from "./locationAccess";
+
+export type Asking = { need: Need; button: HTMLElement };
+
+export class LocationRequest {
+  asking: Asking | null = $state(null);
+  #answer: Deferred<boolean> | null = null;
+  #coarseAsked = false;
+
+  async mayLocate(button: HTMLElement): Promise<boolean> {
+    try {
+      return await this.#tap(button);
+    } catch (err) {
+      void logWarning(String(err));
+      return false;
+    }
+  }
+
+  answer(go: boolean): void {
+    this.asking = null;
+    this.#answer?.resolve(go);
+    this.#answer = null;
+  }
+
+  async #tap(button: HTMLElement): Promise<boolean> {
+    const need = await needNow();
+    if (need === null) return true;
+    if (need === "coarse" && this.#coarseAsked) return true;
+    if (need === "coarse") this.#coarseAsked = true;
+    return (await this.#ask({ need, button })) && grant(need);
+  }
+
+  #ask(asking: Asking): Promise<boolean> {
+    this.asking = asking;
+    this.#answer = deferred<boolean>();
+    return this.#answer.promise;
+  }
+}

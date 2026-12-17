@@ -91,7 +91,7 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
-    onlocate: () => Promise<void>;
+    onlocate?: (button: HTMLElement) => Promise<void>;
     onsearch?: () => void;
     onreport?: () => void;
     route: RouteMap | null;
@@ -370,9 +370,12 @@
       riderMovedRow = untrack(() => route?.row) ?? null;
   });
 
-  async function locateRider(): Promise<void> {
+  async function locateRider(
+    locate: (button: HTMLElement) => Promise<void>,
+    button: HTMLElement,
+  ): Promise<void> {
     locating = true;
-    await onlocate();
+    await locate(button);
     await tick();
     locating = false;
   }
@@ -382,7 +385,7 @@
     innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx,
   );
   const locateShown = $derived(
-    rider.kind === "found" &&
+    onlocate !== undefined &&
       freeMapPx >= LOCATE_BUTTON_PX + LOCATE_GAP_PX &&
       open.kind !== "station",
   );
@@ -602,13 +605,13 @@
   {#if onreport && reportFits}
     {@render reportButton(onreport, reportBottom)}
   {/if}
-  {#if locateShown}
+  {#if locateShown && onlocate}
     <button
       class="tb-mapbtn locate"
       type="button"
       aria-label="回到我的位置"
       style:bottom="calc({coveredBottomPx}px + var(--space-3))"
-      onclick={locateRider}
+      onclick={(e) => locateRider(onlocate, e.currentTarget)}
     >
       <svg
         viewBox="0 0 24 24"
