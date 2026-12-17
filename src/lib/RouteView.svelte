@@ -17,7 +17,8 @@
 </script>
 
 <script lang="ts">
-  import { commandErrorOf, route, timetable } from "./api";
+  import { untrack } from "svelte";
+  import { route, timetable } from "./api";
   import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
@@ -27,6 +28,7 @@
   import { liveRouteMap } from "./liveRouteMap.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
+  import { pollCommand, type Poller } from "./poll";
   import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
@@ -67,11 +69,7 @@
   const group = $derived(target.routeGroup);
 
   $effect(() =>
-    live.start(async (priority) => {
-      const answer = await route(group, priority);
-      retryTimetable();
-      return answer;
-    }, ROUTE_REFRESH_MS),
+    live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
   );
 
   $effect(() => {
@@ -82,29 +80,34 @@
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
   >({ kind: "loading" });
 
-  const today = $derived(taipeiDate(now()));
-  let timetableAsks = 0;
-
-  function askTimetable(asked: Parameters<typeof timetable>[0]): void {
-    const mine = ++timetableAsks;
-    timetable(asked).then(
-      (found) => {
-        if (mine === timetableAsks) week = { kind: "found", timetable: found };
-      },
-      (err: unknown) => {
-        if (mine === timetableAsks)
-          week = { kind: "failed", message: commandErrorOf(err).message };
-      },
-    );
-  }
+  let timetablePoller: Poller | undefined;
 
   $effect(() => {
+    const asked = group;
     week = { kind: "loading" };
-    askTimetable({ group, date: today });
+    let kept: { date: string; timetable: Timetable } | null = null;
+    const ofToday = async () => {
+      const date = taipeiDate(Date.now());
+      if (kept?.date === date) return kept;
+      return { date, timetable: await timetable({ group: asked, date }) };
+    };
+    const poller = untrack(() =>
+      pollCommand(ofToday, ROUTE_REFRESH_MS, {
+        answer: (found) => {
+          if (found === kept) return;
+          kept = found;
+          week = { kind: "found", timetable: found.timetable };
+        },
+        error: (err) => (week = { kind: "failed", message: err.message }),
+      }),
+    );
+    timetablePoller = poller;
+    return poller.stop;
   });
 
-  function retryTimetable(): void {
-    if (week.kind === "failed") askTimetable({ group, date: today });
+  function refresh(): void {
+    live.retry();
+    timetablePoller?.now();
   }
 
   const direction = $derived(live.answer && directionOf(live.answer, target));
@@ -229,7 +232,7 @@
       now={now()}
       error={live.error}
       loading={live.loading}
-      onretry={() => live.retry()}
+      onretry={refresh}
     />
   {/if}
   {#if live.answer && direction}

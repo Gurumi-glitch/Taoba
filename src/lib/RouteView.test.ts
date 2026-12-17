@@ -462,16 +462,24 @@ test("a new day on the device's clock alone asks no new timetable", async () => 
   ]);
 });
 
-test("a timetable that failed to load is asked again with the next route refresh", async () => {
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
-  let fail = true;
-  mockIPC((cmd) => {
+const offline = { kind: "offline", message: "沒有網路連線" };
+
+function serveTimetable(answer: () => Promise<Timetable>): void {
+  mockIPC((cmd, args) => {
     if (cmd === "timetable") {
-      const offline = { kind: "offline", message: "沒有網路連線" };
-      return fail ? Promise.reject(offline) : week;
+      timetableAsks.push(args);
+      return answer();
     }
     return cmd === "route" ? route : [];
   });
+}
+
+test("a timetable that failed to load is asked again 20 s later", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  let fail = true;
+  serveTimetable(() =>
+    fail ? Promise.reject(offline) : Promise.resolve(week),
+  );
   show();
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
@@ -506,6 +514,60 @@ test("立即更新 asks again for a timetable that failed to load", async () => 
 
   const row = screen.getByRole("button", { name: /時刻表/ });
   expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+});
+
+test("a timetable the site changed the format of is not asked again on its own", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  const changed = { kind: "formatChanged", message: "公車網站改版了" };
+  serveTimetable(() => Promise.reject(changed));
+  show();
+
+  await vi.advanceTimersByTimeAsync(120_000);
+
+  expect(timetableAsks).toHaveLength(1);
+});
+
+test("a failed timetable is asked again less and less often", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  serveTimetable(() => Promise.reject(offline));
+  show();
+
+  await vi.advanceTimersByTimeAsync(100_000);
+
+  expect(timetableAsks).toHaveLength(3); // at 0, 20 and 60 s
+});
+
+test("a failed timetable is not asked again while an ask is under way", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  serveTimetable(() =>
+    timetableAsks.length === 1
+      ? Promise.reject(offline)
+      : new Promise((answer) => setTimeout(answer, 60_000, week)),
+  );
+  show();
+
+  await vi.advanceTimersByTimeAsync(50_000);
+
+  expect(timetableAsks).toHaveLength(2);
+});
+
+test("a closed Route page asks for no timetable", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  mockIPC((cmd, args) => {
+    if (cmd === "timetable") {
+      timetableAsks.push(args);
+      return Promise.reject(offline);
+    }
+    if (cmd !== "route") return [];
+    return new Promise((answer) => setTimeout(answer, 1_000, route));
+  });
+  const { unmount } = show();
+  await vi.advanceTimersByTimeAsync(500);
+
+  unmount();
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  expect(timetableAsks).toHaveLength(1);
 });
 
 test("tapping the times opens the timetable of the shown Direction", async () => {
