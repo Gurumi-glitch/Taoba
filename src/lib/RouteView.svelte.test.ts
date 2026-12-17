@@ -20,6 +20,7 @@ import golden from "../../src-tauri/golden/timetable_1.json";
 import { flushSync } from "svelte";
 import { LiveAnswer } from "./liveAnswer.svelte";
 import { LiveTimetable } from "./liveTimetable.svelte";
+import { deferred } from "./deferred";
 import {
   drawnRoute,
   liveRouteMap,
@@ -608,6 +609,41 @@ test("立即更新 asks again for a timetable that failed to load", async () => 
 
   const row = screen.getByRole("button", { name: /時刻表/ });
   expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+});
+
+test("再試一次 asks again for the failed timetable alone, once", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  let answer = (): Promise<Timetable> => Promise.reject(offline);
+  mockIPC((cmd, args) => {
+    if (cmd === "timetable") {
+      timetableAsks.push(args);
+      return answer();
+    }
+    if (cmd === "route") routeCalls += 1;
+    return cmd === "route" ? route : [];
+  });
+  show();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
+  const routesAsked = routeCalls;
+  const later = deferred<Timetable>();
+  answer = () => later.promise;
+
+  const retry = screen.getByRole<HTMLButtonElement>("button", {
+    name: "再試一次",
+  });
+  await fireEvent.click(retry);
+  await fireEvent.click(retry);
+
+  expect(retry.disabled).toBe(true);
+  expect(timetableAsks).toHaveLength(2);
+  later.resolve(week);
+  await vi.advanceTimersByTimeAsync(0);
+  const row = screen.getByRole("button", { name: /時刻表/ });
+  expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+  expect(screen.queryByRole("button", { name: "再試一次" })).toBeNull();
+  expect(timetableAsks).toHaveLength(2);
+  expect(routeCalls).toBe(routesAsked);
 });
 
 test("a timetable the site changed the format of is not asked again on its own", async () => {

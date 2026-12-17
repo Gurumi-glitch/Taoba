@@ -176,7 +176,13 @@
 
 <div class="route">
   {#if direction}
-    <TimesRow {times} {origin} onopen={openTimetable} />
+    <TimesRow
+      {times}
+      {origin}
+      onopen={openTimetable}
+      retrying={week.loading}
+      onretry={() => week.retry()}
+    />
   {/if}
   {#if live.answer || live.error}
     <UpdateStatus

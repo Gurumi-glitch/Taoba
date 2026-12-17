@@ -16,10 +16,14 @@ type Kept = { group: RouteGroup; date: string; timetable: Timetable };
 export class LiveTimetable {
   #kept = $state.raw<Kept | null>(null);
   #error = $state.raw<CommandError | null>(null);
+  #inFlight = $state(0);
   #poller: Poller | undefined;
 
   get error(): CommandError | null {
     return this.#error;
+  }
+  get loading(): boolean {
+    return this.#inFlight > 0;
   }
 
   start(group: RouteGroup): () => void {
@@ -27,7 +31,12 @@ export class LiveTimetable {
       const date = taipeiDate(Date.now());
       const kept = this.#kept;
       if (kept?.group === group && kept.date === date) return kept;
-      return { group, date, timetable: await timetable({ group, date }) };
+      this.#inFlight += 1;
+      try {
+        return { group, date, timetable: await timetable({ group, date }) };
+      } finally {
+        this.#inFlight -= 1;
+      }
     };
     const poller = untrack(() =>
       pollCommand(ofToday, ROUTE_REFRESH_MS, {
@@ -43,6 +52,7 @@ export class LiveTimetable {
   }
 
   retry(): void {
+    if (this.loading) return;
     this.#poller?.now();
   }
 
