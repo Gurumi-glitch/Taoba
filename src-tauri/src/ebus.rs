@@ -170,16 +170,18 @@ impl Client {
             stop_id,
             spot: true,
         };
-        let raw: Answer<StopArrivals> = self.ask(purpose, "api/stopArrivals", &body).await?;
-        let mut station = raw.value.into_station().ok_or_else(|| {
-            tracing::warn!(
-                "stopArrivals: no server_time or no stop_ids for {}",
-                stop_id.0
-            );
-            Error::FormatChanged
-        })?;
-        station.age_s = raw.age_s;
-        Ok(station)
+        let read = |raw: Answer<StopArrivals>| {
+            let mut station = raw.value.into_station().ok_or_else(|| {
+                tracing::warn!(
+                    "stopArrivals: no server_time or no stop_ids for {}",
+                    stop_id.0
+                );
+                Error::FormatChanged
+            })?;
+            station.age_s = raw.age_s;
+            Ok(station)
+        };
+        self.ask(purpose, "api/stopArrivals", &body, read).await
     }
 
     pub const SCH_CHANGE_MAX_DIRECTIONS: usize = 12;
@@ -233,15 +235,19 @@ impl Client {
                 items,
                 with_next: false,
             };
+            let read = |raw: Answer<FavTimes>| {
+                if raw.value.items.len() != batch.len() {
+                    let items = raw.value.items.len();
+                    tracing::warn!("favTimes: {items} items for {}", batch.len());
+                    return Err(Error::FormatChanged);
+                }
+                Ok(raw)
+            };
             let Answer {
                 value: raw,
                 age_s: age,
-            } = self.ask::<FavTimes>(purpose, "api/favTimes", &body).await?;
+            } = self.ask(purpose, "api/favTimes", &body, read).await?;
             age_s = age_s.max(age);
-            if raw.items.len() != batch.len() {
-                tracing::warn!("favTimes: {} items for {}", raw.items.len(), batch.len());
-                return Err(Error::FormatChanged);
-            }
             site_time = site_time.or(raw.server_time.as_deref().and_then(SiteTime::parse));
             times.extend(raw.items.into_iter().map(RawFavTime::into_eta));
         }
@@ -258,7 +264,7 @@ impl Client {
             lon: at.lon,
             range: radius,
         };
-        let raw: Answer<NearbyResponse> = self.ask(purpose, "api/nearby", &body).await?;
+        let raw: Answer<NearbyResponse> = self.ask(purpose, "api/nearby", &body, Ok).await?;
         Ok(Nearby {
             radius_m: radius,
             widened_from_m: None,
@@ -272,18 +278,25 @@ impl Client {
         })
     }
 
-    pub async fn route_live(&self, group: &RouteGroup, purpose: Purpose) -> Result<Route, Error> {
+    pub async fn route_live<T>(
+        &self,
+        group: &RouteGroup,
+        purpose: Purpose,
+        read: impl FnOnce(Route) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
             with_shape: false,
         };
-        let raw: Answer<RouteLive> = self.ask(purpose, ROUTE_LIVE, &body).await?;
-        let mut route = raw.value.into_route().ok_or_else(|| {
-            tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
-            Error::FormatChanged
-        })?;
-        route.age_s = raw.age_s;
-        Ok(route)
+        let read = |raw: Answer<RouteLive>| {
+            let mut route = raw.value.into_route().ok_or_else(|| {
+                tracing::warn!("routeLive: no Stops or no server_time for {}", group.0);
+                Error::FormatChanged
+            })?;
+            route.age_s = raw.age_s;
+            read(route)
+        };
+        self.ask(purpose, ROUTE_LIVE, &body, read).await
     }
 
     pub async fn route_line(&self, group: &RouteGroup) -> Result<Vec<RouteLine>, Error> {
@@ -291,20 +304,22 @@ impl Client {
             route_ids: group,
             with_shape: true,
         };
-        let raw: Answer<Shapes> = self.ask(Purpose::Tap, ROUTE_LIVE, &body).await?;
-        let lines: Option<Vec<Vec<RouteLine>>> = raw
-            .value
-            .go_shape
-            .into_iter()
-            .chain(raw.value.back_shape)
-            .map(Shape::into_lines)
-            .collect();
-        lines
-            .map(|l| l.into_iter().flatten().collect())
-            .ok_or_else(|| {
-                tracing::warn!("routeLive: a shape of {} is not WKT", group.0);
-                Error::FormatChanged
-            })
+        let read = |raw: Answer<Shapes>| {
+            let lines: Option<Vec<Vec<RouteLine>>> = raw
+                .value
+                .go_shape
+                .into_iter()
+                .chain(raw.value.back_shape)
+                .map(Shape::into_lines)
+                .collect();
+            lines
+                .map(|l| l.into_iter().flatten().collect())
+                .ok_or_else(|| {
+                    tracing::warn!("routeLive: a shape of {} is not WKT", group.0);
+                    Error::FormatChanged
+                })
+        };
+        self.ask(Purpose::Tap, ROUTE_LIVE, &body, read).await
     }
 
     /// One request covers every **Direction** for today and the next 6 days.
@@ -340,7 +355,7 @@ impl Client {
                 text: "",
             };
             let raw: Answer<RoutesByClass> = self
-                .ask(purpose, "ibus_gis/getRoutesByClass", &body)
+                .ask(purpose, "ibus_gis/getRoutesByClass", &body, Ok)
                 .await?;
             for route in raw.value.routes {
                 if seen.insert(route.route_ids.clone()) {
@@ -351,14 +366,16 @@ impl Client {
         Ok(routes)
     }
 
-    async fn ask<T: DeserializeOwned>(
+    async fn ask<T: DeserializeOwned, U>(
         &self,
         purpose: Purpose,
         endpoint: &'static str,
         body: &impl Serialize,
-    ) -> Result<Answer<T>, Error> {
+        read: impl FnOnce(Answer<T>) -> Result<U, Error>,
+    ) -> Result<U, Error> {
         let request = Request::new(endpoint, body)?;
-        let read = |value| decode(endpoint, value);
+        let read =
+            |answer: Answer<serde_json::Value>| read(answer.read(|value| decode(endpoint, value))?);
         self.gate.ask(purpose, &request, read).await
     }
 

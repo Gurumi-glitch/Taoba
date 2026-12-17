@@ -53,7 +53,7 @@ async fn live_site_matches_parser_contract() {
         .unwrap();
     assert!(!nearby.stations.is_empty());
 
-    client.route_live(&group, Purpose::Tap).await.unwrap();
+    client.route_live(&group, Purpose::Tap, Ok).await.unwrap();
 
     let lines = client.route_line(&group).await.unwrap();
     assert!(!lines.is_empty());
