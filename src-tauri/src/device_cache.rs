@@ -38,13 +38,13 @@ impl DeviceCache {
     where
         T: Serialize + DeserializeOwned + Send + 'static,
     {
-        self.kept_if_or_fetch(name, |_| true, fetch).await
+        self.kept_if_or_fetch(name, |_, _| true, fetch).await
     }
 
     pub async fn kept_if_or_fetch<T, E>(
         &self,
         name: &str,
-        usable: impl Fn(&T) -> bool,
+        usable: impl Fn(&T, Duration) -> bool,
         fetch: impl Future<Output = Result<T, E>>,
     ) -> Result<T, E>
     where
@@ -60,37 +60,34 @@ impl DeviceCache {
             .await
             .ok()
             .flatten()
-            .filter(|k| usable(&k.value));
-        if let Some(KeptFile {
-            value,
-            stale: false,
-        }) = kept
-        {
-            return Ok(value);
-        }
+            .filter(|k| usable(&k.value, k.age));
+        let stale = match kept {
+            Some(k) if k.age <= KEPT_FILE_MAX_AGE => return Ok(k.value),
+            stale => stale,
+        };
         match fetch.await {
             Ok(value) => {
                 write(path, &value).await;
                 Ok(value)
             }
-            Err(err) => kept.map(|k| k.value).ok_or(err),
+            Err(err) => stale.map(|k| k.value).ok_or(err),
         }
     }
 }
 
 struct KeptFile<T> {
     value: T,
-    stale: bool,
+    age: Duration,
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     let bytes = std::fs::read(path).ok()?;
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let stale = SystemTime::now()
+    let age = SystemTime::now()
         .duration_since(modified)
-        .is_ok_and(|age| age > KEPT_FILE_MAX_AGE);
+        .unwrap_or_default();
     match serde_json::from_slice(&bytes) {
-        Ok(value) => Some(KeptFile { value, stale }),
+        Ok(value) => Some(KeptFile { value, age }),
         Err(err) => {
             tracing::warn!("{}: unreadable kept file: {err}", path.display());
             None

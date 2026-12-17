@@ -40,7 +40,10 @@ use crate::{
     trip_changes::TripChanges, //
 };
 use serde::Serialize;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    time::Duration, //
+};
 use ts_rs::TS;
 
 #[derive(Debug, Serialize, TS)]
@@ -331,6 +334,7 @@ pub async fn stations(
 }
 
 const ROUTE_LIST_FILE: &str = "routes.json";
+const KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR: Duration = Duration::from_mins(5);
 
 #[tauri::command]
 pub async fn routes(
@@ -349,10 +353,12 @@ pub async fn unlisted_routes(
     cache: tauri::State<'_, DeviceCache>,
     groups: Vec<RouteGroup>,
 ) -> Result<Vec<RouteGroup>, CommandError> {
-    let lists_every_group = |all: &Vec<ListedRoute>| unlisted(&groups, all).is_empty();
+    let answers_every_group = |all: &Vec<ListedRoute>, age: Duration| {
+        age < KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR || unlisted(&groups, all).is_empty()
+    };
     let fetch = ebus.all_routes(Purpose::CrossCheck);
     let all = cache
-        .kept_if_or_fetch(ROUTE_LIST_FILE, lists_every_group, fetch)
+        .kept_if_or_fetch(ROUTE_LIST_FILE, answers_every_group, fetch)
         .await?;
     Ok(unlisted(&groups, &all))
 }
@@ -2098,7 +2104,11 @@ mod tests {
     }
 
     fn age_files(dir: &TempDir, days: u64) {
-        let then = std::time::SystemTime::now() - Duration::from_secs(days * 24 * 3600);
+        age_files_s(dir, days * 24 * 3600);
+    }
+
+    fn age_files_s(dir: &TempDir, seconds: u64) {
+        let then = std::time::SystemTime::now() - Duration::from_secs(seconds);
         for entry in std::fs::read_dir(dir.path()).unwrap() {
             let file = std::fs::File::options()
                 .write(true)
@@ -2668,13 +2678,14 @@ mod tests {
 
     const ROUTE_9023: &str = "LHY90231,LHY90232";
 
-    fn keep_route_list(dir: &TempDir, groups: &[&str]) {
+    fn keep_yesterdays_route_list(dir: &TempDir, groups: &[&str]) {
         let routes: Vec<Value> = groups
             .iter()
             .map(|g| json!({"routeId": g, "routeGroup": g, "routeNo": g, "name": "甲 - 乙"}))
             .collect();
         let text = serde_json::to_string(&routes).unwrap();
         std::fs::write(dir.path().join(ROUTE_LIST_FILE), text).unwrap();
+        age_files(dir, 1);
     }
 
     async fn unlisted_on_favorites(
@@ -2703,7 +2714,7 @@ mod tests {
     async fn a_saved_route_the_kept_list_lacks_is_listed_when_the_site_lists_it() {
         let site = fake_route_list().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &["LHY34201"]);
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
 
         let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
 
@@ -2722,7 +2733,7 @@ mod tests {
     async fn a_saved_route_the_site_no_longer_lists_is_unlisted() {
         let site = fake_route_list().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &["LHY34201"]);
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
 
         let unlisted = run_unlisted(&site, &dir, &["LHY34201", "GONE1,GONE2"]).await;
 
@@ -2733,7 +2744,7 @@ mod tests {
     async fn a_kept_list_with_every_saved_route_answers_with_no_request() {
         let site = fake_route_list().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &["LHY34201", ROUTE_9023]);
+        keep_yesterdays_route_list(&dir, &["LHY34201", ROUTE_9023]);
 
         let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
 
@@ -2742,10 +2753,41 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_saved_route_the_site_dropped_is_asked_for_once_on_two_visits() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        let gone = ["GONE1,GONE2"];
+
+        let first = run_unlisted(&site, &dir, &gone).await;
+        let second = run_unlisted(&site, &dir, &gone).await;
+
+        assert_eq!(
+            (first, second),
+            (Ok(vec![gone[0].to_owned()]), Ok(vec![gone[0].to_owned()]))
+        );
+        assert_eq!(class_requests(&site).await, 6);
+    }
+
+    #[tokio::test]
+    async fn a_list_asked_again_for_a_dropped_route_after_5_minutes_is_fetched_again() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        let gone = ["GONE1,GONE2"];
+
+        run_unlisted(&site, &dir, &gone).await.unwrap();
+        age_files_s(&dir, 5 * 60 + 1);
+        run_unlisted(&site, &dir, &gone).await.unwrap();
+
+        assert_eq!(class_requests(&site).await, 12);
+    }
+
+    #[tokio::test]
     async fn a_kept_list_older_than_7_days_is_asked_again_for_saved_routes() {
         let site = fake_route_list().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &[ROUTE_9023]);
+        keep_yesterdays_route_list(&dir, &[ROUTE_9023]);
         age_files(&dir, 8);
 
         let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
@@ -2758,7 +2800,7 @@ mod tests {
     async fn the_list_asked_for_a_saved_route_is_kept_for_search() {
         let site = fake_route_list().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &["LHY34201"]);
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
 
         run_unlisted(&site, &dir, &[ROUTE_9023]).await.unwrap();
         let searched = run_routes(&site, &dir).await.unwrap();
@@ -2771,7 +2813,7 @@ mod tests {
     async fn a_saved_route_the_kept_list_lacks_is_not_unlisted_while_the_site_fails() {
         let site = fake_site().await;
         let dir = TempDir::new().unwrap();
-        keep_route_list(&dir, &["LHY34201"]);
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
 
         let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
 
