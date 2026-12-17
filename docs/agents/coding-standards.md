@@ -238,6 +238,10 @@ earlier Rust one. The reviewer checks the diff against this list.
   keeps, such as the picked Stop, resets when an overlay remounts the
   component. Keep one owner in the parent that outlives every view, and pass
   the value down as a prop.
+- A screen handed a copy of data that depends on the date: the 時刻表 screen
+  got the timetable at open time and, left open past Taipei midnight, kept
+  yesterday as 今天. Pass the live owner and pick the day in the view from
+  `taipeiDate(now())`.
 - A domain rule (which bus a Wait follows, a Stop's index on a Direction)
   written again in a second file. Grep for the rule before writing it; when
   two branches land the same rule, keep one at merge.
