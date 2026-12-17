@@ -357,9 +357,10 @@ impl Station {
         mut rows: Vec<Row>,
         site_time: SiteTime,
     ) -> Self {
-        rows.sort_by_key(|row| row.eta.order());
+        rows.sort_by_key(|row| (row.eta == Eta::NoData, row.eta.order()));
         let mut seen = BTreeSet::new();
         rows.retain(|row| seen.insert((row.route_id.0.clone(), row.leg)));
+        rows.sort_by_key(|row| row.eta.order());
         if poles.len() > 1 {
             for (letter, pole) in ('A'..='Z').zip(&mut poles) {
                 pole.letter = Some(letter);
@@ -686,10 +687,19 @@ pub enum Eta {
         hour: u32,
         minute: u32,
     },
+    FirstStop {
+        hour: u32,
+        minute: u32,
+    },
+    Headway {
+        minutes: u32,
+    },
     LastBusGone,
     Cancelled {
         at: Clock,
         next: Clock,
+        #[serde(rename = "nextIsFirstStop")]
+        next_is_first_stop: bool,
         reason: Option<String>,
     },
     Suspended {
@@ -713,9 +723,13 @@ impl Eta {
             Eta::Arriving
         } else if text.contains("進站中") {
             Eta::AtStop
-        } else if let Some(eta) = parse_clock(text.trim_start_matches("首站").trim_start()) {
-            eta
-        } else if let Some(value) = text.strip_suffix('分').and_then(|n| n.trim().parse().ok()) {
+        } else if let Some(Clock { hour, minute }) = Clock::parse(text) {
+            Eta::Scheduled { hour, minute }
+        } else if let Some(Clock { hour, minute }) = first_stop_departure(text) {
+            Eta::FirstStop { hour, minute }
+        } else if let Some(minutes) = text.strip_prefix('每').and_then(minutes_of) {
+            Eta::Headway { minutes }
+        } else if let Some(value) = minutes_of(text) {
             Eta::Minutes { value }
         } else {
             Eta::NoData
@@ -730,13 +744,18 @@ impl Eta {
             Eta::Scheduled { hour, minute }
             | Eta::Cancelled {
                 at: Clock { hour, minute },
+                next_is_first_stop: false,
                 ..
-            } => (
-                EtaGroup::Timetable,
-                i64::from(*hour) * MINUTES_PER_HOUR + i64::from(*minute),
-            ),
-            Eta::LastBusGone | Eta::Suspended { .. } => (EtaGroup::NoMoreBuses, 0),
+            } => (EtaGroup::Timetable, minute_of_day(*hour, *minute)),
+            Eta::FirstStop { hour, minute }
+            | Eta::Cancelled {
+                at: Clock { hour, minute },
+                next_is_first_stop: true,
+                ..
+            } => (EtaGroup::FirstStop, minute_of_day(*hour, *minute)),
+            Eta::Headway { minutes } => (EtaGroup::Headway, i64::from(*minutes)),
             Eta::NoData => (EtaGroup::NoData, 0),
+            Eta::LastBusGone | Eta::Suspended { .. } => (EtaGroup::NoMoreBuses, 0),
         };
         EtaOrder { group, minutes }
     }
@@ -754,13 +773,22 @@ enum EtaGroup {
     Arriving,
     Countdown,
     Timetable,
-    NoMoreBuses,
+    FirstStop,
+    Headway,
     NoData,
+    NoMoreBuses,
 }
 
-fn parse_clock(text: &str) -> Option<Eta> {
-    let Clock { hour, minute } = Clock::parse(text)?;
-    Some(Eta::Scheduled { hour, minute })
+fn minute_of_day(hour: u32, minute: u32) -> i64 {
+    i64::from(hour) * MINUTES_PER_HOUR + i64::from(minute)
+}
+
+fn first_stop_departure(text: &str) -> Option<Clock> {
+    Clock::parse(text.strip_prefix("首站")?.trim_start())
+}
+
+fn minutes_of(text: &str) -> Option<u32> {
+    text.strip_suffix('分')?.trim().parse().ok()
 }
 
 #[derive(Debug, Clone, Default)]

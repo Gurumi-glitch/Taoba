@@ -3,8 +3,9 @@
 Opening a Station shows its name and a caption, then one row per route and
 Direction. Each row has a route number, `往 …`, an ETA and a star, and no
 Pole letter. Rows are ordered 進站中 and 即將進站 first, then minute
-countdowns, then Scheduled and cancelled times, then 末班已過 and 今日停駛,
-then 無資料. The list refreshes every 20 s and shows one `N 秒前更新` line for
+countdowns, then Scheduled and cancelled times, then First-stop departures,
+then Headways (shortest first), then 無資料, then 末班已過 and 今日停駛. The
+list refreshes every 20 s and shows one `N 秒前更新` line for
 the whole list. A failed refresh turns that line into the failure button
 once the data is over 60 s old, or at once when nothing has loaded (see
 [failures.md](./failures.md)). Tapping a row's ETA, or its doubt tag, opens
@@ -17,7 +18,8 @@ view.
 - `station-caption` `N 條路線` for one Pole; with several,
   `N 條路線 · N 支站牌柱`. A known rider location adds the distance first.
 - `station-states` live minutes, 即將進站, 進站中, a Scheduled time with
-  班表．尚未發車, 末班已過, 今日停駛, 無資料. A cancelled Trip shows its
+  班表．尚未發車, a First-stop departure with 首站發車 in amber, a Headway
+  as `每 N 分` with 網站只給班距, 末班已過, 今日停駛, 無資料. A cancelled Trip shows its
   struck-through time with 取消．首站發車 and
   `原因：…．下一班 HH:MM（班表）` (see [trip-changes.md](./trip-changes.md)).
   今日停駛 may show a reason under it.

@@ -9,7 +9,13 @@ type Case = {
   big: string;
   bigClass: "tb-eta-big" | "tb-badge";
   sub: string | null;
-  state: "is-live" | "is-sched" | "is-cancel" | "is-idle";
+  state:
+    | "is-live"
+    | "is-sched"
+    | "is-firststop"
+    | "is-headway"
+    | "is-cancel"
+    | "is-idle";
 };
 
 const cases: Case[] = [
@@ -42,6 +48,20 @@ const cases: Case[] = [
     state: "is-sched",
   },
   {
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    big: "22:30",
+    bigClass: "tb-eta-big",
+    sub: "首站發車",
+    state: "is-firststop",
+  },
+  {
+    eta: { kind: "headway", minutes: 15 },
+    big: "每 15 分",
+    bigClass: "tb-eta-big",
+    sub: "網站只給班距",
+    state: "is-headway",
+  },
+  {
     eta: { kind: "lastBusGone" },
     big: "末班已過",
     bigClass: "tb-eta-big",
@@ -53,6 +73,7 @@ const cases: Case[] = [
       kind: "cancelled",
       at: { hour: 18, minute: 15 },
       next: { hour: 18, minute: 45 },
+      nextIsFirstStop: false,
       reason: "駕駛臨時急事",
     },
     big: "18:15",
@@ -102,13 +123,19 @@ function rowWith(eta: Eta): Row {
 }
 
 test.each([
-  { reason: "駕駛臨時急事", note: "原因：駕駛臨時急事．下一班 18:45（班表）" },
-  { reason: null, note: "下一班 18:45（班表）" },
-])("a cancelled Trip notes $note", ({ reason, note }) => {
+  {
+    reason: "駕駛臨時急事",
+    nextIsFirstStop: false,
+    note: "原因：駕駛臨時急事．下一班 18:45（班表）",
+  },
+  { reason: null, nextIsFirstStop: false, note: "下一班 18:45（班表）" },
+  { reason: null, nextIsFirstStop: true, note: "下一班 18:45（首站發車）" },
+])("a cancelled Trip notes $note", ({ reason, nextIsFirstStop, note }) => {
   const eta: Eta = {
     kind: "cancelled",
     at: { hour: 18, minute: 15 },
     next: { hour: 18, minute: 45 },
+    nextIsFirstStop,
     reason,
   };
   const { container } = render(StopRow, {
@@ -147,7 +174,7 @@ type AgedCase = {
   ageS: number;
   big: string;
   sub: string | null;
-  state: "is-stale" | "is-sched" | "is-idle";
+  state: "is-stale" | "is-sched" | "is-firststop" | "is-headway" | "is-idle";
 };
 
 const agedCases: AgedCase[] = [
@@ -178,6 +205,20 @@ const agedCases: AgedCase[] = [
     big: "16:03",
     sub: "班表．尚未發車",
     state: "is-sched",
+  },
+  {
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    ageS: 301,
+    big: "22:30",
+    sub: "首站發車",
+    state: "is-firststop",
+  },
+  {
+    eta: { kind: "headway", minutes: 15 },
+    ageS: 301,
+    big: "每 15 分",
+    sub: "網站只給班距",
+    state: "is-headway",
   },
   {
     eta: { kind: "lastBusGone" },
@@ -333,6 +374,24 @@ const checkedCases: CheckedCase[] = [
     check: { kind: "noVehicle" },
     big: "16:03",
     sub: "班表．尚未發車",
+    doubt: false,
+    notes: [],
+  },
+  {
+    name: "a first-stop departure with no vehicle",
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    check: { kind: "noVehicle" },
+    big: "22:30",
+    sub: "首站發車",
+    doubt: false,
+    notes: [],
+  },
+  {
+    name: "a headway with no vehicle",
+    eta: { kind: "headway", minutes: 15 },
+    check: { kind: "noVehicle" },
+    big: "每 15 分",
+    sub: "網站只給班距",
     doubt: false,
     notes: [],
   },

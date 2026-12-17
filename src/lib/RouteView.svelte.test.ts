@@ -183,6 +183,39 @@ test("rows say what comparing them with the buses found", async () => {
   ]);
 });
 
+test("Stops the site gives the first-stop departure say 首站發車, as on route 1816 at 22:26", async () => {
+  const sched = (minute: number) =>
+    ({ kind: "scheduled", hour: 22, minute }) as const;
+  const firstStop = { kind: "firstStop", hour: 22, minute: 30 } as const;
+  const noVehicle: Check = { kind: "noVehicle" };
+  served = {
+    ...route,
+    directions: [
+      {
+        ...go,
+        stops: [
+          stop("國光客運桃園停車場", sched(30), null, noVehicle),
+          stop("建國路", sched(31), null, noVehicle),
+          stop("桃園站(國光)", sched(34), null, noVehicle),
+          stop("民生成功路口", firstStop, null, noVehicle),
+          stop("成功路口", firstStop, null, noVehicle),
+        ],
+        vehicles: [],
+      },
+    ],
+  };
+  const { container } = show();
+  await screen.findByText("成功路口");
+
+  expect(listed(container)).toEqual([
+    "國光客運桃園停車場 22:30 班表．尚未發車",
+    "建國路 22:31 班表．尚未發車",
+    "桃園站(國光) 22:34 班表．尚未發車",
+    "民生成功路口 22:30 首站發車",
+    "成功路口 22:30 首站發車",
+  ]);
+});
+
 test("a bus whose position is over 60 s old is grey, and so is its ETA", async () => {
   const { container } = show();
   await screen.findByText("日月光公司");

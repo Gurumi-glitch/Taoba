@@ -3,7 +3,9 @@
 When the operator cancels the next Trip, its row shows the Trip's departure
 from the first Stop, struck through in red, with 取消．首站發車. Station and
 最愛 rows add a note `原因：…．下一班 HH:MM（班表）`, or only
-`下一班 HH:MM（班表）` when the site gives no reason. The route view shows the
+`下一班 HH:MM（班表）` when the site gives no reason. When the next Trip's
+time is a First-stop departure, the note says 首站發車 in place of 班表, and the
+row sorts with First-stop departures. The route view shows the
 struck-through time and 取消．首站發車 but no note. The row shows until that
 departure passes. When the site says the whole day is off, the row shows
 今日停駛, with the reason under it when the site gives one. A bus on the

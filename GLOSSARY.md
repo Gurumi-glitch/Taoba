@@ -85,6 +85,17 @@ _Avoid_: arrival time (ambiguous with **Scheduled time**)
 When a **Trip** is due at a **Stop** according to the timetable, with no
 **Vehicle** behind it.
 
+**First-stop departure** (首站發車):
+When a **Trip** leaves its first **Stop**. Before the **Trip** leaves, the
+site sends it for some later **Stops** as 首站 HH:MM. The **Trip** reaches
+such a **Stop** later than this time, so it is not that **Stop**'s
+**Scheduled time**.
+
+**Headway** (班距):
+The gap between **Trips** that the site sends in place of a time, such as
+每15分. No **Trip** is behind it.
+_Avoid_: frequency
+
 **Wait** (候車):
 A rider's choice to watch one **Stop** in one **Direction**, kept until the
 rider ends it or the app starts on a later Taipei date. One **Wait** at a
@@ -98,7 +109,8 @@ _Avoid_: my stop, origin
 
 **Source label** (來源標示):
 The mark on every displayed time that says whether it is live, an
-**Unchecked ETA**, scheduled or unknown.
+**Unchecked ETA**, scheduled, a **First-stop departure**, a **Headway** or
+unknown.
 
 ## Checks
 
