@@ -1,12 +1,16 @@
 # Search
 
-The box labelled 搜尋路線或站名 finds a route by its number or a Station by
-its name. Any text that is not blank replaces the tab content with the
-results. The app filters the route list and the Station list it keeps on the
-device and refetches after 7 days, so a keystroke sends no request. The app
-trims the text before matching. Picking a route opens the route view, with a
-回到搜尋結果 back button. Picking a Station opens the Station view. Each section shows at most 50 rows. When more match, a
-line under the list says 還有 N 筆，請輸入更多字, N counting both sections.
+The box labelled 搜尋路線或站名 finds a route by its number or its name,
+or a Station by its name. Matching ignores letter case and takes 台 and 臺
+as the same character; the matched part of a name is bold. Any text that is
+not blank replaces the tab content with the results. The app filters the
+route list and the Station list it keeps on the device and refetches after
+7 days, so a keystroke sends no request. The app trims the text before
+matching. Picking a route opens the route view, with a back button to the
+results (回到搜尋結果 on the phone, 返回 on the desktop). Picking a Station
+opens the Station view. Each section shows at most 50 rows. When more
+match, a line under the list says 還有 N 筆，請輸入更多字, N counting both
+sections.
 Focusing the box opens search and raises the sheet to full. A Station left
 open stays under search, and 取消 or back returns to it at the height it had.
 Picking a result replaces that Station; back then walks to the results and
@@ -18,12 +22,13 @@ and empties the box.
 
 ## Sub-features
 
-- `search-route` a number lists the routes whose number starts with it, in
-  number order, under 路線.
+- `search-route` a text lists the routes whose number starts with it or
+  whose name holds it, in number order, under 路線. 台北 and 臺北 find the
+  same routes.
 - `search-station` a name lists the Stations whose name holds it, those
   starting with it first, under 站牌.
-- `search-open-route` picking a route opens its route view; 回到搜尋結果
-  returns to the results.
+- `search-open-route` picking a route opens its route view; 回到搜尋結果,
+  or 返回 on the desktop, returns to the results.
 - `search-open-station` picking a Station opens its Station view. On the
   phone layout it has 回到搜尋結果. On the desktop it has no back button
   and the 附近 and 最愛 tabs stay.
