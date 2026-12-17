@@ -90,7 +90,7 @@ async function drag(from: Element, dy: number): Promise<void> {
 
 async function swipe(from: Element, dy: number): Promise<void> {
   await drag(from, dy);
-  await fireEvent.click(from);
+  await fireEvent.click(from, { detail: 1 });
 }
 
 test("a short swipe up on the top zone raises the sheet one stop", async () => {
@@ -306,3 +306,37 @@ test.each([
     expect(shown.stop).toBe(stop);
   },
 );
+
+test("a mouse released off the sheet ends the drag; hovering does not move it", async () => {
+  const { shown, zone, sheet, list, row } = renderSheet("half");
+  await fireEvent.pointerDown(zone, { pointerId: 1, clientY: 500, buttons: 1 });
+  await fireEvent.pointerUp(document.body, { pointerId: 1, clientY: 470 });
+
+  await fireEvent.pointerMove(list, { pointerId: 1, clientY: 700, buttons: 0 });
+
+  expect(parentOf(sheet).classList.contains("is-dragging")).toBe(false);
+  expect(parentOf(sheet).style.getPropertyValue("--drag-dy")).toBe("0px");
+  Object.defineProperty(list, "scrollTop", { value: 120 });
+  await fireEvent.scroll(list);
+  await fireEvent.pointerDown(row, { pointerId: 1, clientY: 700, buttons: 1 });
+  await fireEvent.pointerUp(row, { pointerId: 1, clientY: 700 });
+  expect(shown.stop).toBe("half");
+});
+
+test("a second finger's cancel leaves the first finger's drag", async () => {
+  const { zone, sheet } = renderSheet("peek");
+  await hold(zone, -200);
+
+  await fireEvent.pointerCancel(zone, { pointerId: 2 });
+
+  expect(parentOf(sheet).style.getPropertyValue("--drag-dy")).toBe("-200px");
+});
+
+test("a keyboard click after a touch drag still lands", async () => {
+  const { row, tapped, zone } = renderSheet("half");
+  await drag(zone, -30);
+
+  await fireEvent.click(row);
+
+  expect(tapped).toHaveBeenCalledOnce();
+});
