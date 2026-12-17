@@ -66,7 +66,7 @@ impl<T> Answer<T> {
         Answer { value, age_s }
     }
 
-    fn read<U>(self, read: impl FnOnce(T) -> Result<U, Error>) -> Result<Answer<U>, Error> {
+    pub fn read<U>(self, read: impl FnOnce(T) -> Result<U, Error>) -> Result<Answer<U>, Error> {
         Ok(Answer::new(read(self.value)?, self.age_s))
     }
 }
@@ -99,12 +99,12 @@ impl<S: Sender> Gate<S> {
         &self,
         purpose: Purpose,
         request: &Request,
-        read: impl FnOnce(Value) -> Result<T, Error>,
-    ) -> Result<Answer<T>, Error> {
+        read: impl FnOnce(Answer<Value>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
         let key = request.key();
         let asker = Lead::new(purpose);
         let aboard = match self.asking.board(key.clone(), &asker, || self.kept(&key)) {
-            ControlFlow::Break(kept) => return kept.read(read),
+            ControlFlow::Break(kept) => return read(kept),
             ControlFlow::Continue(aboard) => aboard,
         };
         if aboard.joined {
@@ -112,9 +112,9 @@ impl<S: Sender> Gate<S> {
         }
         let send = || self.post_as(&aboard.flight.lead, request);
         let body = aboard.flight.done.get_or_init(send).await.clone()?;
-        let value = read(body.clone())?;
+        let value = read(Answer::new(body.clone(), 0))?;
         self.keep(key, body);
-        Ok(Answer::new(value, 0))
+        Ok(value)
     }
 
     pub async fn post(&self, purpose: Purpose, request: &Request) -> Result<Value, Error> {

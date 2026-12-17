@@ -76,6 +76,13 @@
     return live.start(favoriteTimes, REFRESH_MS);
   });
 
+  const savedStations = $derived(
+    new Set(favorites.stations.map((f) => f.station)),
+  );
+  const answered = $derived(
+    (live.answer?.stations ?? []).filter((s) => savedStations.has(s.stopId)),
+  );
+
   $effect(() => {
     const groups = [...new Set(favorites.stations.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
@@ -95,8 +102,7 @@
   });
 
   $effect(() => {
-    const rows = live.answer?.stations.flatMap((station) => station.rows);
-    if (rows) openRow.closeUnlisted(rows);
+    openRow.closeUnlisted(answered.flatMap((station) => station.rows));
   });
 
   const colours = $derived(
@@ -118,9 +124,7 @@
   }
 
   const buses = $derived(
-    (live.answer?.stations ?? [])
-      .flatMap((station) => station.rows)
-      .flatMap(busesOf),
+    answered.flatMap((station) => station.rows).flatMap(busesOf),
   );
   const drawnBuses = $derived(JSON.stringify(buses));
   const OVERVIEW = "favorites";
@@ -154,7 +158,7 @@
   }
 
   const stations = $derived.by(() => {
-    const listed = (live.answer?.stations ?? []).map((station) => ({
+    const listed = answered.map((station) => ({
       station,
       lost: station.missing.map((m) => ({
         ...m,
@@ -254,7 +258,7 @@
     </button>
   </div>
 {:else}
-  {#if live.answeredAtMs !== 0 || live.error}
+  {#if favorites.stations.length > 0 && (live.answeredAtMs !== 0 || live.error)}
     <UpdateStatus
       updatedAt={live.answeredAtMs}
       now={now()}

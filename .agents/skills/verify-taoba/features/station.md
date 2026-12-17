@@ -1,34 +1,40 @@
 # Station view
 
 Opening a Station shows its name and a caption, then one row per route and
-Direction. Each row has a route number, a Pole letter when the Station has
-several Poles, `往 …`, an ETA and a star. Rows are ordered 進站中 and
-即將進站 first, then minute countdowns, then Scheduled and cancelled times,
-then 末班已過 and 今日停駛, then 無資料. The list refreshes every 20 s and
-shows one `N 秒前更新` line for the whole list. A failed refresh shows the
-error text and 立即更新 instead. Tapping a row opens its Evidence panel.
-Tapping the route number opens the route view.
+Direction. Each row has a route number, `往 …`, an ETA and a star, and no
+Pole letter. Rows are ordered 進站中 and 即將進站 first, then minute
+countdowns, then Scheduled and cancelled times, then 末班已過 and 今日停駛,
+then 無資料. The list refreshes every 20 s and shows one `N 秒前更新` line for
+the whole list. A failed refresh turns that line into the failure button
+once the data is over 60 s old, or at once when nothing has loaded (see
+[failures.md](./failures.md)). Tapping a row's ETA, or its doubt tag, opens
+its Evidence panel. Tapping the row anywhere but its buttons opens the route
+view.
 
 ## Sub-features
 
 - `station-rows` one row per route and Direction: route number, 往 …, ETA.
 - `station-caption` `N 條路線` for one Pole; with several,
-  `N 支站牌柱 · M 個站牌 · 點地圖上的字母，那支的車移到最上面`.
+  `N 條路線 · N 支站牌柱`. A known rider location adds the distance first.
 - `station-states` live minutes, 即將進站, 進站中, a Scheduled time with
   班表．尚未發車, 末班已過, 今日停駛, 無資料. A cancelled Trip shows its
   struck-through time with 取消．首站發車 and
   `原因：…．下一班 HH:MM（班表）` (see [trip-changes.md](./trip-changes.md)).
   今日停駛 may show a reason under it.
-- `station-live-notes` live ETAs read 未核對 until the row is opened. With
-  no Backing vehicle they read 網站預估 and 沒有車在路上. Old data shows
-  `位置 N 秒前` or 資料過舊 (see [failures.md](./failures.md)).
+- `station-live-notes` a row not yet checked carries no mark (see
+  [evidence.md](./evidence.md)). A checked live ETA with no Backing vehicle
+  reads 網站預估 with a 沒有車在路上 tag. Data over 60 s old turns live ETAs
+  grey with `N 秒前的資料`, or `位置 N 秒前` on an open row whose bus
+  position is old. Past 5 min the list shows only
+  超過 5 分鐘沒更新的不顯示時間 and skeleton rows (see
+  [failures.md](./failures.md)).
 - `station-refresh` the `N 秒前更新` line counts up and drops after each
   20 s refresh.
-- `station-poles` Poles are lettered A, B, C… on the rows and the map. A
-  tap on a map letter moves that Pole's rows to the top under 站牌 X 的車
-  with 顯示全部, and the rest under 其他站牌柱. The caption reads
-  `站牌 X 的車排在前面 · 再點一次地圖字母取消`. A second tap on the letter,
-  or 顯示全部, clears it.
+- `station-poles` with several Poles, chips 全部, 站牌 A, 站牌 B… sit
+  above the rows, 全部 picked, and the map marks each Pole with its letter.
+  A chip, or the Pole's map letter, shows only that Pole's rows, still in
+  time order. 全部, or a second tap on the same map letter, shows every
+  row again.
 
 ## How to get to it (user POV)
 
@@ -57,12 +63,19 @@ list loaded; allow 90 s.
   `$H wait $RUN '//span[contains(.,"秒前更新")][number(substring-before(normalize-space(.)," 秒前更新"))>=15]' 25`,
   then
   `$H wait $RUN '//span[contains(.,"秒前更新")][number(substring-before(normalize-space(.)," 秒前更新"))<5]' 90`.
-- **Poles.** Run `$H click $RUN '//button[@aria-label="只看站牌柱 B 的車"]'`,
-  then `$H wait $RUN '//span[.="站牌 B 的車"]'` and
-  `$H wait $RUN '//div[.="其他站牌柱"]'`. Shot `station-poles.png`. Click
-  the same letter again and check that 站牌 B 的車 and 顯示全部 are gone.
-  A Station with one Pole has no map letters; pick another Station or
-  report the step as skipped.
+- **Poles.** Run `$H text $RUN '//div[@aria-label="篩選站牌柱"]/button'`;
+  it gives 全部, then 站牌 A, 站牌 B…. Click
+  `//div[@aria-label="篩選站牌柱"]/button[normalize-space(.)="站牌 B"]` and
+  wait for
+  `//div[@aria-label="篩選站牌柱"]/button[normalize-space(.)="站牌 B" and @aria-pressed="true"]`.
+  `$H text $RUN '//div[@role="button"]/span[contains(@class,"tb-pill")]'`
+  lists only Pole B's routes; compare it with the list under 全部. Shot `station-poles.png`. Click
+  `//div[@aria-label="篩選站牌柱"]/button[normalize-space(.)="全部"]` and wait
+  for it with `@aria-pressed="true"`. Then
+  `$H click $RUN '//button[@aria-label="只看站牌柱 B 的車"]'` and wait for
+  the 站牌 B chip pressed again; click the letter once more and wait for 全部
+  pressed. A Station with one Pole has no chips and no map letters; pick
+  another Station or report the step as skipped.
 
 ## Gotchas
 
