@@ -83,3 +83,74 @@ test("a day without departures says so plainly", async () => {
 
   expect(screen.getByText("今天沒有班次。")).toBeTruthy();
 });
+
+const SUN_2359_TAIPEI = new Date("2026-12-13T15:59:30Z");
+
+function dayOf(weekday: number, ...times: string[]) {
+  return {
+    weekday,
+    departures: times.map((t) => ({
+      hour: Number(t.slice(0, 2)),
+      minute: Number(t.slice(3)),
+    })),
+  };
+}
+
+const SUNDAY = dayOf(7, "06:00", "21:00");
+const MONDAY = dayOf(1, "05:25", "05:36", "05:44");
+const TUESDAY = dayOf(2, "05:30");
+
+async function showAcrossMidnight(
+  answer: (date: unknown) => Promise<Timetable>,
+): Promise<void> {
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(SUN_2359_TAIPEI);
+  mockIPC((cmd, args) =>
+    cmd === "timetable"
+      ? answer(typeof args === "object" && args && "date" in args && args.date)
+      : [],
+  );
+  render(TimetableView, {
+    week: new LiveTimetable(),
+    group: "LHY30101,LHY30102",
+    routeId: "LHY30101",
+    origin: "中壢總站",
+  });
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+function chosenDay(): string {
+  const checked = screen
+    .getAllByRole("radio")
+    .filter((r) => r.getAttribute("aria-checked") === "true");
+  return checked.map((r) => r.textContent?.trim()).join(",");
+}
+
+function minutesShown(): string[] {
+  return [...document.querySelectorAll(".minutes > span")].map(
+    (m) => m.textContent?.trim() ?? "",
+  );
+}
+
+test("明天, read across midnight, stays the day read and becomes 今天", async () => {
+  const of = (rows: ReturnType<typeof dayOf>[]): Timetable => ({
+    directions: [{ routeId: "LHY30101", days: rows }],
+  });
+  await showAcrossMidnight((date) =>
+    Promise.resolve(
+      date === "2026-12-13" ? of([SUNDAY, MONDAY]) : of([MONDAY, TUESDAY]),
+    ),
+  );
+  await fireEvent.click(screen.getByRole("radio", { name: "明天（週一）" }));
+
+  await vi.advanceTimersByTimeAsync(31_000); // Mon 00:00:01, nothing asked yet
+
+  expect(chosenDay()).toBe("今天（週一）");
+  expect(minutesShown()).toEqual(["25", "36", "44"]);
+  await vi.advanceTimersByTimeAsync(60_000); // the new day's answer is in
+
+  expect(screen.getByRole("radio", { name: "明天（週二）" })).toBeTruthy();
+  expect(chosenDay()).toBe("今天（週一）");
+  expect(minutesShown()).toEqual(["25", "36", "44"]);
+});

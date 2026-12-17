@@ -9,12 +9,14 @@
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
   import type { LiveTimetable } from "./liveTimetable.svelte";
   import Segmented from "./Segmented.svelte";
   import {
     byHour,
+    daysBetween,
     nextDeparture,
     noDepartures,
     taipeiDate,
@@ -39,7 +41,10 @@
   const today = $derived(taipeiDate(now()));
   const days = $derived(week.daysFrom({ routeId, today }) ?? []);
 
-  let shown = $state(0);
+  let chosen = $state({ index: 0, on: untrack(() => today) });
+  const shown = $derived(
+    Math.max(0, chosen.index - daysBetween({ from: chosen.on, to: today })),
+  );
 
   const options = $derived(
     days.map((d, i) => ({
@@ -68,7 +73,7 @@
     label="日期"
     {options}
     chosen={shown}
-    onchoose={(i) => (shown = i)}
+    onchoose={(index) => (chosen = { index, on: today })}
   />
   <p class="tb-hint">{hint}</p>
 </div>
