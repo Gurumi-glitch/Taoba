@@ -37,12 +37,16 @@
       | "is-doubt"
       | "is-stale"
       | "is-sched"
+      | "is-firststop"
+      | "is-headway"
       | "is-cancel"
       | "is-idle";
     big: string;
     badge: boolean;
     sub: string | null;
   };
+
+  const FIRST_STOP = "首站發車";
 
   export function twoDigits(n: number): string {
     return String(n).padStart(2, "0");
@@ -72,12 +76,26 @@
           badge: false,
           sub: "班表．尚未發車",
         };
+      case "firstStop":
+        return {
+          state: "is-firststop",
+          big: clockText(eta),
+          badge: false,
+          sub: FIRST_STOP,
+        };
+      case "headway":
+        return {
+          state: "is-headway",
+          big: `每 ${eta.minutes} 分`,
+          badge: false,
+          sub: "網站只給班距",
+        };
       case "cancelled":
         return {
           state: "is-cancel",
           big: clockText(eta.at),
           badge: false,
-          sub: "取消．首站發車",
+          sub: `取消．${FIRST_STOP}`,
         };
       case "lastBusGone":
         return { state: "is-idle", big: "末班已過", badge: false, sub: null };

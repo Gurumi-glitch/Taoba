@@ -11,7 +11,16 @@
   const view = $derived(
     agedView(checkedView(etaView(stop.eta), stop.check), ageS, null),
   );
-  const scheduled = $derived(view?.state === "is-sched");
+  const beside = $derived.by(() => {
+    switch (view?.state) {
+      case "is-sched":
+        return { text: SCHEDULED, tone: "muted" };
+      case "is-firststop":
+        return { text: view.sub, tone: "doubt" };
+      default:
+        return null;
+    }
+  });
   const unchecked = $derived(
     stop.check.kind === "unchecked" && view?.state === "is-live",
   );
@@ -25,12 +34,12 @@
       {:else}
         <span class="tb-eta-big scaled">{view.big}</span>
       {/if}
-      {#if view.sub && !scheduled}
+      {#if view.sub && !beside}
         <span class="tb-eta-sub">{view.sub}</span>
       {/if}
     </span>
-    {#if scheduled}
-      <span class="label muted">{SCHEDULED}</span>
+    {#if beside}
+      <span class={["label", beside.tone]}>{beside.text}</span>
     {/if}
   </div>
   <CancelNote eta={stop.eta} />
@@ -80,11 +89,13 @@
     font-size: 40px;
     line-height: 56px;
   }
-  .tb-eta.hero.is-idle .tb-eta-big.scaled {
+  .tb-eta.hero.is-idle .tb-eta-big.scaled,
+  .tb-eta.hero.is-headway .tb-eta-big.scaled {
     font-size: 40px;
     line-height: 52px;
   }
   .tb-eta.hero.is-sched .tb-eta-big.scaled,
+  .tb-eta.hero.is-firststop .tb-eta-big.scaled,
   .tb-eta.hero.is-cancel .tb-eta-big.scaled {
     padding: 0 var(--space-2);
     font-size: 40px;
@@ -92,6 +103,9 @@
   }
   .muted {
     color: var(--ink-muted);
+  }
+  .doubt {
+    color: var(--doubt);
   }
   .skel {
     width: calc(4 * var(--space-8));

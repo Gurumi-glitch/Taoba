@@ -3703,6 +3703,30 @@ test("a Scheduled time shows as a clock time in a dashed box labelled 依班表"
   expect(within(card).queryByText("班表．尚未發車")).toBeNull();
 });
 
+test("a first-stop departure shows its clock time labelled 首站發車, not 依班表", async () => {
+  const card = waitAtCityHall(
+    route1({
+      cityHall: { ...NO_BUS, eta: { kind: "firstStop", hour: 22, minute: 30 } },
+    }),
+  );
+
+  expect(await within(card).findByText("22:30")).toBeTruthy();
+  expect(bigEta(card, "22:30")?.classList.contains("is-firststop")).toBe(true);
+  expect(within(card).getByText("首站發車").classList).toContain("doubt");
+  expect(within(card).queryByText("依班表")).toBeNull();
+});
+
+test("a headway shows 每 15 分 with 網站只給班距 and no doubt line", async () => {
+  const card = waitAtCityHall(
+    route1({ cityHall: { ...NO_BUS, eta: { kind: "headway", minutes: 15 } } }),
+  );
+
+  expect(await within(card).findByText("每 15 分")).toBeTruthy();
+  expect(bigEta(card, "每 15 分")?.classList.contains("is-headway")).toBe(true);
+  expect(within(card).getByText("網站只給班距")).toBeTruthy();
+  expect(within(card).queryByRole("note")).toBeNull();
+});
+
 test("進站中 shows in large type with the bus on the Boarding stop's dot", async () => {
   const card = waitAtCityHall(
     route1({

@@ -9,7 +9,13 @@ type Case = {
   big: string;
   bigClass: "tb-eta-big" | "tb-badge";
   sub: string | null;
-  state: "is-live" | "is-sched" | "is-cancel" | "is-idle";
+  state:
+    | "is-live"
+    | "is-sched"
+    | "is-firststop"
+    | "is-headway"
+    | "is-cancel"
+    | "is-idle";
 };
 
 const cases: Case[] = [
@@ -40,6 +46,20 @@ const cases: Case[] = [
     bigClass: "tb-eta-big",
     sub: "班表．尚未發車",
     state: "is-sched",
+  },
+  {
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    big: "22:30",
+    bigClass: "tb-eta-big",
+    sub: "首站發車",
+    state: "is-firststop",
+  },
+  {
+    eta: { kind: "headway", minutes: 15 },
+    big: "每 15 分",
+    bigClass: "tb-eta-big",
+    sub: "網站只給班距",
+    state: "is-headway",
   },
   {
     eta: { kind: "lastBusGone" },
@@ -147,7 +167,7 @@ type AgedCase = {
   ageS: number;
   big: string;
   sub: string | null;
-  state: "is-stale" | "is-sched" | "is-idle";
+  state: "is-stale" | "is-sched" | "is-firststop" | "is-headway" | "is-idle";
 };
 
 const agedCases: AgedCase[] = [
@@ -178,6 +198,20 @@ const agedCases: AgedCase[] = [
     big: "16:03",
     sub: "班表．尚未發車",
     state: "is-sched",
+  },
+  {
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    ageS: 301,
+    big: "22:30",
+    sub: "首站發車",
+    state: "is-firststop",
+  },
+  {
+    eta: { kind: "headway", minutes: 15 },
+    ageS: 301,
+    big: "每 15 分",
+    sub: "網站只給班距",
+    state: "is-headway",
   },
   {
     eta: { kind: "lastBusGone" },
@@ -333,6 +367,24 @@ const checkedCases: CheckedCase[] = [
     check: { kind: "noVehicle" },
     big: "16:03",
     sub: "班表．尚未發車",
+    doubt: false,
+    notes: [],
+  },
+  {
+    name: "a first-stop departure with no vehicle",
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    check: { kind: "noVehicle" },
+    big: "22:30",
+    sub: "首站發車",
+    doubt: false,
+    notes: [],
+  },
+  {
+    name: "a headway with no vehicle",
+    eta: { kind: "headway", minutes: 15 },
+    check: { kind: "noVehicle" },
+    big: "每 15 分",
+    sub: "網站只給班距",
     doubt: false,
     notes: [],
   },
