@@ -3852,6 +3852,24 @@ mod tests {
         assert_eq!(rig.times_at(FAV_TIMES, None), [0, 20]);
     }
 
+    #[tokio::test]
+    async fn the_route_favorites_check_sends_the_catalogue_past_the_cross_check_limit_a_minute_later()
+     {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let check = async {
+            unlisted_on_favorites(&rig.app, &["LHY34201"])
+                .await
+                .unwrap();
+        };
+
+        side_by_side(&rig.clock, check, async {}).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
+        assert_eq!(rig.times_at(ROUTE_GROUP, None), [0]);
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [0, 0, 0, 0, 60, 60]);
+    }
+
     async fn open_13209_then_a_route(rig: &Rig) {
         open_13209_after_1_s(rig).await;
         rig.clock.sleep_s(2).await;
