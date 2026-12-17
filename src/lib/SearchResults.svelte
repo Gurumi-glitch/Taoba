@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { commandErrorOf, routes, stations } from "./api";
+  import type { Listed } from "./listed.svelte";
   import type { ListedRoute, ListedStation, StopId } from "./bindings/ipc";
   import {
     forgetAllSearches,
@@ -10,11 +10,15 @@
   import { byNumber, folded } from "./routeNumbers";
 
   let {
+    routes,
+    stations,
     query,
     onroute,
     onstation,
     onrecent,
   }: {
+    routes: Listed<ListedRoute>;
+    stations: Listed<ListedStation>;
     query: string;
     onroute: (route: ListedRoute) => void;
     onstation: (stopId: StopId) => void;
@@ -26,19 +30,10 @@
 
   type Marked = { before: string; match: string; after: string };
 
-  let allRoutes = $state<ListedRoute[] | null>(null);
-  let allStations = $state<ListedStation[] | null>(null);
-  let error = $state<string | null>(null);
+  const allRoutes = $derived(routes.list);
+  const allStations = $derived(stations.list);
+  const error = $derived(routes.error ?? stations.error);
   let recent = $state(recentSearches());
-
-  function failed(err: unknown): void {
-    error = commandErrorOf(err).message;
-  }
-
-  $effect(() => {
-    routes("tap").then((r) => (allRoutes = r), failed);
-    stations().then((s) => (allStations = s), failed);
-  });
 
   function marked(text: string, typed: string): Marked {
     const at = folded(text).indexOf(typed);
