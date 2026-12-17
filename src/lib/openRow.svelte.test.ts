@@ -44,16 +44,19 @@ const BACKED: Evidence = {
 };
 
 let asked: string[] = [];
+let lineFailure: unknown = null;
 let checked: string[] = [];
 let openRow: OpenRow;
 let stop: () => void;
 
 beforeEach(() => {
   asked = [];
+  lineFailure = null;
   checked = [];
   mockIPC((cmd, args) => {
     asked.push(cmd);
     if (cmd === "evidence") checked.push(stopOf(args));
+    if (cmd === "route_line" && lineFailure) throw lineFailure;
     if (cmd === "route_line") return LINES;
     if (cmd === "evidence") return BACKED;
     return undefined;
@@ -96,6 +99,20 @@ test("an open row's map draws its Direction's line and its bus", async () => {
     [121.26, 24.97],
   ]);
   expect(asked.sort()).toEqual(["evidence", "route_line"]);
+});
+
+test("an open row's line that failed to load is asked again, then no more", async () => {
+  vi.useFakeTimers();
+  lineFailure = { kind: "offline", message: "沒有網路連線" };
+  toggle();
+  await vi.advanceTimersByTimeAsync(0);
+  lineFailure = null;
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(openRow.map?.lines.features).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asked.filter((cmd) => cmd === "route_line")).toHaveLength(2);
 });
 
 test("tapping the open row again closes it and clears the map", async () => {

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 import { deferred } from "./deferred";
-import { poll, pollCommand } from "./poll";
+import { fetchCommand, poll, pollCommand } from "./poll";
 
 let logged: unknown[] = [];
 
@@ -257,6 +257,79 @@ test("pollCommand shows an error for any rejection and keeps refreshing", async 
   expect(await callsAfter(command, 20)).toBe(1);
   expect(errors).toHaveLength(2);
   poller.stop();
+});
+
+test("fetchCommand retries a failure, then asks no more once answered", async () => {
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  const replies = [() => Promise.reject(offline), async () => "list"];
+  const command = vi.fn(() => (replies.shift() ?? (async () => "again"))());
+  const answers: string[] = [];
+  fetchCommand(command, { answer: (a) => answers.push(a), error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(command).toHaveBeenCalledTimes(2);
+  expect(answers).toEqual(["list"]);
+  showPage("hidden");
+  showPage("visible");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(command).toHaveBeenCalledTimes(2);
+});
+
+test("fetchCommand asks every retry as a tap the rider waits on", async () => {
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  const replies = [() => Promise.reject(offline), async () => "list"];
+  const command = vi.fn<(priority: Priority) => Promise<string>>(() =>
+    (replies.shift() ?? (async () => "again"))(),
+  );
+  fetchCommand(command, { answer: () => {}, error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(command.mock.calls).toEqual([["tap"], ["tap"]]);
+});
+
+test.each([
+  "invalid",
+  "unreadable",
+  "notSaved",
+  "notAtStation",
+  "formatChanged",
+])(
+  "fetchCommand asks no more after a %s failure, which a retry cannot fix",
+  async (kind) => {
+    const command = vi.fn(() => Promise.reject({ kind, message: kind }));
+    const errors: CommandError[] = [];
+    fetchCommand(command, { answer: () => {}, error: (e) => errors.push(e) });
+
+    await vi.advanceTimersByTimeAsync(0);
+    showPage("hidden");
+    showPage("visible");
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveLength(1);
+  },
+);
+
+test("fetchCommand asks no more after the app itself failed", async () => {
+  const command = vi.fn(() => Promise.reject(new Error("unknown command")));
+  const errors: CommandError[] = [];
+  fetchCommand(command, { answer: () => {}, error: (e) => errors.push(e) });
+
+  await vi.advanceTimersByTimeAsync(600_000);
+
+  expect(command).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveLength(1);
+});
+
+test("fetchCommand retries a site that is busy or unreachable", async () => {
+  const unavailable = { kind: "unavailable", message: "網站暫時無法使用" };
+  const command = vi.fn(() => Promise.reject(unavailable));
+  fetchCommand(command, { answer: () => {}, error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(command).toHaveBeenCalledTimes(2);
 });
 
 test("logs an unexpected rejection once per failure streak", async () => {

@@ -67,6 +67,9 @@ forbid '^\s*(<[a-z][a-z0-9-]*\s[^>]*)?onpointer(up|cancel)(capture)?=' \
 forbid "[\"']poll[\"']" \
 	"only lib/poll.ts states a poll; a one-shot background request takes its Purpose in Rust, as check_route does" \
 	src ':!src/lib/poll.ts' ':!src/lib/bindings' ':!*.test.ts'
+forbid '\b(routes|stations|routeLine|unlistedRoutes)\([^()]*\)\s*(\.then\b|;|$)' \
+	"ask for a list with fetchCommand from lib/poll.ts, which retries a failure until the list loads" \
+	src ':!*.test.ts'
 forbid 'with_extension\("tmp"\)|"[^"{}]*\.tmp"' \
 	"name a temporary file uniquely (device_cache::replace); two writers of one fixed name cut each other's file short" \
 	src-tauri/src

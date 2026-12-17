@@ -235,6 +235,8 @@ let stationAnswer: Station = STATION_13209;
 let stationsAnswer: ListedStation[] = STATIONS;
 let routesAnswer: ListedRoute[] = ROUTES;
 let routesFailure: unknown = null;
+let stationsFailure: unknown = null;
+let routeLineFailure: unknown = null;
 let routeAnswer: Route = ROUTE_T105;
 let routeGate: Promise<void> = Promise.resolve();
 let reportGate: Promise<void> = Promise.resolve();
@@ -318,6 +320,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "check_route":
         return routeGate.then(() => routeAnswer);
       case "route_line":
+        if (routeLineFailure) throw routeLineFailure;
         return [];
       case "timetable":
         return TIMETABLE_T105;
@@ -331,6 +334,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "unlisted_routes":
         return [];
       case "stations":
+        if (stationsFailure) throw stationsFailure;
         return stationsAnswer;
       case "favorites": {
         const failure = favoritesLoadFailure;
@@ -437,6 +441,8 @@ beforeEach(() => {
   favoritesLoadFailure = null;
   stationFailure = null;
   routesFailure = null;
+  stationsFailure = null;
+  routeLineFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
   fixAt = RIDER;
@@ -1387,6 +1393,24 @@ test("an unexpected route list failure in search shows the app failure message",
   expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
 });
 
+test("search asks a failed route list again while it stays open, and stops once it loads", async () => {
+  vi.useFakeTimers();
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.input(box, { target: { value: "T1" } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText("沒有網路連線")).toBeTruthy();
+
+  routesFailure = null;
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(screen.getByRole("button", { name: /^T105/ })).toBeTruthy();
+  const asked = asks("routes").length;
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asks("routes").length).toBe(asked);
+});
+
 test("picking a route opens the route view, and back returns to the results", async () => {
   render(App);
   await searchFor("T1");
@@ -1676,6 +1700,18 @@ test("on start the map reads the Stations kept on the device", async () => {
 
   await vi.waitFor(() => expect(asked("stations")).toBe(true));
   expect(asked("routes")).toBe(false);
+});
+
+test("on start a failed read of the kept Stations is asked again, then no more", async () => {
+  vi.useFakeTimers();
+  stationsFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  stationsFailure = null;
+
+  await vi.advanceTimersByTimeAsync(600_000);
+
+  expect(asks("stations")).toHaveLength(2);
 });
 
 test("opens on 最愛 when a Favorite is saved", async () => {
@@ -2407,6 +2443,22 @@ test("back to a Route page from its timetable keeps the Stops' scroll", async ()
 
   await screen.findByRole("region", { name: "我這站" });
   await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("候車's route list that failed to load is asked again, then no more", async () => {
+  vi.useFakeTimers();
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  await fireEvent.click(navItem("候車"));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText("沒有網路連線")).toBeTruthy();
+  routesFailure = null;
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(screen.getByRole("group", { name: "全部路線" })).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asks("routes")).toHaveLength(2);
 });
 
 test("back to 候車's route list keeps its scroll and its 路線號碼 filter", async () => {
@@ -3916,6 +3968,20 @@ test("the 候車 map outlives the card: back from 沿途站牌 asks for no new l
   await screen.findByRole("button", { name: "停止等候" });
 
   expect(asks("route_line")).toEqual([{ group: "LHY30101,LHY30102" }]);
+});
+
+test("a route line that failed to load is asked again, then no more", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-12T08:00:00+08:00") });
+  routeLineFailure = { kind: "offline", message: "沒有網路連線" };
+  routeAnswer = ROUTE_1_TO_DOME;
+  localStorage.setItem("wait", JSON.stringify(WAIT_AT_C5));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  routeLineFailure = null;
+
+  await vi.advanceTimersByTimeAsync(600_000);
+
+  expect(asks("route_line")).toHaveLength(2);
 });
 
 test("查看沿途站牌 › opens 沿途站牌 over the card, and back returns to it", async () => {

@@ -1,21 +1,25 @@
-import { commandErrorOf } from "./api";
+import type { Priority } from "./bindings/ipc";
+import { fetchCommand, type Poller } from "./poll";
 
 export class Listed<T> {
   list = $state.raw<T[] | null>(null);
   error = $state<string | null>(null);
-  #generation = 0;
+  #asking: Poller | null = null;
 
-  load(command: () => Promise<T[]>): void {
-    const generation = ++this.#generation;
-    const latest = () => generation === this.#generation;
+  load(command: (priority: Priority) => Promise<T[]>): void {
+    this.stop();
     this.error = null;
-    command().then(
-      (list) => {
-        if (latest()) this.list = list;
+    this.#asking = fetchCommand(command, {
+      answer: (list) => {
+        this.list = list;
+        this.error = null;
       },
-      (err: unknown) => {
-        if (latest()) this.error = commandErrorOf(err).message;
-      },
-    );
+      error: (err) => (this.error = err.message),
+    });
+  }
+
+  stop(): void {
+    this.#asking?.stop();
+    this.#asking = null;
   }
 }
