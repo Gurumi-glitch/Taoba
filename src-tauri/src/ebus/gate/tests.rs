@@ -419,6 +419,10 @@ async fn until_sent(site: &FakeSite, what: &str) {
     until(&format!("{what} sent"), SENT_WITHIN, sent).await;
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "askers arrive in real time while the system clock's answer lands"
+)]
 async fn posts_while_others_ask() -> usize {
     let clock: Arc<dyn Timer> = Arc::new(SystemClock);
     let site = FakeSite::new(Arc::clone(&clock), Some("s0"));

@@ -8,6 +8,9 @@ disallowed-methods = [
   { path = "tokio::runtime::Handle::block_on", reason = "run blocking work in spawn_blocking" },
   { path = "std::time::Instant::now", reason = "stops in deep sleep and is wall time in tests: read ebus::schedule's SystemClock, or the fake clock in tests" },
   { path = "tokio::time::Instant::now", reason = "stops in deep sleep and is wall time in tests: read ebus::schedule's SystemClock, or the fake clock in tests" },
+  { path = "tokio::time::sleep", reason = "does not count deep sleep: wait through ebus::schedule's Timer, whose SystemClock sleeps in short steps and reads the clock that counts it again" },
+  { path = "tokio::time::sleep_until", reason = "does not count deep sleep: wait through ebus::schedule's Timer, whose SystemClock sleeps in short steps and reads the clock that counts it again" },
+  { path = "tokio::time::interval", reason = "does not count deep sleep: wait through ebus::schedule's Timer, whose SystemClock sleeps in short steps and reads the clock that counts it again" },
 ]
 disallowed-types = [
   { path = "tokio::sync::Mutex", reason = "a guard held across .await makes a tap wait behind its holder; share the work in flight as ebus::gate::Gate::ask does" },
