@@ -17,7 +17,8 @@
 </script>
 
 <script lang="ts">
-  import { commandErrorOf, route, timetable } from "./api";
+  import { untrack } from "svelte";
+  import { route, timetable } from "./api";
   import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
@@ -26,6 +27,7 @@
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
+  import { pollCommand, type Poller } from "./poll";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -71,22 +73,35 @@
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
   >({ kind: "loading" });
 
+  let timetablePoller: Poller | undefined;
+
   $effect(() => {
-    let current = true;
+    const asked = group;
     week = { kind: "loading" };
-    timetable({ group, date: taipeiDate(Date.now()) }).then(
-      (found) => {
-        if (current) week = { kind: "found", timetable: found };
-      },
-      (err: unknown) => {
-        if (current)
-          week = { kind: "failed", message: commandErrorOf(err).message };
-      },
-    );
-    return () => {
-      current = false;
+    let kept: { date: string; timetable: Timetable } | null = null;
+    const ofToday = async () => {
+      const date = taipeiDate(Date.now());
+      if (kept?.date === date) return kept;
+      return { date, timetable: await timetable({ group: asked, date }) };
     };
+    const poller = untrack(() =>
+      pollCommand(ofToday, ROUTE_REFRESH_MS, {
+        answer: (found) => {
+          if (found === kept) return;
+          kept = found;
+          week = { kind: "found", timetable: found.timetable };
+        },
+        error: (err) => (week = { kind: "failed", message: err.message }),
+      }),
+    );
+    timetablePoller = poller;
+    return poller.stop;
   });
+
+  function refresh(): void {
+    live.retry();
+    timetablePoller?.now();
+  }
 
   const direction = $derived(live.answer && directionOf(live.answer, target));
 
@@ -192,7 +207,7 @@
       now={now()}
       error={live.error}
       loading={live.loading}
-      onretry={() => live.retry()}
+      onretry={refresh}
     />
   {/if}
   {#if live.answer && direction}
