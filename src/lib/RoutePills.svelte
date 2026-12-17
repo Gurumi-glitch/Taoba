@@ -73,10 +73,12 @@
     />
   </div>
 </div>
-{#if error}
-  <p class="body-sm muted message">{error}</p>
-{:else if !allRoutes}
-  <SkeletonRows />
+{#if !allRoutes}
+  {#if error}
+    <p class="body-sm muted message">{error}</p>
+  {:else}
+    <SkeletonRows />
+  {/if}
 {/if}
 {@render section("最近與最愛", usual, false)}
 {@render section("全部路線", matching, true)}
