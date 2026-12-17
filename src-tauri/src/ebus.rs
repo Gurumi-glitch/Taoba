@@ -545,7 +545,8 @@ struct StopArrivalsRequest<'a> {
 struct StopArrivals {
     /// Taipei time, such as `2026-12-10T18:14:31`.
     server_time: String,
-    spot: Spot,
+    /// `null` when the site groups the **Stop** into no **Station**.
+    spot: Option<Spot>,
     stops: Vec<RawStop>,
 }
 
@@ -561,6 +562,7 @@ struct Spot {
 #[derive(Deserialize)]
 struct RawStop {
     stop_id: String,
+    name: String,
     station_id: String,
     lat: f64,
     lon: f64,
@@ -585,9 +587,23 @@ struct RawRoute {
     time: Option<Vec<String>>,
 }
 
+impl Spot {
+    fn of_lone_stop(stop: &RawStop) -> Self {
+        Self {
+            name: stop.name.clone(),
+            lat: stop.lat,
+            lon: stop.lon,
+            stop_ids: vec![stop.stop_id.clone()],
+        }
+    }
+}
+
 impl StopArrivals {
     fn into_station(self) -> Option<Station> {
         let at = SiteTime::parse(&self.server_time)?;
+        let spot = self
+            .spot
+            .or_else(|| self.stops.first().map(Spot::of_lone_stop))?;
         let mut poles: Vec<Pole> = Vec::new();
         let mut rows = Vec::new();
         for stop in self.stops {
@@ -611,11 +627,11 @@ impl StopArrivals {
             rows.extend(stop.routes.into_iter().map(|r| r.into_row(&place)));
         }
         let place = StationPlace {
-            stop_id: StopId(self.spot.stop_ids.into_iter().next()?),
-            name: self.spot.name,
+            stop_id: StopId(spot.stop_ids.into_iter().next()?),
+            name: spot.name,
             position: Point {
-                lat: self.spot.lat,
-                lon: self.spot.lon,
+                lat: spot.lat,
+                lon: spot.lon,
             },
         };
         Some(Station::new(place, poles, rows, at))

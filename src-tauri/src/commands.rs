@@ -824,6 +824,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stop_the_site_keeps_out_of_any_spot_still_opens() {
+        let site = fake_site().await;
+        let body = sample("sa.json");
+        answer(&site, ResponseTemplate::new(200).set_body_json(&body)).await;
+
+        let station = run_station(&site, "4856").await.unwrap();
+
+        let stop = &body["stops"][0];
+        assert_eq!(station["name"], json!("東山里"));
+        assert_eq!(station["stopId"], json!("4856"));
+        assert_eq!(
+            station["position"],
+            json!({"lat": stop["lat"], "lon": stop["lon"]})
+        );
+        assert_eq!(row_of(&station, "265")["eta"], json!({"kind": "arriving"}));
+    }
+
+    #[tokio::test]
     async fn a_route_answer_the_app_cannot_read_is_asked_again_at_once() {
         let site = fake_site().await;
         answer_route(&site, &route_1_at("not a time", |_| {})).await;
@@ -1622,7 +1640,7 @@ mod tests {
         json!({
             "server_time": "2026-12-10T16:00:00",
             "spot": {"name": "東山里", "lat": 25.0, "lon": 121.3, "stop_ids": ["1"]},
-            "stops": [{"stop_id": "1", "station_id": "P", "lat": 25.0, "lon": 121.3, "routes": routes}],
+            "stops": [{"stop_id": "1", "name": "東山里", "station_id": "P", "lat": 25.0, "lon": 121.3, "routes": routes}],
         })
     }
 
