@@ -14,6 +14,7 @@
   import { now } from "./liveAnswer.svelte";
   import type { LiveTimetable } from "./liveTimetable.svelte";
   import Segmented from "./Segmented.svelte";
+  import TimesRow, { type Times } from "./TimesRow.svelte";
   import {
     byHour,
     daysBetween,
@@ -57,17 +58,30 @@
   const next = $derived(
     shown === 0 ? nextDeparture(departures, taipeiMinuteOfDay(now())) : null,
   );
-  const hint = $derived(
-    departures.length > 0
-      ? `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`
-      : `${noDepartures(DAY_NAMES[shown] ?? "")}。`,
+  const failed: Times | null = $derived(
+    week.error && { kind: "failed", message: week.error.message },
   );
+  const hint = $derived.by(() => {
+    if (departures.length > 0) {
+      return `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`;
+    }
+    return failed ? "" : `${noDepartures(DAY_NAMES[shown] ?? "")}。`;
+  });
 
   function isGone(index: number): boolean {
     return next !== null && (next === -1 || index < next);
   }
 </script>
 
+{#if failed}
+  <TimesRow
+    times={failed}
+    {origin}
+    onopen={() => {}}
+    retrying={week.loading}
+    onretry={() => week.retry()}
+  />
+{/if}
 <div class="intro">
   <Segmented
     label="日期"
@@ -75,7 +89,9 @@
     chosen={shown}
     onchoose={(index) => (chosen = { index, on: today })}
   />
-  <p class="tb-hint">{hint}</p>
+  {#if hint}
+    <p class="tb-hint">{hint}</p>
+  {/if}
 </div>
 {#each hours as row (row.hour)}
   <div class="hour body">

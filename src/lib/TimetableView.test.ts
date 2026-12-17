@@ -154,3 +154,30 @@ test("明天, read across midnight, stays the day read and becomes 今天", asyn
   expect(chosenDay()).toBe("今天（週一）");
   expect(minutesShown()).toEqual(["25", "36", "44"]);
 });
+
+test("a day that could not be loaded says the load failed, not 沒有班次", async () => {
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  let failing = true;
+  await showAcrossMidnight((date) =>
+    date === "2026-12-13"
+      ? Promise.resolve({
+          directions: [{ routeId: "LHY30101", days: [SUNDAY, MONDAY] }],
+        })
+      : failing
+        ? Promise.reject(offline)
+        : Promise.resolve({
+            directions: [{ routeId: "LHY30101", days: [TUESDAY] }],
+          }),
+  );
+
+  vi.setSystemTime(new Date("2026-12-15T16:00:30Z")); // Wed 00:00:30
+  await vi.advanceTimersByTimeAsync(21_000);
+
+  expect(screen.queryByText(/沒有班次/)).toBeNull();
+  expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
+  failing = false;
+  await fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.queryByText("時刻表沒有載入：沒有網路連線")).toBeNull();
+  expect(minutesShown()).toEqual(["30"]);
+});
