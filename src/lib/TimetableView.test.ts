@@ -205,3 +205,30 @@ test("a timetable two Taipei days old waits for the new one, not 沒有班次", 
   expect(screen.queryByText(/沒有班次/)).toBeNull();
   expect(screen.queryByRole("radiogroup")).toBeNull();
 });
+
+test("the new day's timetable is asked at Taipei midnight, not at the next poll", async () => {
+  const asked: unknown[] = [];
+  vi.useRealTimers();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-13T15:59:45Z")); // Sun 23:59:45 in Taipei
+  mockIPC((cmd, args) => {
+    if (cmd !== "timetable") return [];
+    const date =
+      typeof args === "object" && args && "date" in args && args.date;
+    asked.push(date);
+    const days = date === "2026-12-13" ? [SUNDAY, MONDAY] : [MONDAY, TUESDAY];
+    return { directions: [{ routeId: "LHY30101", days }] };
+  });
+  render(TimetableView, {
+    week: new LiveTimetable(),
+    group: "LHY30101,LHY30102",
+    routeId: "LHY30101",
+    origin: "中壢總站",
+  });
+  await vi.advanceTimersByTimeAsync(0);
+
+  await vi.advanceTimersByTimeAsync(16_000); // Mon 00:00:01 in Taipei
+
+  expect(asked).toEqual(["2026-12-13", "2026-12-14"]);
+  expect(screen.getByRole("radio", { name: "明天（週二）" })).toBeTruthy();
+});

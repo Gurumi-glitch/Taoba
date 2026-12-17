@@ -10,7 +10,7 @@ import type {
 } from "./bindings/ipc";
 import { pollCommand, type Poller } from "./poll";
 import { ROUTE_REFRESH_MS } from "./RouteView.svelte";
-import { daysBetween, taipeiDate } from "./timetable";
+import { daysBetween, msToTaipeiMidnight, taipeiDate } from "./timetable";
 
 type Kept = { group: RouteGroup; date: string; timetable: Timetable };
 
@@ -50,7 +50,18 @@ export class LiveTimetable {
       }),
     );
     this.#poller = poller;
-    return poller.stop;
+    let midnight: ReturnType<typeof setTimeout> | undefined;
+    const askAtMidnight = (): void => {
+      midnight = setTimeout(() => {
+        poller.pollNow();
+        askAtMidnight();
+      }, msToTaipeiMidnight(Date.now()));
+    };
+    askAtMidnight();
+    return () => {
+      clearTimeout(midnight);
+      poller.stop();
+    };
   }
 
   retry(): void {

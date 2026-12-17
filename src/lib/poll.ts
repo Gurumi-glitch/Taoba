@@ -19,6 +19,7 @@ function isSettled(failure: FailureKind | null): boolean {
 
 export type Poller = {
   now: () => void;
+  pollNow: () => void;
   stop: () => void;
 };
 
@@ -117,6 +118,10 @@ export function poll(
     now: () => {
       failures = 0;
       void run("tap");
+    },
+    pollNow: () => {
+      failures = 0;
+      if (document.visibilityState === "visible") void run("poll");
     },
     stop,
   };
