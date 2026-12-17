@@ -365,4 +365,19 @@ mod tests {
         ];
         assert_eq!(steps, expected);
     }
+
+    #[tokio::test]
+    async fn a_change_on_disk_is_saved_when_its_directory_cannot_be_synced() {
+        let (dir, store) = store_with(V0_2_0_FILE);
+        device_cache::steps::refuse_sync(dir.path());
+
+        let saved = store.add_route(route_2003()).await;
+
+        let saved = saved.expect("the renamed file holds the change");
+        assert_eq!(saved.revision, 1);
+        assert_eq!(saved.routes, [route_2003()]);
+        let listed = store.list().await.unwrap();
+        assert_eq!(listed.revision, 1);
+        assert_eq!(listed.routes, [route_2003()]);
+    }
 }

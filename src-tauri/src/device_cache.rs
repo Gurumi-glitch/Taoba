@@ -110,7 +110,13 @@ pub fn replace_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
         file.write_all(bytes)?;
         sync(&file, temp)
     })?;
-    sync_directory_of(path)
+    if let Err(err) = sync_directory_of(path) {
+        tracing::warn!(
+            "{}: replaced, but its directory not synced: {err}",
+            path.display()
+        );
+    }
+    Ok(())
 }
 
 fn swap_in(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
@@ -133,6 +139,7 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn sync(file: &File, path: &Path) -> io::Result<()> {
+    steps::refusal(path)?;
     file.sync_all()?;
     steps::synced(path);
     Ok(())
@@ -153,7 +160,18 @@ fn sync_directory_of(_: &Path) -> io::Result<()> {
 
 #[cfg(not(test))]
 mod steps {
-    use std::path::Path;
+    use std::{
+        io,
+        path::Path, //
+    };
+
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the test build refuses chosen syncs through this signature"
+    )]
+    pub fn refusal(_: &Path) -> io::Result<()> {
+        Ok(())
+    }
 
     pub fn synced(_: &Path) {}
 
@@ -163,6 +181,7 @@ mod steps {
 #[cfg(test)]
 pub mod steps {
     use std::{
+        io,
         path::{
             Path,
             PathBuf, //
@@ -180,6 +199,25 @@ pub mod steps {
     }
 
     static TAKEN: Mutex<Vec<Step>> = Mutex::new(Vec::new());
+    static REFUSED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    pub fn refuse_sync(path: &Path) {
+        REFUSED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(path.to_owned());
+    }
+
+    pub fn refusal(path: &Path) -> io::Result<()> {
+        let refused = REFUSED.lock().unwrap_or_else(PoisonError::into_inner);
+        if refused.iter().any(|r| r == path) {
+            return Err(io::Error::other(format!(
+                "{}: sync refused",
+                path.display()
+            )));
+        }
+        Ok(())
+    }
 
     fn take(step: Step) {
         TAKEN
