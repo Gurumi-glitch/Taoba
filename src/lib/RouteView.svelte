@@ -67,7 +67,11 @@
   const group = $derived(target.routeGroup);
 
   $effect(() =>
-    live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
+    live.start(async (priority) => {
+      const answer = await route(group, priority);
+      retryTimetable();
+      return answer;
+    }, ROUTE_REFRESH_MS),
   );
 
   $effect(() => {
@@ -78,22 +82,30 @@
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
   >({ kind: "loading" });
 
-  $effect(() => {
-    let current = true;
-    week = { kind: "loading" };
-    timetable({ group, date: taipeiDate(Date.now()) }).then(
+  const today = $derived(taipeiDate(now()));
+  let timetableAsks = 0;
+
+  function askTimetable(asked: Parameters<typeof timetable>[0]): void {
+    const mine = ++timetableAsks;
+    timetable(asked).then(
       (found) => {
-        if (current) week = { kind: "found", timetable: found };
+        if (mine === timetableAsks) week = { kind: "found", timetable: found };
       },
       (err: unknown) => {
-        if (current)
+        if (mine === timetableAsks)
           week = { kind: "failed", message: commandErrorOf(err).message };
       },
     );
-    return () => {
-      current = false;
-    };
+  }
+
+  $effect(() => {
+    week = { kind: "loading" };
+    askTimetable({ group, date: today });
   });
+
+  function retryTimetable(): void {
+    if (week.kind === "failed") askTimetable({ group, date: today });
+  }
 
   const direction = $derived(live.answer && directionOf(live.answer, target));
 

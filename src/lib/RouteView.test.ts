@@ -410,6 +410,104 @@ test("shows today's first and last bus of the shown Direction, asked once", asyn
   ]);
 });
 
+test("asks for the new day's timetable once Taipei passes midnight", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-12T15:50:00Z")); // Sat 23:50 in Taipei
+  const sunday: Timetable["directions"][number]["days"] = [
+    {
+      weekday: 7,
+      departures: [
+        { hour: 6, minute: 0 },
+        { hour: 21, minute: 0 },
+      ],
+    },
+  ];
+  mockIPC((cmd, args) => {
+    if (cmd === "timetable") {
+      timetableAsks.push(args);
+      const saturday = args && "date" in args && args.date === "2026-12-12";
+      if (saturday) return week;
+      return { directions: [{ routeId: "LHY30101", days: sunday }] };
+    }
+    return cmd === "route" ? route : [];
+  });
+  const ontimetable = vi.fn();
+  render(RouteView, { props: { target, ontimetable } });
+  await vi.advanceTimersByTimeAsync(0);
+  const row = () => screen.getByRole("button", { name: /時刻表/ });
+  expect(row().textContent).toContain("今天 首班 05:25 · 末班 22:30");
+
+  await vi.advanceTimersByTimeAsync(20 * 60_000); // Sun 00:10 in Taipei
+
+  expect(timetableAsks).toEqual([
+    { group: "LHY30101,LHY30102", date: "2026-12-12" },
+    { group: "LHY30101,LHY30102", date: "2026-12-13" },
+  ]);
+  expect(row().textContent).toContain("今天 首班 06:00 · 末班 21:00");
+  await fireEvent.click(row());
+  expect(ontimetable).toHaveBeenCalledWith(
+    expect.objectContaining({ days: sunday }),
+  );
+});
+
+test("a new day on the device's clock alone asks no new timetable", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-12T23:50:00Z")); // Sun 07:50 in Taipei
+  show();
+
+  await vi.advanceTimersByTimeAsync(20 * 60_000); // Sun 08:10 in Taipei
+
+  expect(timetableAsks).toEqual([
+    { group: "LHY30101,LHY30102", date: "2026-12-13" },
+  ]);
+});
+
+test("a timetable that failed to load is asked again with the next route refresh", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  let fail = true;
+  mockIPC((cmd) => {
+    if (cmd === "timetable") {
+      const offline = { kind: "offline", message: "沒有網路連線" };
+      return fail ? Promise.reject(offline) : week;
+    }
+    return cmd === "route" ? route : [];
+  });
+  show();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
+  fail = false;
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  const row = screen.getByRole("button", { name: /時刻表/ });
+  expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+});
+
+test("立即更新 asks again for a timetable that failed to load", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  let offline = true;
+  let routeDown = false;
+  mockIPC((cmd) => {
+    const failure = { kind: "offline", message: "沒有網路連線" };
+    if (cmd === "timetable") return offline ? Promise.reject(failure) : week;
+    if (cmd !== "route") return [];
+    return routeDown ? Promise.reject(failure) : route;
+  });
+  show();
+  await vi.advanceTimersByTimeAsync(0);
+  routeDown = true;
+  await vi.advanceTimersByTimeAsync(61_000);
+  expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
+  offline = false;
+  routeDown = false;
+
+  await fireEvent.click(screen.getByRole("button", { name: /立即更新$/ }));
+  await vi.advanceTimersByTimeAsync(0);
+
+  const row = screen.getByRole("button", { name: /時刻表/ });
+  expect(row.textContent).toContain("今天 首班 05:25 · 末班 22:30");
+});
+
 test("tapping the times opens the timetable of the shown Direction", async () => {
   const ontimetable = vi.fn();
   render(RouteView, {
