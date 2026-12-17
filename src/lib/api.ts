@@ -82,6 +82,10 @@ export function routes(priority: Priority): Promise<ListedRoute[]> {
   return invoke<ListedRoute[]>("routes", { priority });
 }
 
+export function unlistedRoutes(groups: RouteGroup[]): Promise<RouteGroup[]> {
+  return invoke<RouteGroup[]>("unlisted_routes", { groups });
+}
+
 export function favorites(): Promise<Favorites> {
   return invoke<Favorites>("favorites");
 }
