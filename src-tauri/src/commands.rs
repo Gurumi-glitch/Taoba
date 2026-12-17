@@ -3851,27 +3851,47 @@ mod tests {
         assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
     }
 
-    #[tokio::test]
-    async fn checking_route_favorites_does_not_hold_back_the_favorites_refresh() {
-        let dir = TempDir::new().unwrap();
-        let rig = Rig::new(&dir, &many_favorites(1, 1, 1)).await;
-        let check = async {
-            unlisted_on_favorites(&rig.app, &["LHY34201"])
-                .await
-                .unwrap();
-        };
-        let times = async {
-            run_times(&rig.app).await.unwrap();
+    async fn check_route_favorites(rig: &Rig) {
+        unlisted_on_favorites(&rig.app, &["LHY34201"])
+            .await
+            .unwrap();
+    }
+
+    async fn show_favorite_times_for_80_s(rig: &Rig) {
+        run_times(&rig.app).await.unwrap();
+        for _ in 0..4 {
             rig.clock.sleep_s(20).await;
             let app = &rig.app;
             favorite_times(app.state(), app.state(), app.state(), POLL)
                 .await
                 .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_route_favorites_check_after_the_first_times_delays_no_favorites_refresh() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(1, 1, 1)).await;
+        let times = show_favorite_times_for_80_s(&rig);
+
+        side_by_side(&rig.clock, times, check_route_favorites(&rig)).await;
+
+        assert_eq!(rig.times_at(FAV_TIMES, None), [0, 20, 40, 60, 80]);
+    }
+
+    #[tokio::test]
+    async fn a_route_favorites_check_ahead_of_the_times_delays_one_refresh_by_up_to_40_s() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(1, 1, 1)).await;
+        let times = async {
+            rig.clock.sleep_s(1).await;
+            show_favorite_times_for_80_s(&rig).await;
         };
 
-        side_by_side(&rig.clock, times, check).await;
+        side_by_side(&rig.clock, check_route_favorites(&rig), times).await;
 
-        assert_eq!(rig.times_at(FAV_TIMES, None), [0, 20]);
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [0, 0, 0, 0, 60, 60]);
+        assert_eq!(rig.times_at(FAV_TIMES, None), [1, 60, 80, 100, 120]);
     }
 
     #[tokio::test]
