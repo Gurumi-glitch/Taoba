@@ -380,4 +380,20 @@ mod tests {
         assert_eq!(listed.revision, 1);
         assert_eq!(listed.routes, [route_2003()]);
     }
+
+    #[tokio::test]
+    async fn a_first_save_syncs_the_directory_holding_the_data_directory_it_made() {
+        let root = TempDir::new().unwrap();
+        let data = root.path().join("data");
+        let store = Store::new(&data);
+
+        store.add_route(route_2003()).await.unwrap();
+
+        let steps = device_cache::steps::taken_in(root.path());
+        let synced: Vec<&Step> = steps
+            .iter()
+            .filter(|step| matches!(step, Step::Synced(path) if !path.starts_with(&data)))
+            .collect();
+        assert_eq!(synced, [&Step::Synced(root.path().to_owned())], "{steps:?}");
+    }
 }

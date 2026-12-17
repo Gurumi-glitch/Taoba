@@ -105,6 +105,7 @@ pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 pub fn replace_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    path.parent().map_or(Ok(()), create_directories_durably)?;
     swap_in(path, |temp| {
         let mut file = File::create(temp)?;
         file.write_all(bytes)?;
@@ -117,6 +118,12 @@ pub fn replace_durably(path: &Path, bytes: &[u8]) -> io::Result<()> {
         );
     }
     Ok(())
+}
+
+fn create_directories_durably(dir: &Path) -> io::Result<()> {
+    let missing: Vec<&Path> = dir.ancestors().take_while(|d| !d.exists()).collect();
+    std::fs::create_dir_all(dir)?;
+    missing.into_iter().rev().try_for_each(sync_directory_of)
 }
 
 fn swap_in(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
