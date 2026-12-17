@@ -37,6 +37,11 @@ The README names `EMAP16` as data the MIT License does not cover.
 
 ## Rollback
 
-Drop the `nlsc-detail` source and layer, and cap the Map at z15 or z16. The
-open layer stays drawn under `EMAP16` at every zoom, so the Map shows upscaled
-z15 while `EMAP16` tiles load or if NLSC refuses them.
+Drop the `nlsc-detail` source and layer, and cap the Map at z15 or z16. Also
+lift the `nlsc` layer's `maxzoom` (`NLSC_DETAIL_LAYER_MIN_ZOOM`, map zoom 14.5)
+in `src/lib/MapView.svelte`, and change the test in
+`src/lib/MapView.svelte.test.ts` that pins it. Dropping the detail layer alone
+leaves the Map with no basemap above map zoom 14.5. Since `d072be9` the open
+layer hides where the detail layer starts, so it loads no tiles nobody sees.
+So today the Map also shows no basemap above map zoom 14.5 while `EMAP16`
+tiles load or if NLSC refuses them.
