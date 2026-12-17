@@ -17,17 +17,17 @@
 </script>
 
 <script lang="ts">
-  import { commandErrorOf, route, timetable } from "./api";
+  import { untrack } from "svelte";
+  import { route, timetable } from "./api";
   import type { Route, RouteStop, Timetable, Vehicle } from "./bindings/ipc";
   import BusIcon from "./BusIcon.svelte";
   import CheckNotes from "./CheckNotes.svelte";
   import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
-  import { liveRouteMap } from "./liveRouteMap.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
-  import type { RouteMap } from "./routeMap";
+  import { pollCommand, type Poller } from "./poll";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -47,8 +47,7 @@
 
   let {
     target,
-    shown = $bindable(null),
-    map = $bindable(null),
+    live,
     picked = null,
     onstop = () => {},
     ontimetable = () => {},
@@ -56,8 +55,7 @@
     onwait = () => {},
   }: {
     target: Omit<RouteTarget, "backTo">;
-    shown?: Route | null;
-    map?: RouteMap | null;
+    live: LiveAnswer<Route>;
     picked?: StopId | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
@@ -65,37 +63,45 @@
     onwait?: (next: Wait, shown: Kept<Route>) => void;
   } = $props();
 
-  const live = new LiveAnswer<Route>();
   const group = $derived(target.routeGroup);
 
   $effect(() =>
     live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
   );
 
-  $effect(() => {
-    shown = live.answer;
-  });
-
   let week = $state<
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
   >({ kind: "loading" });
 
+  let timetablePoller: Poller | undefined;
+
   $effect(() => {
-    let current = true;
+    const asked = group;
     week = { kind: "loading" };
-    timetable({ group, date: taipeiDate(Date.now()) }).then(
-      (found) => {
-        if (current) week = { kind: "found", timetable: found };
-      },
-      (err: unknown) => {
-        if (current)
-          week = { kind: "failed", message: commandErrorOf(err).message };
-      },
-    );
-    return () => {
-      current = false;
+    let kept: { date: string; timetable: Timetable } | null = null;
+    const ofToday = async () => {
+      const date = taipeiDate(Date.now());
+      if (kept?.date === date) return kept;
+      return { date, timetable: await timetable({ group: asked, date }) };
     };
+    const poller = untrack(() =>
+      pollCommand(ofToday, ROUTE_REFRESH_MS, {
+        answer: (found) => {
+          if (found === kept) return;
+          kept = found;
+          week = { kind: "found", timetable: found.timetable };
+        },
+        error: (err) => (week = { kind: "failed", message: err.message }),
+      }),
+    );
+    timetablePoller = poller;
+    return poller.stop;
   });
+
+  function refresh(): void {
+    live.retry();
+    timetablePoller?.now();
+  }
 
   const direction = $derived(live.answer && directionOf(live.answer, target));
 
@@ -115,18 +121,6 @@
     const { destination } = direction;
     ontimetable({ days: times.days, origin, destination });
   }
-
-  const drawn = liveRouteMap(() => ({
-    group,
-    direction: direction ?? null,
-    here: target.fromStop,
-    vehicles: direction?.vehicles ?? [],
-    elapsedS: live.elapsedS,
-  }));
-
-  $effect(() => {
-    map = drawn.current;
-  });
 
   type StopItem = {
     kind: "stop";
@@ -213,7 +207,7 @@
       now={now()}
       error={live.error}
       loading={live.loading}
-      onretry={() => live.retry()}
+      onretry={refresh}
     />
   {/if}
   {#if live.answer && direction}
