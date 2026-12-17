@@ -20,7 +20,7 @@ export function poll(
     isLatest: () => boolean,
     failureOf: (err: unknown) => CommandError,
   ) => Promise<FailureKind | null>,
-  intervalMs: number,
+  intervalMs: number | null,
 ): Poller {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let latest = 0;
@@ -54,7 +54,11 @@ export function poll(
     if (!isLatest()) return;
     inFlight = false;
     record(failure);
-    if (document.visibilityState === "visible") schedule();
+    if (failure === null && intervalMs === null) {
+      stop();
+    } else if (document.visibilityState === "visible") {
+      schedule();
+    }
   }
 
   function record(failure: FailureKind | null): void {
@@ -72,7 +76,7 @@ export function poll(
       failures === 0
         ? intervalMs
         : RETRY_WAITS_MS[Math.min(failures, RETRY_WAITS_MS.length) - 1];
-    timer = setTimeout(run, wait, "poll");
+    if (wait !== null) timer = setTimeout(run, wait, "poll");
   }
 
   function onVisibilityChange(): void {
@@ -81,6 +85,12 @@ export function poll(
     } else if (!halted && !inFlight) {
       void run("tap");
     }
+  }
+
+  function stop(): void {
+    document.removeEventListener("visibilitychange", onVisibilityChange);
+    clearTimeout(timer);
+    stopped = true;
   }
 
   document.addEventListener("visibilitychange", onVisibilityChange);
@@ -92,18 +102,34 @@ export function poll(
       failures = 0;
       void run("tap");
     },
-    stop: () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      clearTimeout(timer);
-      stopped = true;
-    },
+    stop,
   };
 }
+
+type Answered<T> = {
+  answer: (answer: T) => void;
+  error: (err: CommandError) => void;
+};
 
 export function pollCommand<T>(
   command: (priority: Priority) => Promise<T>,
   intervalMs: number,
-  on: { answer: (answer: T) => void; error: (err: CommandError) => void },
+  on: Answered<T>,
+): Poller {
+  return askCommand(command, intervalMs, on);
+}
+
+export function fetchCommand<T>(
+  command: (priority: Priority) => Promise<T>,
+  on: Answered<T>,
+): Poller {
+  return askCommand(command, null, on);
+}
+
+function askCommand<T>(
+  command: (priority: Priority) => Promise<T>,
+  intervalMs: number | null,
+  on: Answered<T>,
 ): Poller {
   return poll(async (priority, isLatest, failureOf) => {
     try {

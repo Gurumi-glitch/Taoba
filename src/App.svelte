@@ -625,11 +625,15 @@
   });
 
   $effect(() => {
-    if (routeList) untrack(() => listedRoutes.load(() => routes("tap")));
+    if (!routeList) return;
+    untrack(() => listedRoutes.load(routes));
+    return () => listedRoutes.stop();
   });
 
   $effect(() => {
-    if (searchOpen) untrack(() => listedStations.load(stations));
+    if (!searchOpen) return;
+    untrack(() => listedStations.load(stations));
+    return () => listedStations.stop();
   });
 
   $effect(() => {

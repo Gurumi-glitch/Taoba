@@ -1387,6 +1387,24 @@ test("an unexpected route list failure in search shows the app failure message",
   expect(await screen.findByText("這個 app 出錯了，無法更新")).toBeTruthy();
 });
 
+test("search asks a failed route list again while it stays open, and stops once it loads", async () => {
+  vi.useFakeTimers();
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  const box = screen.getByRole("searchbox", { name: "搜尋路線或站名" });
+  await fireEvent.input(box, { target: { value: "T1" } });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(screen.getByText("沒有網路連線")).toBeTruthy();
+
+  routesFailure = null;
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(screen.getByRole("button", { name: /^T105/ })).toBeTruthy();
+  const asked = asks("routes").length;
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(asks("routes").length).toBe(asked);
+});
+
 test("picking a route opens the route view, and back returns to the results", async () => {
   render(App);
   await searchFor("T1");

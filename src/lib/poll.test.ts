@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { isCommandError } from "./api";
 import type { CommandError, FailureKind, Priority } from "./bindings/ipc";
 import { deferred } from "./deferred";
-import { poll, pollCommand } from "./poll";
+import { fetchCommand, poll, pollCommand } from "./poll";
 
 let logged: unknown[] = [];
 
@@ -257,6 +257,22 @@ test("pollCommand shows an error for any rejection and keeps refreshing", async 
   expect(await callsAfter(command, 20)).toBe(1);
   expect(errors).toHaveLength(2);
   poller.stop();
+});
+
+test("fetchCommand retries a failure, then asks no more once answered", async () => {
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  const replies = [() => Promise.reject(offline), async () => "list"];
+  const command = vi.fn(() => (replies.shift() ?? (async () => "again"))());
+  const answers: string[] = [];
+  fetchCommand(command, { answer: (a) => answers.push(a), error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(command).toHaveBeenCalledTimes(2);
+  expect(answers).toEqual(["list"]);
+  showPage("hidden");
+  showPage("visible");
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(command).toHaveBeenCalledTimes(2);
 });
 
 test("logs an unexpected rejection once per failure streak", async () => {
