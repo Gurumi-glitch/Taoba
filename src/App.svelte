@@ -13,12 +13,14 @@
     answeredAtMs,
     nearby,
     route as fetchRoute,
+    routes,
     stations,
   } from "./lib/api";
   import type {
     CommandError,
     DirectionKey,
     FailureKind,
+    ListedRoute,
     ListedStation,
     Nearby,
     Point,
@@ -45,8 +47,9 @@
     type Theme,
   } from "./lib/MapView.svelte";
   import { SavedFavorites, type Notice } from "./lib/favorites.svelte";
+  import { Listed } from "./lib/listed.svelte";
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
-  import { liveRouteMap } from "./lib/liveRouteMap.svelte";
+  import { drawnRoute, liveRouteMap } from "./lib/liveRouteMap.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
@@ -103,8 +106,7 @@
   let stationUpdatedAt = $state(0);
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
-  let routeShown = $state.raw<Route | null>(null);
-  let routeMap = $state.raw<RouteMap | null>(null);
+  let routeLive = $state.raw(new LiveAnswer<Route>());
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
   const layout: Layout = $derived(
@@ -138,6 +140,9 @@
   let openStation: StopId | null = $state(null);
   let keptStations: ListedStation[] = $state([]);
   let query = $state("");
+  const listedRoutes = new Listed<ListedRoute>();
+  const listedStations = new Listed<ListedStation>();
+  let routeNoQuery = $state("");
   let searchInput = $state<HTMLInputElement>();
   type Search = { picked: boolean };
   type Tool =
@@ -178,6 +183,9 @@
       elapsedS: waitLive.elapsedS,
     };
   });
+  const routeMap = liveRouteMap(() =>
+    route ? drawnRoute({ target: route, live: routeLive }) : null,
+  );
   const saved = new SavedFavorites(() => route?.routeGroup ?? null);
   const tabName = $derived(TAB_NAMES[tab ?? "nearby"]);
 
@@ -333,7 +341,7 @@
     rememberRoute(target.routeGroup);
     cover("route");
     route = target;
-    routeShown = null;
+    routeLive = new LiveAnswer<Route>();
     leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
@@ -359,8 +367,6 @@
   function clearRoute(): void {
     leave("timetable");
     route = null;
-    routeShown = null;
-    routeMap = null;
     leave("pickedStop");
   }
 
@@ -532,6 +538,7 @@
   function showTab(next: Tab): void {
     sheetStop = unders[0]?.under.sheet ?? sheetStop;
     tab = next;
+    routeNoQuery = "";
     for (const screen of SCREEN_NAMES) leave(screen);
     const list = scroller();
     if (list) list.scrollTop = 0;
@@ -611,6 +618,19 @@
       document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 
+  const routesShown = $derived(
+    searching !== null || (tab === "wait" && wait === null),
+  );
+  const searchOpen = $derived(searching !== null);
+
+  $effect(() => {
+    if (routesShown) untrack(() => listedRoutes.load(() => routes("tap")));
+  });
+
+  $effect(() => {
+    if (searchOpen) untrack(() => listedStations.load(stations));
+  });
+
   $effect(() => {
     stations().then(
       (all) => (keptStations = all),
@@ -640,6 +660,13 @@
     if (route || waitShown) return { kind: "route" };
     if (openStation !== null) return { kind: "station", station };
     return { kind: "none" };
+  });
+
+  const rowBusSourceShown = $derived(toolContent === null);
+  const mapRoute = $derived.by(() => {
+    if (route) return routeMap.current;
+    if (waitShown) return waitMap.current;
+    return rowBusSourceShown ? rowBus : null;
   });
 
   const sheetLabel = $derived.by(() => {
@@ -799,7 +826,7 @@
   {#if route}
     {@const target = route}
     <RouteHead
-      route={routeShown}
+      route={routeLive.answer}
       target={route}
       onselect={showDirection}
       {layout}
@@ -823,6 +850,8 @@
 
 {#snippet searchContent()}
   <SearchResults
+    routes={listedRoutes}
+    stations={listedStations}
     {query}
     onroute={(listed) => openFromSearch(() => openListedRoute(listed))}
     onstation={(id) => openFromSearch(() => openStationAt(id))}
@@ -903,8 +932,7 @@
     {@render notice(saved.noticeAt("routeView"))}
     <RouteView
       target={route}
-      bind:shown={routeShown}
-      bind:map={routeMap}
+      live={routeLive}
       picked={pickedStop?.stopId ?? null}
       onstop={pickStop}
       ontimetable={openTimetable}
@@ -964,7 +992,12 @@
         />
       {/if}
     {:else if openStation === null && tab === "wait"}
-      <RoutePills saved={savedGroups} onroute={openListedRoute} />
+      <RoutePills
+        routes={listedRoutes}
+        bind:query={routeNoQuery}
+        saved={savedGroups}
+        onroute={openListedRoute}
+      />
     {:else if openStation === null}
       <SkeletonRows />
     {:else}
@@ -1021,7 +1054,7 @@
         onlocate={goToRider}
         onsearch={offerSearchArea ? searchArea : undefined}
         onreport={tool.kind === "report" ? undefined : openReport}
-        route={route ? routeMap : waitShown ? waitMap.current : rowBus}
+        route={mapRoute}
         open={opened}
         picked={pickedStop}
       />

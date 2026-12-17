@@ -24,10 +24,8 @@
   import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
-  import { liveRouteMap } from "./liveRouteMap.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
-  import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -47,8 +45,7 @@
 
   let {
     target,
-    shown = $bindable(null),
-    map = $bindable(null),
+    live,
     picked = null,
     onstop = () => {},
     ontimetable = () => {},
@@ -56,8 +53,7 @@
     onwait = () => {},
   }: {
     target: Omit<RouteTarget, "backTo">;
-    shown?: Route | null;
-    map?: RouteMap | null;
+    live: LiveAnswer<Route>;
     picked?: StopId | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
@@ -65,16 +61,11 @@
     onwait?: (next: Wait, shown: Kept<Route>) => void;
   } = $props();
 
-  const live = new LiveAnswer<Route>();
   const group = $derived(target.routeGroup);
 
   $effect(() =>
     live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
   );
-
-  $effect(() => {
-    shown = live.answer;
-  });
 
   let week = $state<
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
@@ -115,18 +106,6 @@
     const { destination } = direction;
     ontimetable({ days: times.days, origin, destination });
   }
-
-  const drawn = liveRouteMap(() => ({
-    group,
-    direction: direction ?? null,
-    here: target.fromStop,
-    vehicles: direction?.vehicles ?? [],
-    elapsedS: live.elapsedS,
-  }));
-
-  $effect(() => {
-    map = drawn.current;
-  });
 
   type StopItem = {
     kind: "stop";

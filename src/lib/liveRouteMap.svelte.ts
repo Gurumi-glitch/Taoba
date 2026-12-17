@@ -1,13 +1,16 @@
 import { routeLine } from "./api";
 import type {
   Direction,
+  Route,
   RouteGroup,
   RouteLine,
   StopId,
   Vehicle,
 } from "./bindings/ipc";
-import { directionKey } from "./direction";
+import { directionKey, directionOf } from "./direction";
+import type { LiveAnswer } from "./liveAnswer.svelte";
 import { routeBuses, routeShape, type MapBus, type RouteMap } from "./routeMap";
+import type { RouteTarget } from "./RouteView.svelte";
 
 export type DrawnRoute = {
   group: RouteGroup;
@@ -16,6 +19,25 @@ export type DrawnRoute = {
   vehicles: Vehicle[];
   elapsedS: number;
 };
+
+export function drawnRoute({
+  target,
+  live,
+}: {
+  target: Omit<RouteTarget, "backTo">;
+  live: LiveAnswer<Route>;
+}): DrawnRoute {
+  const direction = live.answer
+    ? (directionOf(live.answer, target) ?? null)
+    : null;
+  return {
+    group: target.routeGroup,
+    direction,
+    here: target.fromStop,
+    vehicles: direction?.vehicles ?? [],
+    elapsedS: live.elapsedS,
+  };
+}
 
 type Frame = Pick<RouteMap, "bounds" | "closer"> & { key: string };
 

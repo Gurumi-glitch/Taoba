@@ -12,8 +12,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
 import { deferred } from "./lib/deferred";
+import { fakeGpu, maps } from "./lib/fakeMap";
 import { T105_AT_13209, T105_ROUTE_FAVORITE } from "./lib/favoriteFixtures";
 import { taipeiDate } from "./lib/timetable";
+vi.mock("maplibre-gl", async (original) =>
+  (await import("./lib/fakeMap")).fakeMaplibre(original),
+);
+
 import type {
   CommandError,
   Eta,
@@ -413,6 +418,7 @@ beforeEach(() => {
     },
   });
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  fakeGpu.missing = true;
   osScheme(false);
   delete document.documentElement.dataset.theme;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -2301,6 +2307,136 @@ test("back restores the sheet and scroll of the screen under it", async () => {
   await screen.findByRole("link", { name: /大林延平路口/ });
   await waitFor(() => expect(list.scrollTop).toBe(200));
   expect(sheet.style.height).toBe("var(--sheet-full)");
+});
+
+function sheetContent(region: string): HTMLElement {
+  const list = screen
+    .getByRole("region", { name: region })
+    .querySelector<HTMLElement>(".content");
+  if (!list) throw new Error("no sheet content");
+  return list;
+}
+
+function clampScrollLike(list: HTMLElement, laidOut: () => boolean): void {
+  let top = 0;
+  Object.defineProperty(list, "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: (v: number) => (top = laidOut() ? v : 0),
+  });
+}
+
+test("back to a Route page from its timetable keeps the Stops' scroll", async () => {
+  render(App);
+  await openT105();
+  const list = sheetContent("路線 T105");
+  await screen.findByRole("region", { name: "我這站" });
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("region", { name: "我這站" }),
+  );
+  list.scrollTop = 200;
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("region", { name: "時刻表" });
+  routeGate = new Promise(() => {});
+
+  await pressEsc();
+
+  await screen.findByRole("region", { name: "我這站" });
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("back to 候車's route list keeps its scroll and its 路線號碼 filter", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  await screen.findByRole("group", { name: "全部路線" });
+  const list = sheetContent("候車");
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("group", { name: "全部路線" }),
+  );
+  const box = screen.getByRole("searchbox", { name: "路線號碼" });
+  await fireEvent.input(box, { target: { value: "T" } });
+  list.scrollTop = 200;
+  await fireEvent.click(
+    within(await screen.findByRole("group", { name: "全部路線" })).getByRole(
+      "button",
+      { name: "T105" },
+    ),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  routeGate = new Promise(() => {});
+
+  await pressEsc();
+
+  expect(await pillsIn("全部路線")).toEqual(["T105"]);
+  expect(
+    screen.getByRole<HTMLInputElement>("searchbox", { name: "路線號碼" }).value,
+  ).toBe("T");
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("back to search results shows them at once, with no new list request", async () => {
+  render(App);
+  await searchFor("T1");
+  const list = sheetContent("搜尋");
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("list", { name: "搜尋結果" }),
+  );
+  list.scrollTop = 200;
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  routeGate = new Promise(() => {});
+  const listsAsked = asks("routes").length + asks("stations").length;
+
+  await pressEsc();
+
+  expect(screen.getByRole("button", { name: /^T105/ })).toBeTruthy();
+  expect(asks("routes").length + asks("stations").length).toBe(listsAsked);
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("on the desktop, the map's route chips still age under the timetable", async () => {
+  fakeGpu.missing = false;
+  window.innerWidth = 1280;
+  const [shown] = ROUTE_T105.directions;
+  if (!shown) throw new Error("no direction");
+  const bus: Vehicle = {
+    plate: "EAL-2518",
+    position: { lat: 24.990577, lon: 121.313636 },
+    gpsTime: "2026-12-10T08:40:07Z",
+    positionAgeS: 2,
+    afterStop: 0,
+    speedKmh: 0,
+    accessible: false,
+  };
+  routeAnswer = { ...ROUTE_T105, directions: [{ ...shown, vehicles: [bus] }] };
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  maps.at(-1)?.loadStyle();
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
+  await vi.advanceTimersByTimeAsync(0);
+  const chip = (): Element | null =>
+    document.querySelector(".mapbox .tb-bus.chip");
+  expect(chip()?.classList.contains("is-old")).toBe(false);
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  routeGate = new Promise(() => {});
+  await vi.advanceTimersByTimeAsync(61_000);
+
+  expect(screen.getByRole("heading", { name: "時刻表" })).toBeTruthy();
+  expect(chip()?.classList.contains("is-old")).toBe(true);
 });
 
 test("back closes an open Evidence panel before its Station", async () => {

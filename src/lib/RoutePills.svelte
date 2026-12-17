@@ -1,14 +1,18 @@
 <script lang="ts">
-  import { commandErrorOf, routes } from "./api";
   import type { ListedRoute, RouteGroup } from "./bindings/ipc";
+  import type { Listed } from "./listed.svelte";
   import { recentRoutes } from "./recent";
   import { byNumber, folded } from "./routeNumbers";
   import SkeletonRows from "./SkeletonRows.svelte";
 
   let {
+    routes,
+    query = $bindable(""),
     saved,
     onroute,
   }: {
+    routes: Listed<ListedRoute>;
+    query?: string;
     saved: RouteGroup[];
     onroute: (route: ListedRoute) => void;
   } = $props();
@@ -16,16 +20,8 @@
   const HINT = "還沒有在等的車：選一條路線，再選站牌。";
 
   const recent = recentRoutes();
-  let allRoutes = $state<ListedRoute[] | null>(null);
-  let error = $state<string | null>(null);
-  let query = $state("");
-
-  $effect(() => {
-    routes("tap").then(
-      (r) => (allRoutes = r),
-      (err: unknown) => (error = commandErrorOf(err).message),
-    );
-  });
+  const allRoutes = $derived(routes.list);
+  const error = $derived(routes.error);
 
   const typed = $derived(folded(query.trim()));
   const matching = $derived(
