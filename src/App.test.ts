@@ -1906,6 +1906,27 @@ test("a rider with only Route Favorites opens on 最愛 without asking for a loc
   expect(sent.some((s) => s.cmd.endsWith("get_current_position"))).toBe(false);
 });
 
+test("removing the last Station Favorite on 最愛 drops its Station while a Route Favorite stays", async () => {
+  saved = [T105_AT_13209];
+  savedRoutes = [T105_ROUTE_FAVORITE];
+  render(App);
+  await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ });
+  const rowStar = screen
+    .getAllByRole("button", { name: "從最愛移除 T105" })
+    .find((b) => b.closest(".saved-route") === null);
+  if (!rowStar) throw new Error("no Station row star");
+
+  await fireEvent.click(rowStar);
+
+  await waitFor(() => expect(asked("remove_favorite")).toBe(true));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+    ).toBeNull(),
+  );
+  expect(screen.getByText("點開看全線到站時間")).toBeTruthy();
+});
+
 test("a Route Favorite opens on 最愛 and its row opens the Route; back returns to 最愛", async () => {
   savedRoutes = [T105_ROUTE_FAVORITE];
   render(App);
