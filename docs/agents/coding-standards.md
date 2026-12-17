@@ -290,6 +290,21 @@ earlier Rust one. The reviewer checks the diff against this list.
   checks every asker needs, such as a parse or an item count, before keeping.
   Run a check only one asker needs, such as the Evidence panel's Stop lookup,
   after the cache answers, and never let it drop or decide what is kept.
+- A kept copy read as the site's word that something is gone: 最愛 judged a
+  Route Favorite lost from the 7-day route list search keeps. Use a kept copy
+  only to say a thing exists. Confirm "gone" with an answer fetched from the
+  site, keep that answer for a stated time, and test two visits within it.
+- An action's in-flight state kept in a component that can unmount while its
+  result lands in state that outlives it. 回報問題 offered 送出 again after a
+  reopen, and the late result hit the new form. Keep the action, its phase and
+  the data it sends in one owner beside that data, and refuse edits and a
+  second start while it runs. The `local/no-bindable-write-after-await` lint
+  catches only the `bind:` write.
+- A back that restores `scrollTop` onto a screen that refetches its rows when
+  it mounts again, so the browser clamps the offset to the skeleton's height.
+  Keep every list a back returns to in App, and test the restore with a
+  `scrollTop` stub that clamps while the rows are missing, since jsdom never
+  clamps.
 
 ## Performance
 
