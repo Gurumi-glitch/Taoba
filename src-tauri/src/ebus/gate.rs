@@ -106,7 +106,11 @@ impl<S: Sender> Gate<S> {
         read: impl FnOnce(Answer<Value>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let key = request.key();
-        let aboard = match self.asking.board(key.clone(), purpose, || self.kept(&key)) {
+        let asker = asker::current();
+        let aboard = match self
+            .asking
+            .board(key.clone(), purpose, asker, || self.kept(&key))
+        {
             ControlFlow::Break(kept) => return read(kept),
             ControlFlow::Continue(aboard) => aboard,
         };
@@ -114,8 +118,8 @@ impl<S: Sender> Gate<S> {
             self.session.raise(purpose);
         }
         let send = || async {
-            let wanted = || aboard.wanted();
-            match self.post_as(&aboard.flight.lead, request, wanted).await {
+            let wanting = Arc::clone(&aboard.flight);
+            match self.post_as(&aboard.flight.lead, request, wanting).await {
                 Err(Error::Left) => Err(Error::Left),
                 sent => Ok(sent),
             }
@@ -127,15 +131,15 @@ impl<S: Sender> Gate<S> {
     }
 
     pub async fn post(&self, purpose: Purpose, request: &Request) -> Result<Value, Error> {
-        let asker = asker::current();
-        let wanted = || !asker.has_left();
-        self.post_as(&Lead::new(purpose), request, wanted).await
+        self.post_as(&Lead::new(purpose), request, asker::current())
+            .await
     }
 
     pub async fn get(&self, purpose: Purpose, endpoint: &str) -> Result<Value, Error> {
         let asker = asker::current();
-        let wanted = || !asker.has_left();
-        self.budget.slot(&Lead::new(purpose), wanted).await?;
+        self.budget
+            .slot(&Lead::new(purpose), asker.as_ref())
+            .await?;
         tracing::debug!("{purpose:?} GET {endpoint}");
         self.sender.get(endpoint).await
     }
@@ -160,20 +164,21 @@ impl<S: Sender> Gate<S> {
         &self,
         lead: &Lead,
         request: &Request,
-        wanted: impl Fn() -> bool,
+        wanting: Arc<dyn Wanting>,
     ) -> Result<Value, Error> {
-        self.open_session(lead).await?;
+        self.open_session(lead, &wanting).await?;
         let session = self.sender.session();
         if let Reply::Body(body) = self
-            .send(lead, request, session.as_deref(), &wanted)
+            .send(lead, request, session.as_deref(), wanting.as_ref())
             .await?
         {
             return Ok(body);
         }
-        self.renew_session(lead, session.as_deref()).await?;
+        self.renew_session(lead, session.as_deref(), &wanting)
+            .await?;
         let renewed = self.sender.session();
         match self
-            .send(lead, request, renewed.as_deref(), &wanted)
+            .send(lead, request, renewed.as_deref(), wanting.as_ref())
             .await?
         {
             Reply::Body(body) => Ok(body),
@@ -189,24 +194,30 @@ impl<S: Sender> Gate<S> {
         lead: &Lead,
         request: &Request,
         session: Option<&str>,
-        wanted: &impl Fn() -> bool,
+        wanting: &dyn Wanting,
     ) -> Result<Reply, Error> {
-        self.budget.slot(lead, wanted).await?;
+        self.budget.slot(lead, wanting).await?;
         tracing::debug!("{:?} {request}", lead.purpose());
         self.sender.post(request, session).await
     }
 
-    async fn open_session(&self, lead: &Lead) -> Result<(), Error> {
+    async fn open_session(&self, lead: &Lead, wanting: &Arc<dyn Wanting>) -> Result<(), Error> {
         if self.sender.session().is_some() {
             return Ok(());
         }
-        self.renew_session(lead, None).await
+        self.renew_session(lead, None, wanting).await
     }
 
-    async fn renew_session(&self, lead: &Lead, expired: Option<&str>) -> Result<(), Error> {
+    async fn renew_session(
+        &self,
+        lead: &Lead,
+        expired: Option<&str>,
+        wanting: &Arc<dyn Wanting>,
+    ) -> Result<(), Error> {
         loop {
             let renewed = || (!self.session_is(expired)).then_some(());
-            let aboard = match self.session.board((), lead.purpose(), renewed) {
+            let asker = Arc::clone(wanting);
+            let aboard = match self.session.board((), lead.purpose(), asker, renewed) {
                 ControlFlow::Break(()) => return Ok(()),
                 ControlFlow::Continue(aboard) => aboard,
             };
@@ -214,8 +225,13 @@ impl<S: Sender> Gate<S> {
             if reload.refuses(lead) {
                 return Err(Error::Busy);
             }
-            let run = || self.lead_session_load(reload, expired);
-            let loaded = *reload.done.get_or_init(run).await;
+            let run = || async {
+                match self.lead_session_load(reload, expired).await {
+                    Err(Error::Left) => Err(Error::Left),
+                    loaded => Ok(loaded),
+                }
+            };
+            let loaded = *reload.done.get_or_try_init(run).await?;
             if !(lead.purpose().waits() && matches!(loaded, Err(Error::Busy))) {
                 return loaded;
             }
@@ -227,8 +243,16 @@ impl<S: Sender> Gate<S> {
         load: &Flight<()>,
         expired: Option<&str>,
     ) -> Result<(), Error> {
-        let still_expired = || Ok(self.session_is(expired));
-        self.budget.slot_while(&load.lead, still_expired).await?;
+        let needed = || {
+            if !self.session_is(expired) {
+                Ok(false)
+            } else if load.wanted() {
+                Ok(true)
+            } else {
+                Err(Error::Left)
+            }
+        };
+        self.budget.slot_while(&load.lead, needed).await?;
         let sending = Sending::start(&load.sending);
         if !self.session_is(expired) {
             sending.finish();
@@ -262,8 +286,14 @@ impl Budget {
         self.clock.now()
     }
 
-    async fn slot(&self, lead: &Lead, wanted: impl Fn() -> bool) -> Result<(), Error> {
-        let needed = || if wanted() { Ok(true) } else { Err(Error::Left) };
+    async fn slot(&self, lead: &Lead, wanting: &dyn Wanting) -> Result<(), Error> {
+        let needed = || {
+            if wanting.wanted() {
+                Ok(true)
+            } else {
+                Err(Error::Left)
+            }
+        };
         self.slot_while(lead, needed).await
     }
 
@@ -331,10 +361,27 @@ impl Lead {
     }
 }
 
+trait Wanting: Send + Sync {
+    fn wanted(&self) -> bool;
+}
+
+impl Wanting for Asker {
+    fn wanted(&self) -> bool {
+        !self.has_left()
+    }
+}
+
 struct Flight<T> {
     lead: Lead,
     sending: AtomicBool,
+    askers: Mutex<Vec<Arc<dyn Wanting>>>,
     done: tokio::sync::OnceCell<Result<T, Error>>,
+}
+
+impl<T: Send + Sync> Wanting for Flight<T> {
+    fn wanted(&self) -> bool {
+        self.askers().iter().any(|asker| asker.wanted())
+    }
 }
 
 impl<T> Flight<T> {
@@ -342,8 +389,25 @@ impl<T> Flight<T> {
         Arc::new(Flight {
             lead: Lead::new(purpose),
             sending: AtomicBool::new(false),
+            askers: Mutex::default(),
             done: tokio::sync::OnceCell::new(),
         })
+    }
+
+    fn askers(&self) -> MutexGuard<'_, Vec<Arc<dyn Wanting>>> {
+        self.askers.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn board(&self, asker: Arc<dyn Wanting>) {
+        self.askers().push(asker);
+    }
+
+    fn leave(&self, asker: &Arc<dyn Wanting>) -> bool {
+        let mut askers = self.askers();
+        if let Some(mine) = askers.iter().position(|a| Arc::ptr_eq(a, asker)) {
+            askers.swap_remove(mine);
+        }
+        askers.is_empty()
     }
 
     fn refuses(&self, asker: &Lead) -> bool {
@@ -373,12 +437,7 @@ impl Drop for Sending<'_> {
 }
 
 struct Flights<K, T> {
-    flying: Mutex<HashMap<K, Flying<T>>>,
-}
-
-struct Flying<T> {
-    flight: Arc<Flight<T>>,
-    askers: Vec<Arc<Asker>>,
+    flying: Mutex<HashMap<K, Arc<Flight<T>>>>,
 }
 
 impl<K, T> Default for Flights<K, T> {
@@ -394,40 +453,37 @@ impl<K: Eq + Hash + Clone, T> Flights<K, T> {
         &self,
         key: K,
         purpose: Purpose,
+        asker: Arc<dyn Wanting>,
         answered: impl FnOnce() -> Option<R>,
     ) -> ControlFlow<R, Aboard<'_, K, T>> {
         let mut flying = self.lock();
         if let Some(found) = answered() {
             return ControlFlow::Break(found);
         }
-        let asker = asker::current();
         let joined = flying.contains_key(&key);
-        let taken = flying
+        let flight = flying
             .entry(key.clone())
-            .and_modify(|taken| taken.flight.lead.raise(purpose))
-            .or_insert_with(|| Flying {
-                flight: Flight::new(purpose),
-                askers: Vec::new(),
-            });
-        taken.askers.push(Arc::clone(&asker));
+            .and_modify(|flight| flight.lead.raise(purpose))
+            .or_insert_with(|| Flight::new(purpose));
+        flight.board(Arc::clone(&asker));
         ControlFlow::Continue(Aboard {
             flights: self,
             key,
-            flight: Arc::clone(&taken.flight),
+            flight: Arc::clone(flight),
             asker,
             joined,
         })
     }
 
     fn raise(&self, purpose: Purpose) {
-        for taken in self.lock().values() {
-            taken.flight.lead.raise(purpose);
+        for flight in self.lock().values() {
+            flight.lead.raise(purpose);
         }
     }
 }
 
 impl<K: Eq + Hash, T> Flights<K, T> {
-    fn lock(&self) -> MutexGuard<'_, HashMap<K, Flying<T>>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<K, Arc<Flight<T>>>> {
         self.flying.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -436,37 +492,18 @@ struct Aboard<'a, K: Eq + Hash, T> {
     flights: &'a Flights<K, T>,
     key: K,
     flight: Arc<Flight<T>>,
-    asker: Arc<Asker>,
+    asker: Arc<dyn Wanting>,
     joined: bool,
-}
-
-impl<K: Eq + Hash, T> Aboard<'_, K, T> {
-    fn wanted(&self) -> bool {
-        let flying = self.flights.lock();
-        flying
-            .get(&self.key)
-            .filter(|taken| Arc::ptr_eq(&taken.flight, &self.flight))
-            .is_some_and(|taken| taken.askers.iter().any(|a| !a.has_left()))
-    }
 }
 
 impl<K: Eq + Hash, T> Drop for Aboard<'_, K, T> {
     fn drop(&mut self) {
         let mut flying = self.flights.lock();
-        let Some(taken) = flying
-            .get_mut(&self.key)
-            .filter(|taken| Arc::ptr_eq(&taken.flight, &self.flight))
-        else {
-            return;
-        };
-        if let Some(mine) = taken
-            .askers
-            .iter()
-            .position(|a| Arc::ptr_eq(a, &self.asker))
-        {
-            taken.askers.swap_remove(mine);
-        }
-        if taken.askers.is_empty() || self.flight.done.initialized() {
+        let all_left = self.flight.leave(&self.asker);
+        let ours = flying
+            .get(&self.key)
+            .is_some_and(|flight| Arc::ptr_eq(flight, &self.flight));
+        if ours && (all_left || self.flight.done.initialized()) {
             flying.remove(&self.key);
         }
     }

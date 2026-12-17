@@ -4272,6 +4272,42 @@ mod tests {
         assert_eq!(routes_sent(&rig)[0], [60]);
     }
 
+    async fn spend_7_of_the_minute(rig: &Rig) {
+        rig.read_routes(0..5).await;
+        assert_eq!(rig.busiest_minute(), 7);
+    }
+
+    async fn expire_the_session_for(rig: &Rig, group: &str) {
+        Mock::given(method("POST"))
+            .and(path(ROUTE_LIVE))
+            .and(body_json(route_body(group, false)))
+            .respond_with(ResponseTemplate::new(403))
+            .with_priority(1)
+            .up_to_n_times(1)
+            .mount(&rig.site)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_screen_left_while_its_session_reload_waits_sends_no_reload() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        expire_the_session_for(&rig, UNREAD_ROUTES[0]).await;
+        let poll_then_leave = async {
+            rig.clock.sleep_s(1).await;
+            let id = request_id();
+            let polled = poll_route(&rig, UNREAD_ROUTES[0], id);
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, id);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            polled.await.unwrap();
+        };
+
+        side_by_side(&rig.clock, spend_7_of_the_minute(&rig), poll_then_leave).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
+    }
+
     async fn launch_on_nearby(rig: &Rig) {
         let at = Point {
             lat: 24.99,
