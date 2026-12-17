@@ -19,6 +19,7 @@ import type {
 import golden from "../../src-tauri/golden/timetable_1.json";
 import { flushSync } from "svelte";
 import { LiveAnswer } from "./liveAnswer.svelte";
+import { LiveTimetable } from "./liveTimetable.svelte";
 import {
   drawnRoute,
   liveRouteMap,
@@ -93,7 +94,11 @@ const target = {
 
 function show(t: RouteTarget = target) {
   return render(RouteView, {
-    props: { target: t, live: new LiveAnswer<Route>() },
+    props: {
+      target: t,
+      live: new LiveAnswer<Route>(),
+      week: new LiveTimetable(),
+    },
   });
 }
 
@@ -204,7 +209,9 @@ test("opens on the Direction the rider tapped", async () => {
 
 test("fills the LiveAnswer it is given, which outlives the view", async () => {
   const live = new LiveAnswer<Route>();
-  const view = render(RouteView, { props: { target, live } });
+  const view = render(RouteView, {
+    props: { target, live, week: new LiveTimetable() },
+  });
   await screen.findByText("中原");
 
   view.unmount();
@@ -233,7 +240,11 @@ test("no Stop is marked when the route was not opened from a Stop", async () => 
 });
 
 test("switching Direction shows it without fetching the route again", async () => {
-  const props = $state({ target, live: new LiveAnswer<Route>() });
+  const props = $state({
+    target,
+    live: new LiveAnswer<Route>(),
+    week: new LiveTimetable(),
+  });
   const { container } = render(RouteView, { props });
   await screen.findByText("中原");
 
@@ -287,15 +298,15 @@ test("the way back's timetable is the shared one, timed at the way out's start",
     props: {
       target: { ...target, leg: "back" },
       live: new LiveAnswer<Route>(),
+      week: new LiveTimetable(),
       ontimetable,
     },
   });
 
   await fireEvent.click(await screen.findByRole("button", { name: /時刻表/ }));
 
-  const days = week.directions.find((d) => d.routeId === "LHY30101")?.days;
   expect(ontimetable).toHaveBeenCalledWith({
-    days,
+    routeId: "LHY30101",
     origin: "中原",
     destination: "中原",
   });
@@ -328,7 +339,9 @@ function mapsFrom(source: () => DrawnRoute | null): RouteMap[] {
 function showWithMap(shownTarget: RouteTarget): RouteMap[] {
   const live = new LiveAnswer<Route>();
   const handed = mapsFrom(() => drawnRoute({ target: shownTarget, live }));
-  render(RouteView, { props: { target: shownTarget, live } });
+  render(RouteView, {
+    props: { target: shownTarget, live, week: new LiveTimetable() },
+  });
   return handed;
 }
 
@@ -465,7 +478,12 @@ test("says updates failed after 60 s, and 立即更新 fetches at once", async (
 test("a Stop row has no star; tapping it picks that Stop", async () => {
   const onstop = vi.fn();
   render(RouteView, {
-    props: { target, live: new LiveAnswer<Route>(), onstop },
+    props: {
+      target,
+      live: new LiveAnswer<Route>(),
+      week: new LiveTimetable(),
+      onstop,
+    },
   });
 
   await fireEvent.click(
@@ -512,10 +530,7 @@ test("asks for the new day's timetable once Taipei passes midnight", async () =>
     }
     return cmd === "route" ? route : [];
   });
-  const ontimetable = vi.fn();
-  render(RouteView, {
-    props: { target, live: new LiveAnswer<Route>(), ontimetable },
-  });
+  show();
   await vi.advanceTimersByTimeAsync(0);
   const row = () => screen.getByRole("button", { name: /時刻表/ });
   expect(row().textContent).toContain("今天 首班 05:25 · 末班 22:30");
@@ -527,10 +542,6 @@ test("asks for the new day's timetable once Taipei passes midnight", async () =>
     { group: "LHY30101,LHY30102", date: "2026-12-13" },
   ]);
   expect(row().textContent).toContain("今天 首班 06:00 · 末班 21:00");
-  await fireEvent.click(row());
-  expect(ontimetable).toHaveBeenCalledWith(
-    expect.objectContaining({ days: sunday }),
-  );
 });
 
 test("a new day on the device's clock alone asks no new timetable", async () => {
@@ -659,15 +670,15 @@ test("tapping the times opens the timetable of the shown Direction", async () =>
     props: {
       target: { ...target, routeId: "LHY30102" },
       live: new LiveAnswer<Route>(),
+      week: new LiveTimetable(),
       ontimetable,
     },
   });
 
   await fireEvent.click(await screen.findByRole("button", { name: /時刻表/ }));
 
-  const days = week.directions.find((d) => d.routeId === "LHY30102")?.days;
   expect(ontimetable).toHaveBeenCalledWith({
-    days,
+    routeId: "LHY30102",
     origin: "桃園巨蛋",
     destination: "中壢分局",
   });

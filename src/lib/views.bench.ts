@@ -6,6 +6,7 @@ import station from "../../src-tauri/golden/station_13209.json";
 import timetable from "../../src-tauri/golden/timetable_1.json";
 import type { Route } from "./bindings/ipc";
 import { LiveAnswer } from "./liveAnswer.svelte";
+import { LiveTimetable } from "./liveTimetable.svelte";
 import RouteView from "./RouteView.svelte";
 import StationView from "./StationView.svelte";
 
@@ -31,7 +32,9 @@ async function showRoute(): Promise<void> {
     routeNo: route.number,
     backTo: station.name,
   };
-  render(RouteView, { props: { target, live: new LiveAnswer<Route>() } });
+  render(RouteView, {
+    props: { target, live: new LiveAnswer<Route>(), week: new LiveTimetable() },
+  });
   await screen.findAllByText(FIRST_STOP);
   cleanup();
   clearMocks();

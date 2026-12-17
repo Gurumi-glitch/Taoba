@@ -1,8 +1,8 @@
 <script lang="ts" module>
-  import type { TimetableDay } from "./bindings/ipc";
+  import type { RouteGroup, RouteId } from "./bindings/ipc";
 
   export type OpenedTimetable = {
-    days: TimetableDay[];
+    routeId: RouteId;
     origin: string;
     destination: string;
   };
@@ -11,18 +11,33 @@
 <script lang="ts">
   import { twoDigits } from "./EtaCell.svelte";
   import { now } from "./liveAnswer.svelte";
+  import type { LiveTimetable } from "./liveTimetable.svelte";
   import Segmented from "./Segmented.svelte";
   import {
     byHour,
     nextDeparture,
     noDepartures,
+    taipeiDate,
     taipeiMinuteOfDay,
   } from "./timetable";
 
   const DAY_NAMES = ["今天", "明天"];
   const WEEKDAY_NAMES = ["一", "二", "三", "四", "五", "六", "日"];
 
-  let { days, origin }: Pick<OpenedTimetable, "days" | "origin"> = $props();
+  let {
+    week,
+    group,
+    routeId,
+    origin,
+  }: Pick<OpenedTimetable, "routeId" | "origin"> & {
+    week: LiveTimetable;
+    group: RouteGroup;
+  } = $props();
+
+  $effect(() => week.start(group));
+
+  const today = $derived(taipeiDate(now()));
+  const days = $derived(week.daysFrom({ routeId, today }) ?? []);
 
   let shown = $state(0);
 

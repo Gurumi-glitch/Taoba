@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Timetable } from "./bindings/ipc";
 import golden from "../../src-tauri/golden/timetable_1.json";
+import { LiveTimetable } from "./liveTimetable.svelte";
 import TimetableView from "./TimetableView.svelte";
 
 const week: Timetable = golden;
@@ -16,11 +18,24 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
+  clearMocks();
   vi.useRealTimers();
 });
 
-function show(shown = days) {
-  render(TimetableView, { days: shown, origin: "中壢總站" });
+async function show(shown = days): Promise<void> {
+  const routeId = "LHY30101";
+  mockIPC((cmd) =>
+    cmd === "timetable" ? { directions: [{ routeId, days: shown }] } : [],
+  );
+  const week = new LiveTimetable();
+  render(TimetableView, {
+    week,
+    group: "LHY30101,LHY30102",
+    routeId,
+    origin: "中壢總站",
+  });
+  await screen.findByRole("radio", { name: /^今天/ });
 }
 
 function hourRow(hour: string): HTMLElement {
@@ -30,8 +45,8 @@ function hourRow(hour: string): HTMLElement {
   return row;
 }
 
-test("says the times are first-stop departures and counts them", () => {
-  show();
+test("says the times are first-stop departures and counts them", async () => {
+  await show();
 
   expect(
     screen.getByText(
@@ -40,8 +55,8 @@ test("says the times are first-stop departures and counts them", () => {
   ).toBeTruthy();
 });
 
-test("dims today's gone departures and marks the next one", () => {
-  show();
+test("dims today's gone departures and marks the next one", async () => {
+  await show();
 
   const eight = hourRow("08");
   const next = eight.querySelector("[aria-current]");
@@ -53,7 +68,7 @@ test("dims today's gone departures and marks the next one", () => {
 });
 
 test("tomorrow has nothing gone and no next mark", async () => {
-  show();
+  await show();
 
   const tomorrow = screen.getByRole("radio", { name: "明天（週日）" });
   await fireEvent.click(tomorrow);
@@ -63,8 +78,8 @@ test("tomorrow has nothing gone and no next mark", async () => {
   expect(document.querySelector("[aria-current]")).toBeNull();
 });
 
-test("a day without departures says so plainly", () => {
-  show([{ ...today, departures: [] }, tomorrow]);
+test("a day without departures says so plainly", async () => {
+  await show([{ ...today, departures: [] }, tomorrow]);
 
   expect(screen.getByText("今天沒有班次。")).toBeTruthy();
 });

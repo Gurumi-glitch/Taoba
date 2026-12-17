@@ -1,5 +1,5 @@
 import type { Clock } from "./bindings/ipc";
-import { MINUTES_PER_HOUR } from "./units";
+import { MINUTES_PER_HOUR, MS_PER_DAY } from "./units";
 
 const TAIPEI = "Asia/Taipei";
 
@@ -23,6 +23,10 @@ export function noDepartures(day: string): string {
 
 export function taipeiDate(ms: number): string {
   return dateInTaipei.format(ms);
+}
+
+export function daysBetween({ from, to }: { from: string; to: string }) {
+  return Math.round((Date.parse(to) - Date.parse(from)) / MS_PER_DAY);
 }
 
 export function taipeiMinuteOfDay(ms: number): number {
