@@ -353,8 +353,9 @@ pub async fn unlisted_routes(
     cache: tauri::State<'_, DeviceCache>,
     groups: Vec<RouteGroup>,
 ) -> Result<Vec<RouteGroup>, CommandError> {
-    let answers_every_group = |all: &Vec<ListedRoute>, age: Duration| {
-        age < KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR || unlisted(&groups, all).is_empty()
+    let answers_every_group = |all: &Vec<ListedRoute>, age: Option<Duration>| {
+        age.is_some_and(|age| age < KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR)
+            || unlisted(&groups, all).is_empty()
     };
     let fetch = ebus.all_routes(Purpose::CrossCheck);
     let all = cache
@@ -2108,7 +2109,13 @@ mod tests {
     }
 
     fn age_files_s(dir: &TempDir, seconds: u64) {
-        let then = std::time::SystemTime::now() - Duration::from_secs(seconds);
+        date_files(
+            dir,
+            std::time::SystemTime::now() - Duration::from_secs(seconds),
+        );
+    }
+
+    fn date_files(dir: &TempDir, then: std::time::SystemTime) {
         for entry in std::fs::read_dir(dir.path()).unwrap() {
             let file = std::fs::File::options()
                 .write(true)
@@ -2767,6 +2774,21 @@ mod tests {
             (Ok(vec![gone[0].to_owned()]), Ok(vec![gone[0].to_owned()]))
         );
         assert_eq!(class_requests(&site).await, 6);
+    }
+
+    #[tokio::test]
+    async fn a_kept_list_dated_in_the_future_is_not_the_sites_answer() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        date_files(
+            &dir,
+            std::time::SystemTime::now() + Duration::from_secs(3600),
+        );
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert_eq!(unlisted, Ok(vec![]));
     }
 
     #[tokio::test]

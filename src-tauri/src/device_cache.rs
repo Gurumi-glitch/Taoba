@@ -44,7 +44,7 @@ impl DeviceCache {
     pub async fn kept_if_or_fetch<T, E>(
         &self,
         name: &str,
-        usable: impl Fn(&T, Duration) -> bool,
+        usable: impl Fn(&T, Option<Duration>) -> bool,
         fetch: impl Future<Output = Result<T, E>>,
     ) -> Result<T, E>
     where
@@ -62,7 +62,7 @@ impl DeviceCache {
             .flatten()
             .filter(|k| usable(&k.value, k.age));
         let stale = match kept {
-            Some(k) if k.age <= KEPT_FILE_MAX_AGE => return Ok(k.value),
+            Some(k) if k.age.is_none_or(|age| age <= KEPT_FILE_MAX_AGE) => return Ok(k.value),
             stale => stale,
         };
         match fetch.await {
@@ -77,15 +77,13 @@ impl DeviceCache {
 
 struct KeptFile<T> {
     value: T,
-    age: Duration,
+    age: Option<Duration>,
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     let bytes = std::fs::read(path).ok()?;
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let age = SystemTime::now()
-        .duration_since(modified)
-        .unwrap_or_default();
+    let age = SystemTime::now().duration_since(modified).ok();
     match serde_json::from_slice(&bytes) {
         Ok(value) => Some(KeptFile { value, age }),
         Err(err) => {
