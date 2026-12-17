@@ -65,8 +65,11 @@ export function liveRouteMap(source: () => DrawnRoute | null): {
 
   let firstFrame: Frame | null = null;
   const shape = $derived.by(() => {
-    if (!direction) return null;
-    const key = directionKey(direction);
+    if (!direction) {
+      firstFrame = null;
+      return null;
+    }
+    const key = `${directionKey(direction)}@${here ?? ""}`;
     const next = routeShape({ direction, lines, here });
     if (firstFrame?.key !== key && next.bounds) {
       firstFrame = { key, bounds: next.bounds, closer: next.closer };

@@ -19,9 +19,13 @@ import type {
 import golden from "../../src-tauri/golden/timetable_1.json";
 import { flushSync } from "svelte";
 import { LiveAnswer } from "./liveAnswer.svelte";
-import { drawnRoute, liveRouteMap } from "./liveRouteMap.svelte";
+import {
+  drawnRoute,
+  liveRouteMap,
+  type DrawnRoute,
+} from "./liveRouteMap.svelte";
 import RouteView, { type RouteTarget } from "./RouteView.svelte";
-import type { RouteMap } from "./routeMap";
+import { routeShape, type RouteMap } from "./routeMap";
 
 const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
 
@@ -308,16 +312,21 @@ test("refreshes the route every 20 s", async () => {
   expect(routeCalls).toBe(2);
 });
 
-function showWithMap(shownTarget: RouteTarget): RouteMap[] {
-  const live = new LiveAnswer<Route>();
+function mapsFrom(source: () => DrawnRoute | null): RouteMap[] {
   const handed: RouteMap[] = [];
   const stop = $effect.root(() => {
-    const drawn = liveRouteMap(() => drawnRoute({ target: shownTarget, live }));
+    const drawn = liveRouteMap(source);
     $effect(() => {
       if (drawn.current) handed.push(drawn.current);
     });
   });
   onTestFinished(stop);
+  return handed;
+}
+
+function showWithMap(shownTarget: RouteTarget): RouteMap[] {
+  const live = new LiveAnswer<Route>();
+  const handed = mapsFrom(() => drawnRoute({ target: shownTarget, live }));
   render(RouteView, { props: { target: shownTarget, live } });
   return handed;
 }
@@ -360,6 +369,73 @@ test("the Map keeps the route's first frame while its buses move", async () => {
   const frames = handed.map((m) => JSON.stringify([m.bounds, m.closer]));
   expect(new Set(frames).size).toBe(1);
   expect(handed.at(-1)?.buses.map((b) => b.at.lon)).toEqual([121.2, 121.3]);
+});
+
+const spread: Direction = {
+  ...go,
+  stops: go.stops.map((s, i) => ({
+    ...s,
+    position: { lon: 121.2 + i / 100, lat: 24.9 },
+  })),
+  vehicles: [],
+};
+
+function drawnFrom(here: string, vehicles: Vehicle[] = []): DrawnRoute {
+  return {
+    group: target.routeGroup,
+    direction: { ...spread, vehicles },
+    here,
+    vehicles,
+    elapsedS: 0,
+  };
+}
+
+function frameAt(drawn: DrawnRoute): unknown {
+  if (!drawn.direction) throw new Error("no direction");
+  return routeShape({ direction: drawn.direction, lines: [], here: drawn.here })
+    .bounds;
+}
+
+test("the Map frames the new Stop when the same Direction reopens from another Stop", () => {
+  let drawn = $state<DrawnRoute | null>(drawnFrom("中原"));
+  const handed = mapsFrom(() => drawn);
+  flushSync();
+
+  drawn = null;
+  flushSync();
+  drawn = drawnFrom("日月光公司");
+  flushSync();
+
+  expect(handed.at(-1)?.bounds).toEqual(frameAt(drawnFrom("日月光公司")));
+});
+
+test("the Map frames the new Stop when the open Direction moves to another Stop", () => {
+  let drawn = $state<DrawnRoute | null>(drawnFrom("中原"));
+  const handed = mapsFrom(() => drawn);
+  flushSync();
+
+  drawn = drawnFrom("日月光公司");
+  flushSync();
+
+  expect(handed.at(-1)?.bounds).toEqual(frameAt(drawnFrom("日月光公司")));
+});
+
+test("the Map frames today's buses when a closed Route reopens from the same Stop", () => {
+  const at = (lon: number): Vehicle => ({
+    ...bus("EAL-0565", 10, 0),
+    position: { lon, lat: 24.95 },
+  });
+  let drawn = $state<DrawnRoute | null>(drawnFrom("日月光公司", [at(121.1)]));
+  const handed = mapsFrom(() => drawn);
+  flushSync();
+
+  drawn = null;
+  flushSync();
+  const reopened = drawnFrom("日月光公司", [at(121.15)]);
+  drawn = reopened;
+  flushSync();
+
+  expect(handed.at(-1)?.bounds).toEqual(frameAt(reopened));
 });
 
 test("says updates failed after 60 s, and 立即更新 fetches at once", async () => {
