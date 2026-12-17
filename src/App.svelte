@@ -905,6 +905,7 @@
       target={route}
       bind:shown={routeShown}
       bind:map={routeMap}
+      picked={pickedStop?.stopId ?? null}
       onstop={pickStop}
       ontimetable={openTimetable}
       {wait}
