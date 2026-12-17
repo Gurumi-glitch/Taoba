@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type {
@@ -137,7 +137,10 @@ beforeEach(() => {
     return undefined;
   });
 });
-afterEach(clearMocks);
+afterEach(() => {
+  cleanup();
+  clearMocks();
+});
 
 const NOWHERE: Rider = { kind: "none" };
 
@@ -319,6 +322,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
       direction: { routeId: "LHY30101" },
       stopId: "LHY30101-stop",
       priority: "tap",
+      id: expect.any(String),
     },
   ]);
   expect(seen.bus?.buses.map((b) => b.chip)).toEqual(["1 · EAL-0573"]);

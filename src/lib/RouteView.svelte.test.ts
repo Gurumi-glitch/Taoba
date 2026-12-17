@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import {
   afterEach,
@@ -120,6 +120,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  cleanup();
   clearMocks();
   vi.useRealTimers();
 });

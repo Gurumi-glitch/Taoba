@@ -309,6 +309,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
           reportModelMaxChars: 64,
         };
       case "log_warning":
+      case "cancel":
         return undefined;
       case "send_report":
         return reportGate.then(() => undefined);
@@ -387,7 +388,14 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
 }
 
 function asks(cmd: string): unknown[] {
-  return sent.filter((s) => s.cmd === cmd).map((s) => s.args);
+  return sent.filter((s) => s.cmd === cmd).map((s) => withoutRequestId(s.args));
+}
+
+function withoutRequestId(args: unknown): unknown {
+  if (typeof args !== "object" || args === null) return args;
+  return Object.fromEntries(
+    Object.entries(args).filter(([key]) => key !== "id"),
+  );
 }
 
 function asked(cmd: string): boolean {
@@ -1038,7 +1046,7 @@ test("tapping a row opens its Station, and back returns to 附近", async () => 
   expect(
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeTruthy();
-  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+  expect(asks("station")[0]).toEqual({
     stopId: "13209",
     priority: "tap",
   });
@@ -1261,7 +1269,7 @@ test("tapping a route number opens its route in the sheet, and back returns", as
   expect(
     await screen.findByRole("heading", { name: "往 桃園區公所" }),
   ).toBeTruthy();
-  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+  expect(asks("route")[0]).toEqual({
     group: "LHY10501",
     priority: "tap",
   });
@@ -1420,7 +1428,7 @@ test("picking a route opens the route view, and back returns to the results", as
   expect(
     await screen.findByRole("heading", { name: "往 桃園區公所" }),
   ).toBeTruthy();
-  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+  expect(asks("route")[0]).toEqual({
     group: "LHY10501",
     priority: "tap",
   });
@@ -1446,7 +1454,7 @@ test("picking a Station opens the Station view", async () => {
   expect(
     await screen.findByRole("heading", { name: "復興中正路口(桃園火車站)" }),
   ).toBeTruthy();
-  expect(sent.find((s) => s.cmd === "station")?.args).toEqual({
+  expect(asks("station")[0]).toEqual({
     stopId: "4856",
     priority: "tap",
   });
@@ -2896,7 +2904,7 @@ test("a 候車 pill opens that Route's page, and back returns to 候車", async 
   expect(
     await screen.findByRole("heading", { name: "往 桃園區公所" }),
   ).toBeTruthy();
-  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+  expect(asks("route")[0]).toEqual({
     group: "LHY10501",
     priority: "tap",
   });
@@ -3317,7 +3325,7 @@ test("the card refreshes every 20 s only while 候車 shows", async () => {
   render(App);
   await vi.advanceTimersByTimeAsync(0);
   expect(asks("route").length).toBe(1);
-  expect(sent.find((s) => s.cmd === "route")?.args).toEqual({
+  expect(asks("route")[0]).toEqual({
     group: "LHY10501",
     priority: "tap",
   });
@@ -3840,7 +3848,7 @@ test("tapping the status line refreshes the card", async () => {
   );
   await vi.advanceTimersByTimeAsync(0);
 
-  expect(sent.filter((s) => s.cmd === "route").at(-1)?.args).toEqual({
+  expect(asks("route").at(-1)).toEqual({
     group: "LHY30101,LHY30102",
     priority: "tap",
   });

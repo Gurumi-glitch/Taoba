@@ -8,6 +8,7 @@ mod favorites;
 #[cfg(test)]
 mod idle_connections;
 mod report;
+mod requests;
 mod timetables;
 mod trip_changes;
 
@@ -79,6 +80,7 @@ pub fn run() -> tauri::Result<()> {
             app.manage(checks::Checks::default());
             app.manage(trip_changes::TripChanges::default());
             app.manage(timetables::Timetables::default());
+            app.manage(requests::Requests::default());
             let cache_dir = app.path().app_cache_dir()?;
             let nlsc = nlsc_wmts()?;
             app.manage(basemap::Tiles::new(nlsc, &cache_dir)?);
@@ -98,6 +100,7 @@ pub fn run() -> tauri::Result<()> {
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::log_warning,
+            commands::cancel,
             commands::nearby,
             commands::station,
             commands::route,

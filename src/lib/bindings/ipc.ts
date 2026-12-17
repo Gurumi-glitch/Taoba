@@ -22,7 +22,7 @@ export type EtaRead = { hour: number, minute: number, eta: Eta, };
 
 export type Evidence = { check: Check, vehicle: BackingVehicle | null, history: Array<EtaRead>, ageS: number, };
 
-export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation" | "invalid";
+export type FailureKind = "offline" | "unavailable" | "formatChanged" | "unreadable" | "notSaved" | "notAtStation" | "invalid" | "cancelled";
 
 export type FavoriteDirection = { routeId: RouteId, leg?: Leg, stopId: StopId, letter: string | null, destination: string, };
 
@@ -59,6 +59,8 @@ export type PoleId = string;
 export type Priority = "tap" | "poll";
 
 export type ReportKind = "problem" | "suggestion";
+
+export type RequestId = string;
 
 export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
 

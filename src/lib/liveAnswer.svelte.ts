@@ -1,9 +1,9 @@
 import { untrack } from "svelte";
 import { createSubscriber } from "svelte/reactivity";
-import type { CommandError, Priority } from "./bindings/ipc";
+import type { CommandError } from "./bindings/ipc";
 import { answeredAtMs } from "./api";
 import { freshnessOf } from "./EtaCell.svelte";
-import { pollCommand, type Poller } from "./poll";
+import { pollCommand, type Command, type Poller } from "./poll";
 import { MS_PER_SECOND } from "./units";
 
 const tickEverySecond = createSubscriber((update) => {
@@ -53,14 +53,11 @@ export class LiveAnswer<T extends Answered> {
     return this.#inFlight > 0;
   }
 
-  start(
-    command: (priority: Priority) => Promise<T>,
-    intervalMs: number,
-  ): () => void {
-    const counted = async (priority: Priority): Promise<T> => {
+  start(command: Command<T>, intervalMs: number): () => void {
+    const counted: Command<T> = async (priority, left) => {
       this.#inFlight += 1;
       try {
-        return await command(priority);
+        return await command(priority, left);
       } finally {
         this.#inFlight -= 1;
       }

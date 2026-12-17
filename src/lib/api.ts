@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
 import type {
   AppInfo,
   CommandError,
@@ -13,6 +13,7 @@ import type {
   Point,
   Priority,
   ReportKind,
+  RequestId,
   Route,
   RouteFavorite,
   RouteGroup,
@@ -36,29 +37,62 @@ export function sendReport(report: {
   return invoke("send_report", report);
 }
 
-export function station(stopId: StopId, priority: Priority): Promise<Station> {
-  return invoke<Station>("station", { stopId, priority });
+async function invokeUntilLeft<T>(
+  command: string,
+  args: InvokeArgs,
+  left: AbortSignal,
+): Promise<T> {
+  const id: RequestId = crypto.randomUUID();
+  const cancel = () => void invoke("cancel", { id });
+  left.addEventListener("abort", cancel, { once: true });
+  try {
+    return await invoke<T>(command, { ...args, id });
+  } finally {
+    left.removeEventListener("abort", cancel);
+  }
 }
 
-export function nearby(at: Point, priority: Priority): Promise<Nearby> {
-  return invoke<Nearby>("nearby", { at, priority });
+export function station(
+  stopId: StopId,
+  priority: Priority,
+  left: AbortSignal,
+): Promise<Station> {
+  return invokeUntilLeft("station", { stopId, priority }, left);
 }
 
-export function route(group: RouteGroup, priority: Priority): Promise<Route> {
-  return invoke<Route>("route", { group, priority });
+export function nearby(
+  at: Point,
+  priority: Priority,
+  left: AbortSignal,
+): Promise<Nearby> {
+  return invokeUntilLeft("nearby", { at, priority }, left);
 }
 
-export function checkRoute(group: RouteGroup): Promise<Route> {
-  return invoke<Route>("check_route", { group });
+export function route(
+  group: RouteGroup,
+  priority: Priority,
+  left: AbortSignal,
+): Promise<Route> {
+  return invokeUntilLeft("route", { group, priority }, left);
 }
 
-export function evidence(target: {
-  group: RouteGroup;
-  direction: DirectionKey;
-  stopId: StopId;
-  priority: Priority;
-}): Promise<Evidence> {
-  return invoke<Evidence>("evidence", target);
+export function checkRoute(
+  group: RouteGroup,
+  left: AbortSignal,
+): Promise<Route> {
+  return invokeUntilLeft("check_route", { group }, left);
+}
+
+export function evidence(
+  target: {
+    group: RouteGroup;
+    direction: DirectionKey;
+    stopId: StopId;
+    priority: Priority;
+  },
+  left: AbortSignal,
+): Promise<Evidence> {
+  return invokeUntilLeft("evidence", target, left);
 }
 
 export function routeLine(group: RouteGroup): Promise<RouteLine[]> {
@@ -114,8 +148,11 @@ export function removeRouteFavorite(group: RouteGroup): Promise<Favorites> {
   return invoke<Favorites>("remove_route_favorite", { group });
 }
 
-export function favoriteTimes(priority: Priority): Promise<FavoriteTimes> {
-  return invoke<FavoriteTimes>("favorite_times", { priority });
+export function favoriteTimes(
+  priority: Priority,
+  left: AbortSignal,
+): Promise<FavoriteTimes> {
+  return invokeUntilLeft("favorite_times", { priority }, left);
 }
 
 export function answeredAtMs(answer: { ageS: number }): number {
@@ -148,6 +185,7 @@ export function isCommandError(err: unknown): err is CommandError {
     notSaved: true,
     notAtStation: true,
     invalid: true,
+    cancelled: true,
   };
   return (
     typeof err.kind === "string" &&

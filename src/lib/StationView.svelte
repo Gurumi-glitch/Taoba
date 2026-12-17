@@ -50,7 +50,10 @@
     known = {};
     const next = new LiveAnswer<Station>(untrack(kept));
     live = next;
-    return next.start((priority) => station(id, priority), REFRESH_MS);
+    return next.start(
+      (priority, left) => station(id, priority, left),
+      REFRESH_MS,
+    );
   });
 
   $effect(() => {

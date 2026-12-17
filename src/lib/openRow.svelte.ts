@@ -92,13 +92,16 @@ export class OpenRow {
     this.#check = check;
     if (!target) return;
     return check.start(
-      (priority) =>
-        evidenceOf({
-          group: target.routeGroup,
-          direction: { routeId: target.routeId, leg: target.leg },
-          stopId: target.stopId,
-          priority,
-        }),
+      (priority, left) =>
+        evidenceOf(
+          {
+            group: target.routeGroup,
+            direction: { routeId: target.routeId, leg: target.leg },
+            stopId: target.stopId,
+            priority,
+          },
+          left,
+        ),
       CHECK_MS,
     );
   }
