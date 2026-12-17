@@ -53,20 +53,26 @@ export function poll(
     if (failure === null) streakLogged = false;
     if (!isLatest()) return;
     inFlight = false;
-    if (document.visibilityState === "visible") schedule(failure);
+    record(failure);
+    if (document.visibilityState === "visible") schedule();
   }
 
-  function schedule(failure: FailureKind | null): void {
+  function record(failure: FailureKind | null): void {
     halted = failure === "formatChanged";
     if (failure === null) {
       failures = 0;
-      timer = setTimeout(run, intervalMs, "poll");
     } else if (!halted) {
       failures += 1;
-      const wait =
-        RETRY_WAITS_MS[Math.min(failures, RETRY_WAITS_MS.length) - 1];
-      timer = setTimeout(run, wait, "poll");
     }
+  }
+
+  function schedule(): void {
+    if (halted) return;
+    const wait =
+      failures === 0
+        ? intervalMs
+        : RETRY_WAITS_MS[Math.min(failures, RETRY_WAITS_MS.length) - 1];
+    timer = setTimeout(run, wait, "poll");
   }
 
   function onVisibilityChange(): void {

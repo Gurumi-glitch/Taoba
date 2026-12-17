@@ -37,11 +37,11 @@ fn live(name: &str) -> Request {
     Request::new(ENDPOINT, &name).unwrap()
 }
 
-fn read_text(body: Value) -> Result<String, Error> {
-    match body {
+fn read_text(answer: Answer<Value>) -> Result<Answer<String>, Error> {
+    answer.read(|body| match body {
         Value::String(text) => Ok(text),
         _ => Err(Error::FormatChanged),
-    }
+    })
 }
 
 struct Sent {
@@ -368,7 +368,7 @@ async fn a_failure_is_not_kept() {
 #[tokio::test]
 async fn an_answer_in_an_unexpected_format_is_not_kept() {
     let rig = Rig::new();
-    let unreadable = |_: Value| Err::<String, _>(Error::FormatChanged);
+    let unreadable = |_: Answer<Value>| Err::<String, _>(Error::FormatChanged);
 
     let first = rig.gate.ask(Purpose::Tap, &live("R"), unreadable).await;
     let second = rig.ask(Purpose::Tap, "R").await;
