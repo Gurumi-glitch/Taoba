@@ -4,7 +4,10 @@ use crate::{
         SiteDate,
         Timetable, //
     },
-    ebus, //
+    ebus::{
+        self,
+        schedule::Purpose, //
+    },
 };
 use std::{
     collections::HashMap,
@@ -31,11 +34,12 @@ impl Timetables {
         ebus: &ebus::Client,
         group: &RouteGroup,
         date: &SiteDate,
+        purpose: Purpose,
     ) -> Result<Timetable, ebus::Error> {
         if let Some(kept) = self.kept().get(group).filter(|k| k.date == *date) {
             return Ok(kept.timetable.clone());
         }
-        let timetable = ebus.timetable(group, date).await?;
+        let timetable = ebus.timetable(group, date, purpose).await?;
         let mut kept = self.kept();
         kept.retain(|_, k| k.date == *date);
         let entry = Kept {

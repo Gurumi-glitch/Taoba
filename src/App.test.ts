@@ -34,6 +34,7 @@ import type {
   RouteLine,
   RouteStop,
   Station,
+  Timetable,
   Vehicle,
 } from "./lib/bindings/ipc";
 
@@ -144,7 +145,7 @@ const ROUTE_T105: Route = {
   ageS: 0,
 };
 
-const TIMETABLE_T105 = {
+const TIMETABLE_T105: Timetable = {
   directions: [
     { routeId: "LHY10501", days: timetable.directions[0]?.days ?? [] },
   ],
@@ -248,6 +249,8 @@ let routeLineFailure: unknown = null;
 let routeAnswer: Route = ROUTE_T105;
 let routeLineAnswer: RouteLine[] = [];
 let routeGate: Promise<void> = Promise.resolve();
+let timetableOn: (date: unknown) => Promise<Timetable> = () =>
+  Promise.resolve(TIMETABLE_T105);
 let reportGate: Promise<void> = Promise.resolve();
 let systemBack: Channel<{ canGoBack: boolean }> | null = null;
 
@@ -336,7 +339,9 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         if (routeLineFailure) throw routeLineFailure;
         return routeLineAnswer;
       case "timetable":
-        return TIMETABLE_T105;
+        return timetableOn(
+          typeof args === "object" && args && "date" in args && args.date,
+        );
       case "evidence":
         return EVIDENCE_T105;
       case "routes":
@@ -491,6 +496,7 @@ beforeEach(() => {
   routeAnswer = ROUTE_T105;
   routeLineAnswer = [];
   routeGate = Promise.resolve();
+  timetableOn = () => Promise.resolve(TIMETABLE_T105);
   reportGate = Promise.resolve();
   systemBack = null;
   backend(null);
@@ -3138,6 +3144,88 @@ test("the times row opens the timetable full height; back returns to the route",
   expect(screen.getByRole("region", { name: "路線 T105" }).style.height).toBe(
     "var(--sheet-half)",
   );
+});
+
+function t105Days(...days: [number, string[]][]): Timetable {
+  const departures = (times: string[]) =>
+    times.map((t) => ({
+      hour: Number(t.slice(0, 2)),
+      minute: Number(t.slice(3)),
+    }));
+  return {
+    directions: [
+      {
+        routeId: "LHY10501",
+        days: days.map(([weekday, times]) => ({
+          weekday,
+          departures: departures(times),
+        })),
+      },
+    ],
+  };
+}
+
+const SUNDAY = [7, ["06:00", "21:00"]] satisfies [number, string[]];
+const MONDAY = [1, ["05:25", "05:36", "05:44"]] satisfies [number, string[]];
+const TUESDAY = [2, ["05:30"]] satisfies [number, string[]];
+
+async function openT105TimetableAt(time: string): Promise<void> {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(time));
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(
+    screen.getByRole("button", { name: /今天 首班 06:00/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+}
+
+function nextDepartureShown(): string {
+  const next = document.querySelector("[aria-current='time']");
+  const hour = next?.closest(".hour")?.querySelector(".hour-label");
+  return `${hour?.textContent ?? ""}:${next?.textContent?.trim() ?? ""}`;
+}
+
+test("a timetable left open past Taipei midnight turns to the new day", async () => {
+  timetableOn = (date) =>
+    Promise.resolve(
+      date === "2026-12-13"
+        ? t105Days(SUNDAY, MONDAY)
+        : t105Days(MONDAY, TUESDAY),
+    );
+  await openT105TimetableAt("2026-12-13T15:59:30Z"); // Sun 23:59:30 in Taipei
+  expect(screen.getByRole("radio", { name: "今天（週日）" })).toBeTruthy();
+
+  await vi.advanceTimersByTimeAsync(60_000); // Mon 00:00:30 in Taipei
+
+  const today = screen.getByRole("radio", { name: "今天（週一）" });
+  expect(today.getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("radio", { name: "明天（週二）" })).toBeTruthy();
+  expect(nextDepartureShown()).toBe("05:25");
+  expect(screen.getByText(/共 3 班。$/)).toBeTruthy();
+});
+
+test("past midnight with no new timetable, yesterday's 明天 becomes 今天", async () => {
+  timetableOn = (date) =>
+    date === "2026-12-13"
+      ? Promise.resolve(t105Days(SUNDAY, MONDAY))
+      : Promise.reject({ kind: "offline", message: "沒有網路連線" });
+  await openT105TimetableAt("2026-12-13T15:59:30Z"); // Sun 23:59:30 in Taipei
+
+  await vi.advanceTimersByTimeAsync(60_000); // Mon 00:00:30 in Taipei
+
+  expect(asks("timetable")).toContainEqual(
+    expect.objectContaining({ date: "2026-12-14" }),
+  );
+  const days = screen.getAllByRole("radio").map((r) => r.textContent?.trim());
+  expect(days).toEqual(["今天（週一）"]);
+  expect(nextDepartureShown()).toBe("05:25");
 });
 
 test("on a desktop the timetable's ‹ 返回（Esc） returns to the route", async () => {

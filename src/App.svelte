@@ -49,6 +49,7 @@
   import { SavedFavorites, type Notice } from "./lib/favorites.svelte";
   import { Listed } from "./lib/listed.svelte";
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
+  import { LiveTimetable } from "./lib/liveTimetable.svelte";
   import { drawnRoute, liveRouteMap } from "./lib/liveRouteMap.svelte";
   import LocationDialog from "./lib/LocationDialog.svelte";
   import { LocationRequest } from "./lib/locationRequest.svelte";
@@ -107,6 +108,7 @@
   let pole = $state<PoleId | null>(null);
   let route = $state<RouteTarget | null>(null);
   let routeLive = $state.raw(new LiveAnswer<Route>());
+  let routeTimetable = $state.raw(new LiveTimetable());
   let pickedStop = $state<PickedStop | null>(null);
   let rowBus = $state.raw<RouteMap | null>(null);
   const layout: Layout = $derived(
@@ -348,6 +350,7 @@
     cover("route");
     route = target;
     routeLive = new LiveAnswer<Route>();
+    routeTimetable = new LiveTimetable();
     leave("pickedStop");
     void restore({ sheet: "half", scrollTop: 0 });
   }
@@ -933,7 +936,12 @@
     {#if layout === "desktop"}
       {@render timetableHead()}
     {/if}
-    <TimetableView days={timetable.days} origin={timetable.origin} />
+    <TimetableView
+      week={routeTimetable}
+      group={route.routeGroup}
+      routeId={timetable.routeId}
+      origin={timetable.origin}
+    />
   {:else if route}
     {#if layout === "desktop"}
       {@render routeHead()}
@@ -942,6 +950,7 @@
     <RouteView
       target={route}
       live={routeLive}
+      week={routeTimetable}
       picked={pickedStop?.stopId ?? null}
       onstop={pickStop}
       ontimetable={openTimetable}

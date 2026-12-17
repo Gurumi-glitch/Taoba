@@ -2,7 +2,11 @@ import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, test, vi } from "vitest";
 import TimetableHead from "./TimetableHead.svelte";
 
-const timetable = { days: [], origin: "中壢總站", destination: "桃園" };
+const timetable = {
+  routeId: "LHY30101",
+  origin: "中壢總站",
+  destination: "桃園",
+};
 
 test("names the Direction and the first stop the times leave from", () => {
   render(TimetableHead, { routeNo: "1", timetable });
