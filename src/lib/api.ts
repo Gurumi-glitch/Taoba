@@ -200,6 +200,7 @@ export function isCommandError(err: unknown): err is CommandError {
 export function timetable(asked: {
   group: RouteGroup;
   date: string;
+  priority: Priority;
 }): Promise<Timetable> {
   return invoke<Timetable>("timetable", asked);
 }

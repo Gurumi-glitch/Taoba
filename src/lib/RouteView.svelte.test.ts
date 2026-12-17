@@ -507,7 +507,7 @@ test("shows today's first and last bus of the shown Direction, asked once", asyn
   expect(row.textContent).toContain("中原發車時間");
   expect(routeCalls).toBe(2);
   expect(timetableAsks).toEqual([
-    { group: "LHY30101,LHY30102", date: "2026-12-12" },
+    { group: "LHY30101,LHY30102", date: "2026-12-12", priority: "tap" },
   ]);
 });
 
@@ -540,8 +540,8 @@ test("asks for the new day's timetable once Taipei passes midnight", async () =>
   await vi.advanceTimersByTimeAsync(20 * 60_000); // Sun 00:10 in Taipei
 
   expect(timetableAsks).toEqual([
-    { group: "LHY30101,LHY30102", date: "2026-12-12" },
-    { group: "LHY30101,LHY30102", date: "2026-12-13" },
+    { group: "LHY30101,LHY30102", date: "2026-12-12", priority: "tap" },
+    { group: "LHY30101,LHY30102", date: "2026-12-13", priority: "poll" },
   ]);
   expect(row().textContent).toContain("今天 首班 06:00 · 末班 21:00");
 });
@@ -554,7 +554,7 @@ test("a new day on the device's clock alone asks no new timetable", async () => 
   await vi.advanceTimersByTimeAsync(20 * 60_000); // Sun 08:10 in Taipei
 
   expect(timetableAsks).toEqual([
-    { group: "LHY30101,LHY30102", date: "2026-12-13" },
+    { group: "LHY30101,LHY30102", date: "2026-12-13", priority: "tap" },
   ]);
 });
 
@@ -666,6 +666,21 @@ test("a timetable two Taipei days old is not shown as one the site lacks", async
   await vi.advanceTimersByTimeAsync(20_000);
   expect(timetableAsks).toHaveLength(2);
   expect(screen.getByRole("button", { name: /時刻表/ })).toBeTruthy();
+});
+
+test("再試一次 asks at a tap's priority; retries on their own do not", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  serveTimetable(() => Promise.reject(offline));
+  show();
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  await fireEvent.click(screen.getByRole("button", { name: "再試一次" }));
+  await vi.advanceTimersByTimeAsync(0);
+
+  const priorities = timetableAsks.map(
+    (a) => typeof a === "object" && a && "priority" in a && a.priority,
+  );
+  expect(priorities).toEqual(["tap", "poll", "tap"]);
 });
 
 test("a timetable the site changed the format of is not asked again on its own", async () => {

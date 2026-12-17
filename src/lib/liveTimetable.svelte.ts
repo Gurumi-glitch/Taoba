@@ -2,6 +2,7 @@ import { untrack } from "svelte";
 import { timetable } from "./api";
 import type {
   CommandError,
+  Priority,
   RouteGroup,
   RouteId,
   Timetable,
@@ -27,13 +28,14 @@ export class LiveTimetable {
   }
 
   start(group: RouteGroup): () => void {
-    const ofToday = async (): Promise<Kept> => {
+    const ofToday = async (priority: Priority): Promise<Kept> => {
       const date = taipeiDate(Date.now());
       const kept = this.#kept;
       if (kept?.group === group && kept.date === date) return kept;
       this.#inFlight += 1;
       try {
-        return { group, date, timetable: await timetable({ group, date }) };
+        const asked = await timetable({ group, date, priority });
+        return { group, date, timetable: asked };
       } finally {
         this.#inFlight -= 1;
       }
