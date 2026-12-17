@@ -37,11 +37,15 @@ export function poll(
   let failures = 0;
   let halted = false;
   let streakLogged = false;
+  let appFailed = false;
 
   function failureOf(err: unknown): CommandError {
-    if (!isCommandError(err) && !streakLogged) {
-      streakLogged = true;
-      void logWarning(String(err));
+    if (!isCommandError(err)) {
+      appFailed = true;
+      if (!streakLogged) {
+        streakLogged = true;
+        void logWarning(String(err));
+      }
     }
     return commandErrorOf(err);
   }
@@ -52,6 +56,7 @@ export function poll(
     const mine = ++latest;
     const isLatest = () => !stopped && mine === latest;
     inFlight = true;
+    appFailed = false;
     let failure: FailureKind | null;
     try {
       failure = await refresh(priority, isLatest, failureOf);
@@ -62,7 +67,7 @@ export function poll(
     if (!isLatest()) return;
     inFlight = false;
     record(failure);
-    if (intervalMs === null && isSettled(failure)) {
+    if (intervalMs === null && (appFailed || isSettled(failure))) {
       stop();
     } else if (document.visibilityState === "visible") {
       schedule();

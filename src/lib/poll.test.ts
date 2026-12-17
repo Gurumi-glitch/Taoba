@@ -311,6 +311,17 @@ test.each([
   },
 );
 
+test("fetchCommand asks no more after the app itself failed", async () => {
+  const command = vi.fn(() => Promise.reject(new Error("unknown command")));
+  const errors: CommandError[] = [];
+  fetchCommand(command, { answer: () => {}, error: (e) => errors.push(e) });
+
+  await vi.advanceTimersByTimeAsync(600_000);
+
+  expect(command).toHaveBeenCalledTimes(1);
+  expect(errors).toHaveLength(1);
+});
+
 test("fetchCommand retries a site that is busy or unreachable", async () => {
   const unavailable = { kind: "unavailable", message: "網站暫時無法使用" };
   const command = vi.fn(() => Promise.reject(unavailable));
