@@ -17,4 +17,11 @@ each file's sha256.
 Prototype canvas: https://claude.ai/artifact/373SnuqC5f8KQtEEYX3jiv. How to
 set one of its boards beside the app is in `board-vs-app.md`.
 
-Both links are private claude.ai artifacts that only the owner can open.
+Both are private claude.ai artifacts. The owner's sessions, cloud sessions
+included, open and edit them with the claude-artifacts MCP tools. 桃園公車 is
+the design system; Taoyuan Bus is the prototype canvas, where a board for an
+owner's decision on an issue is named `Proto<issue>-<option>`.
+
+The canvas keeps its own copy of the design system in `project/ds/taoyuanbus/`.
+Before drawing a board, compare that copy's sha256 with the table above, and
+copy the design system's files over a stale copy.
