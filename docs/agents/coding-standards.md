@@ -222,9 +222,11 @@ earlier Rust one. The reviewer checks the diff against this list.
 - A text query (`getByText`, `findByText`) that assumes the text appears once,
   broken when a live region or a second row repeats it. Query by role and
   name, or within the element that holds the text.
-- Data another view reads, built inside a component that can unmount. When
-  the component goes, the value freezes at its last state. Build it in the
-  parent that outlives every view reading it.
+- State kept inside a component that can unmount. Data another view reads
+  freezes at its last value, and a local copy of a value the parent also
+  keeps, such as the picked Stop, resets when an overlay remounts the
+  component. Keep one owner in the parent that outlives every view, and pass
+  the value down as a prop.
 - A domain rule (which bus a Wait follows, a Stop's index on a Direction)
   written again in a second file. Grep for the rule before writing it; when
   two branches land the same rule, keep one at merge.
