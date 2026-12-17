@@ -107,6 +107,7 @@ pub fn run() -> tauri::Result<()> {
             commands::route_line,
             commands::stations,
             commands::routes,
+            commands::unlisted_routes,
             commands::favorites,
             commands::add_favorite,
             commands::remove_favorite,

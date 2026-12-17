@@ -1,6 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { answeredAtMs, checkRoute, favoriteTimes, routes } from "./api";
+  import {
+    answeredAtMs,
+    checkRoute,
+    favoriteTimes,
+    unlistedRoutes,
+  } from "./api";
   import type {
     Check,
     FavoriteRow,
@@ -170,14 +175,15 @@
 
   const ROUTE_HINT = "點開看全線到站時間";
 
-  let listedGroups = $state<Set<RouteGroup> | null>(null);
+  let unlisted = $state<Set<RouteGroup>>(new Set());
 
   $effect(() => {
-    if (favorites.routes.length === 0) return;
+    const groups = favorites.routes.map((f) => f.routeGroup);
+    if (groups.length === 0) return;
     let current = true;
-    routes("poll").then(
-      (all) => {
-        if (current) listedGroups = new Set(all.map((r) => r.routeGroup));
+    unlistedRoutes(groups).then(
+      (gone) => {
+        if (current) unlisted = new Set(gone);
       },
       () => {},
     );
@@ -190,10 +196,9 @@
     favorites.routes.map((favorite) => ({
       favorite,
       destinations: favorite.destinations.map(toward).join(" · "),
-      lost:
-        listedGroups !== null && !listedGroups.has(favorite.routeGroup)
-          ? lostText(favorite.routeNo, "route")
-          : null,
+      lost: unlisted.has(favorite.routeGroup)
+        ? lostText(favorite.routeNo, "route")
+        : null,
     })),
   );
 

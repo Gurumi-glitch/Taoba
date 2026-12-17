@@ -34,6 +34,18 @@ impl DeviceCache {
     where
         T: Serialize + DeserializeOwned + Send + 'static,
     {
+        self.kept_if_or_fetch(name, |_| true, fetch).await
+    }
+
+    pub async fn kept_if_or_fetch<T, E>(
+        &self,
+        name: &str,
+        usable: impl Fn(&T) -> bool,
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E>
+    where
+        T: Serialize + DeserializeOwned + Send + 'static,
+    {
         if Path::new(name).file_name().is_none_or(|file| file != name) {
             tracing::warn!("not keeping {name:?}: not a plain file name");
             return fetch.await;
@@ -43,7 +55,8 @@ impl DeviceCache {
         let kept = tauri::async_runtime::spawn_blocking(move || read::<T>(&reading))
             .await
             .ok()
-            .flatten();
+            .flatten()
+            .filter(|k| usable(&k.value));
         if let Some(KeptFile {
             value,
             stale: false,
