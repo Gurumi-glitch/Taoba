@@ -73,6 +73,9 @@ forbid '\b(routes|stations|routeLine|unlistedRoutes)\([^()]*\)\s*(\.then\b|;|$)'
 forbid 'with_extension\("tmp"\)|"[^"{}]*\.tmp"' \
 	"name a temporary file uniquely (device_cache::replace); two writers of one fixed name cut each other's file short" \
 	src-tauri/src
+forbid 'device_cache::replace([^_a-z]|$)' \
+	"save data the rider cannot fetch again, such as Favorites, with device_cache::replace_durably; replace skips the syncs, so a power loss can empty the file" \
+	src-tauri/src ':!src-tauri/src/basemap.rs'
 while read -r xml; do
 	if awk '/<!--/,/-->/ { s = s "\n" $0 } END {
 		while (match(s, /<!--([^-]|-[^-])*-->/)) {
