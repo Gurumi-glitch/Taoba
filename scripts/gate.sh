@@ -80,6 +80,7 @@ while read -r xml; do
 		bad=1
 	fi
 done < <(git ls-files 'src-tauri/icons/android/*.xml' 'src-tauri/icons/android/**/*.xml')
+node scripts/check-feature-texts.mjs || bad=1
 for commit in $(git rev-list --no-merges origin/main..HEAD); do
 	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
 		bad=1

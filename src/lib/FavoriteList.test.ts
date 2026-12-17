@@ -487,6 +487,40 @@ test("移除 removes the Favorite the site no longer finds", async () => {
   });
 });
 
+test("removing the last Station Favorite drops its Station and the ETA status at once; the 路線 section stays", async () => {
+  const view = show({ favorites: { stations: SAVED, routes: [ROUTE_2003] } });
+  await screen.findByText("東山里");
+
+  await view.rerender({ favorites: { stations: [], routes: [ROUTE_2003] } });
+
+  expect(listed(view.container)).toEqual([
+    "路線",
+    "2003 往 桃園區 · 往 桃園市龜山區 點開看全線到站時間",
+  ]);
+  expect(view.container.querySelector(".tb-status")).toBeNull();
+});
+
+test("a Station drops at once when its last Favorite goes, before the next answer", async () => {
+  let answers = 0;
+  mockIPC((cmd) => {
+    if (cmd !== "favorite_times") return undefined;
+    answers += 1;
+    return answers === 1 ? { stations: TIMES, ageS: 0 } : new Promise(() => {});
+  });
+  const view = show();
+  await screen.findByText("桃園公車站");
+
+  await view.rerender({
+    favorites: { stations: SAVED.slice(0, 1), routes: [] },
+  });
+
+  expect(listed(view.container)).toEqual([
+    "東山里",
+    "1 A 往 中壢分局 6 分",
+    "1 B 往 桃園 12 分",
+  ]);
+});
+
 test("tapping a Station header opens the Station", async () => {
   const onopen = vi.fn();
   show({ onopen });
@@ -527,6 +561,7 @@ describe("an open row and the next answer", () => {
       if (cmd === "favorite_times") return { stations: answer, ageS: 0 };
       if (cmd === "check_route") return routeAnswer;
       if (cmd === "route_line") return [];
+      if (cmd === "routes") return catalogue;
       if (cmd === "evidence") {
         evidenceAsked.push(args);
         return BACKED;
@@ -536,8 +571,8 @@ describe("an open row and the next answer", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  async function openThenRefresh(next: FavoriteStation[]): Promise<void> {
-    render(FavoriteList, {
+  async function openThenRefresh(next: FavoriteStation[]) {
+    const view = render(FavoriteList, {
       favorites: { stations: SAVED, routes: [] },
       rider: NOWHERE,
       onopen: () => {},
@@ -561,6 +596,7 @@ describe("an open row and the next answer", () => {
     await vi.advanceTimersByTimeAsync(0);
     answer = next;
     await vi.advanceTimersByTimeAsync(20_000);
+    return view;
   }
 
   test("closes when its row leaves the answer", async () => {
@@ -570,6 +606,15 @@ describe("an open row and the next answer", () => {
     expect(screen.queryByText("EAL-0573")).toBeNull();
     expect(seen?.row).toBe("favorites");
     expect(evidenceAsked.length).toBe(1);
+  });
+
+  test("closes and hands the Map nothing when its Station's last Favorite goes", async () => {
+    const view = await openThenRefresh(TIMES);
+
+    await view.rerender({ favorites: { stations: [], routes: [ROUTE_2003] } });
+
+    expect(screen.queryByText("EAL-0573")).toBeNull();
+    expect(seen).toBeNull();
   });
 
   test("stays open while its row stays in the answer", async () => {

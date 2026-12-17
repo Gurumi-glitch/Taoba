@@ -833,11 +833,59 @@ mod tests {
         assert_eq!((&first["ageS"], &kept["ageS"]), (&json!(0), &json!(19)));
     }
 
+    fn format_changed() -> Value {
+        failure("formatChanged", "公車網站改版了，這個 app 需要更新")
+    }
+
+    #[tokio::test]
+    async fn a_station_answer_the_app_cannot_read_is_asked_again_at_once() {
+        let site = fake_site().await;
+        let mut body = sample("stopArrivals_spot_13209.json");
+        body["server_time"] = json!("not a time");
+        answer(&site, ResponseTemplate::new(200).set_body_json(&body)).await;
+        let app = app_for(&site);
+        let ask = || station(app.state(), app.state(), StopId("13209".to_owned()), TAP);
+
+        let first = to_ui(ask().await);
+        let again = to_ui(ask().await);
+
+        assert_eq!(
+            [first, again],
+            [Err(format_changed()), Err(format_changed())]
+        );
+        assert_eq!(requests_to(&site, STOP_ARRIVALS).await, 2);
+    }
+
+    #[tokio::test]
+    async fn a_route_answer_the_app_cannot_read_is_asked_again_at_once() {
+        let site = fake_site().await;
+        answer_route(&site, &route_1_at("not a time", |_| {})).await;
+        let app = app_for(&site);
+        let group = || RouteGroup(ROUTE_1.to_owned());
+        let ask = || route(app.state(), app.state(), app.state(), group(), TAP);
+
+        let first = to_ui(ask().await);
+        let again = to_ui(ask().await);
+
+        assert_eq!(
+            [first, again],
+            [Err(format_changed()), Err(format_changed())]
+        );
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
     async fn to_evidence(
         app: &tauri::App<tauri::test::MockRuntime>,
         stop_id: &str,
     ) -> Result<Value, Value> {
         wait_s(app, 20);
+        evidence_at_once(app, stop_id).await
+    }
+
+    async fn evidence_at_once(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        stop_id: &str,
+    ) -> Result<Value, Value> {
         let result = evidence(
             app.state(),
             app.state(),
@@ -932,6 +980,38 @@ mod tests {
                 "公車網站改版了，這個 app 需要更新"
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn a_route_answer_lacking_the_evidence_stop_is_still_kept_for_the_route() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+        let group = RouteGroup(ROUTE_1.to_owned());
+
+        let lacking = evidence_at_once(&app, "13209").await;
+        let shown = route(app.state(), app.state(), app.state(), group, TAP).await;
+        let checked = run_check_route(&app, ROUTE_1).await;
+
+        assert_eq!(lacking, Err(format_changed()));
+        assert!(shown.is_ok() && checked.is_ok());
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+    }
+
+    #[tokio::test]
+    async fn evidence_for_a_stop_the_route_lacks_is_not_asked_again_within_20_s() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+
+        let first = evidence_at_once(&app, "13209").await;
+        let again = evidence_at_once(&app, "13209").await;
+
+        assert_eq!(
+            [first, again],
+            [Err(format_changed()), Err(format_changed())]
+        );
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
     }
 
     #[tokio::test]
@@ -2252,6 +2332,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_route_line_that_is_not_wkt_is_asked_again_at_once() {
+        let site = fake_site().await;
+        let mut shapes = sample("routeDetails_route1.json");
+        shapes["go_shape"][0]["geometry"] = json!("not wkt");
+        answer_at(
+            &site,
+            ROUTE_LIVE,
+            ResponseTemplate::new(200).set_body_json(shapes),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+        let app = app_for(&site);
+        app.manage(DeviceCache::new(dir.path().to_owned()));
+        let ask = || route_line(app.state(), app.state(), RouteGroup(ROUTE_1.to_owned()));
+
+        let first = to_ui(ask().await);
+        let again = to_ui(ask().await);
+
+        assert_eq!(
+            [first, again],
+            [Err(format_changed()), Err(format_changed())]
+        );
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+    }
+
+    #[tokio::test]
     async fn posts_carry_the_csrf_token_and_referer() {
         let site = fake_site().await;
         let referer = format!("{}/ibusWeb/", site.uri());
@@ -3443,6 +3549,29 @@ mod tests {
                 "公車網站改版了，這個 app 需要更新"
             ))
         );
+    }
+
+    #[tokio::test]
+    async fn a_favorite_times_answer_with_too_few_items_is_asked_again_at_once() {
+        let site = fake_site().await;
+        let short = fav_times_answer(&[json!(["6分", ""])]);
+        answer_at(
+            &site,
+            FAV_TIMES,
+            ResponseTemplate::new(200).set_body_json(short),
+        )
+        .await;
+        let dir = TempDir::new().unwrap();
+        let app = app_with_saved(&site, &dir, &json!([favorite_1_at_dongshanli()]));
+
+        let first = run_times(&app).await;
+        let again = run_times(&app).await;
+
+        assert_eq!(
+            [first, again],
+            [Err(format_changed()), Err(format_changed())]
+        );
+        assert_eq!(requests_to(&site, FAV_TIMES).await, 2);
     }
 
     #[derive(Clone)]
