@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { Eta } from "./bindings/ipc";
-  import { clockText } from "./EtaCell.svelte";
+  import { clockText, FIRST_STOP } from "./EtaCell.svelte";
 
   let { eta }: { eta: Eta } = $props();
 
   const note = $derived.by(() => {
     if (eta.kind !== "cancelled") return null;
-    const next = `下一班 ${clockText(eta.next)}（班表）`;
+    const clock = clockText(eta.next);
+    const next = eta.nextIsFirstStop
+      ? `下一班 ${clock}（${FIRST_STOP}）`
+      : `下一班 ${clock}（班表）`;
     return eta.reason ? `原因：${eta.reason}．${next}` : next;
   });
 </script>

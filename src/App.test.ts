@@ -3775,6 +3775,7 @@ test("a cancelled Trip shows as Stop rows show it, with the next departure", asy
           kind: "cancelled",
           at: { hour: 18, minute: 20 },
           next: { hour: 18, minute: 40 },
+          nextIsFirstStop: false,
           reason: "車輛調度",
         },
       },

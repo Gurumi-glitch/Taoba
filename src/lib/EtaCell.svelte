@@ -46,7 +46,7 @@
     sub: string | null;
   };
 
-  const FIRST_STOP = "首站發車";
+  export const FIRST_STOP = "首站發車";
 
   export function twoDigits(n: number): string {
     return String(n).padStart(2, "0");

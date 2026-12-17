@@ -16,7 +16,7 @@ export type DirectionKey = { routeId: RouteId, leg?: Leg, };
 
 export type DirectionTimetable = { routeId: RouteId, days: Array<TimetableDay>, };
 
-export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "firstStop", hour: number, minute: number, } | { "kind": "headway", minutes: number, } | { "kind": "lastBusGone" } | { "kind": "cancelled", at: Clock, next: Clock, reason: string | null, } | { "kind": "suspended", reason: string | null, } | { "kind": "noData" };
+export type Eta = { "kind": "minutes", value: number, } | { "kind": "arriving" } | { "kind": "atStop" } | { "kind": "scheduled", hour: number, minute: number, } | { "kind": "firstStop", hour: number, minute: number, } | { "kind": "headway", minutes: number, } | { "kind": "lastBusGone" } | { "kind": "cancelled", at: Clock, next: Clock, nextIsFirstStop: boolean, reason: string | null, } | { "kind": "suspended", reason: string | null, } | { "kind": "noData" };
 
 export type EtaRead = { hour: number, minute: number, eta: Eta, };
 

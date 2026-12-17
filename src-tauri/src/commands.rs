@@ -2038,6 +2038,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );
@@ -2084,7 +2085,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_first_stop_departure_is_not_checked_against_cancelled_trips() {
+    async fn a_first_stop_departure_is_checked_against_cancelled_trips() {
         let arrivals = station_101_waits_for("2026-12-10T18:05:00", "首站 18:45");
         let site = trip_change_site(&arrivals).await;
 
@@ -2092,8 +2093,32 @@ mod tests {
 
         assert_eq!(
             row_of(&station, "101")["eta"],
-            json!({"kind": "firstStop", "hour": 18, "minute": 45})
+            json!({
+                "kind": "cancelled",
+                "at": {"hour": 18, "minute": 15},
+                "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": true,
+                "reason": "駕駛臨時急事",
+            })
         );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_trip_before_a_first_stop_departure_sorts_after_scheduled_times() {
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "首站 18:45");
+        let site = trip_change_site(&arrivals).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let kinds: Vec<&str> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["eta"]["kind"].as_str().unwrap())
+            .collect();
+        let cancelled = kinds.iter().position(|k| *k == "cancelled").unwrap();
+        let last_scheduled = kinds.iter().rposition(|k| *k == "scheduled").unwrap();
+        assert!(cancelled > last_scheduled, "{kinds:?}");
     }
 
     #[tokio::test]
@@ -2295,6 +2320,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );
@@ -2408,6 +2434,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );

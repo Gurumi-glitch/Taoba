@@ -73,6 +73,7 @@ const cases: Case[] = [
       kind: "cancelled",
       at: { hour: 18, minute: 15 },
       next: { hour: 18, minute: 45 },
+      nextIsFirstStop: false,
       reason: "駕駛臨時急事",
     },
     big: "18:15",
@@ -122,13 +123,19 @@ function rowWith(eta: Eta): Row {
 }
 
 test.each([
-  { reason: "駕駛臨時急事", note: "原因：駕駛臨時急事．下一班 18:45（班表）" },
-  { reason: null, note: "下一班 18:45（班表）" },
-])("a cancelled Trip notes $note", ({ reason, note }) => {
+  {
+    reason: "駕駛臨時急事",
+    nextIsFirstStop: false,
+    note: "原因：駕駛臨時急事．下一班 18:45（班表）",
+  },
+  { reason: null, nextIsFirstStop: false, note: "下一班 18:45（班表）" },
+  { reason: null, nextIsFirstStop: true, note: "下一班 18:45（首站發車）" },
+])("a cancelled Trip notes $note", ({ reason, nextIsFirstStop, note }) => {
   const eta: Eta = {
     kind: "cancelled",
     at: { hour: 18, minute: 15 },
     next: { hour: 18, minute: 45 },
+    nextIsFirstStop,
     reason,
   };
   const { container } = render(StopRow, {

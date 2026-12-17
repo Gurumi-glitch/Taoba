@@ -698,6 +698,8 @@ pub enum Eta {
     Cancelled {
         at: Clock,
         next: Clock,
+        #[serde(rename = "nextIsFirstStop")]
+        next_is_first_stop: bool,
         reason: Option<String>,
     },
     Suspended {
@@ -742,9 +744,15 @@ impl Eta {
             Eta::Scheduled { hour, minute }
             | Eta::Cancelled {
                 at: Clock { hour, minute },
+                next_is_first_stop: false,
                 ..
             } => (EtaGroup::Timetable, minute_of_day(*hour, *minute)),
-            Eta::FirstStop { hour, minute } => (EtaGroup::FirstStop, minute_of_day(*hour, *minute)),
+            Eta::FirstStop { hour, minute }
+            | Eta::Cancelled {
+                at: Clock { hour, minute },
+                next_is_first_stop: true,
+                ..
+            } => (EtaGroup::FirstStop, minute_of_day(*hour, *minute)),
             Eta::Headway { minutes } => (EtaGroup::Headway, i64::from(*minutes)),
             Eta::NoData => (EtaGroup::NoData, 0),
             Eta::LastBusGone | Eta::Suspended { .. } => (EtaGroup::NoMoreBuses, 0),
