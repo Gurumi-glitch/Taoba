@@ -1901,6 +1901,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_route_at_two_poles_keeps_the_pole_that_knows_its_state() {
+        let site = fake_site().await;
+        let route = |time: Value| json!([{"routeId": "R", "routeIds": "R", "routeNo": "1", "dest": "終點", "time": time}]);
+        let pole = |stop_id: &str, station_id: &str, time: Value| json!({"stop_id": stop_id, "name": "東山里", "station_id": station_id, "lat": 25.0, "lon": 121.3, "routes": route(time)});
+        let arrivals = json!({
+            "server_time": "2026-12-10T23:00:00",
+            "spot": {"name": "東山里", "lat": 25.0, "lon": 121.3, "stop_ids": ["1", "2"]},
+            "stops": [
+                pole("1", "A", json!(["末班已過", "Last bus departed"])),
+                pole("2", "B", Value::Null),
+            ],
+        });
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+
+        let station = run_station(&site, "1").await.unwrap();
+
+        let etas: Vec<&Value> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["eta"])
+            .collect();
+        assert_eq!(etas, [&json!({"kind": "lastBusGone"})]);
+    }
+
+    #[tokio::test]
     async fn station_puts_headways_shortest_first() {
         let site = fake_site().await;
         let times = [json!(["每30分", ""]), json!(["每8分", ""])];

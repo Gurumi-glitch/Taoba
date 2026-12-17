@@ -357,9 +357,10 @@ impl Station {
         mut rows: Vec<Row>,
         site_time: SiteTime,
     ) -> Self {
-        rows.sort_by_key(|row| row.eta.order());
+        rows.sort_by_key(|row| (row.eta == Eta::NoData, row.eta.order()));
         let mut seen = BTreeSet::new();
         rows.retain(|row| seen.insert((row.route_id.0.clone(), row.leg)));
+        rows.sort_by_key(|row| row.eta.order());
         if poles.len() > 1 {
             for (letter, pole) in ('A'..='Z').zip(&mut poles) {
                 pole.letter = Some(letter);
