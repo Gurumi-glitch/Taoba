@@ -1,11 +1,13 @@
 import { render, screen } from "@testing-library/svelte";
 import { mockConvertFileSrc } from "@tauri-apps/api/mocks";
+import { readdirSync, readFileSync } from "node:fs";
 import { tick } from "svelte";
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { ComponentProps } from "svelte";
 import type { ListedStation, Vehicle } from "./bindings/ipc";
 import { routeBuses, type MapBus, type RouteMap } from "./routeMap";
 import type { Rider } from "./location";
+import { deferred } from "./deferred";
 import { FakeMap, maps, PHONE_HEIGHT_PX } from "./fakeMap";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -976,6 +978,92 @@ test("a picked Stop centres the map at z16 or closer, its name shows above the b
   expect([...above].map((n) => n.textContent?.trim())).toEqual(["站1"]);
 });
 
+function ownStyle(component: string): string {
+  const source = readFileSync(`src/lib/${component}`, "utf8");
+  const css = source.slice(
+    source.indexOf("<style>") + "<style>".length,
+    source.indexOf("</style>"),
+  );
+  return css
+    .split("}")
+    .filter((rule) => rule.includes("{") && !rule.includes(":global"))
+    .map((rule) => `${rule}}`)
+    .join("\n");
+}
+
+function stackingLayer(node: Element, root: Element): Element | null {
+  for (let at = node.parentElement; at && at !== root; at = at.parentElement) {
+    const style = getComputedStyle(at);
+    if (style.isolation === "isolate" || style.zIndex !== "auto") return at;
+  }
+  return null;
+}
+
+test.each([
+  { layout: "phone", controls: ["回到我的位置", "回報問題"] },
+  { layout: "desktop", controls: ["放大", "縮小", "回報問題"] },
+] as const)(
+  "on the $layout map the picked Stop name draws over the buses, under every map button and the credit",
+  async ({ layout, controls }) => {
+    addStyle(ownStyle("MapView.svelte") + ownStyle("MapStopNames.svelte"));
+    const { view, props } = showRoute(
+      { stops: stopsAt([121.3]), buses: [busAt("EAL-0565", 121.3)] },
+      {
+        layout,
+        coveredBottomPx: 422,
+        onreport: () => {},
+        rider: { kind: "found", at: FIX, accuracy: 10 },
+      },
+    );
+    props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
+    await tick();
+    const picked = view.container.querySelector(".name.picked");
+    if (!picked) throw new Error("no picked name");
+
+    const layer = stackingLayer(picked, view.container);
+
+    expect(layer).not.toBeNull();
+    expect(getComputedStyle(picked).zIndex).toBe("1");
+    expect(layer?.contains(view.container.querySelector(".chip"))).toBe(true);
+    for (const name of controls)
+      expect(layer?.contains(screen.getByRole("button", { name }))).toBe(false);
+    expect(layer?.contains(view.container.querySelector(".tb-attrib"))).toBe(
+      false,
+    );
+  },
+);
+
+test("no map overlay with a z-index shares a stacking layer with the map buttons or the credit", async () => {
+  const parts = readdirSync("src/lib").filter((f) => /^Map.*\.svelte$/.test(f));
+  addStyle(parts.map(ownStyle).join("\n"));
+  const { view, props } = showRoute(
+    { stops: stopsAt([121.3]), buses: [busAt("EAL-0565", 121.3)] },
+    {
+      coveredBottomPx: 422,
+      onreport: () => {},
+      rider: { kind: "found", at: FIX, accuracy: 10 },
+    },
+  );
+  props.picked = { stopId: "s0", position: { lat: 24.99, lon: 121.3 } };
+  await tick();
+  const controls = [
+    ...view.container.querySelectorAll(".tb-mapbtn, .tb-attrib"),
+  ];
+  const raised = [...view.container.querySelectorAll("*")].filter(
+    (el) => getComputedStyle(el).zIndex !== "auto",
+  );
+
+  expect(raised.map((el) => el.matches(".stations, .name.picked"))).toEqual([
+    true,
+    true,
+  ]);
+  for (const el of raised) {
+    const layer = stackingLayer(el, view.container);
+    expect(layer, el.className).not.toBeNull();
+    expect(controls.filter((c) => layer?.contains(c))).toEqual([]);
+  }
+});
+
 test("picking the same Stop again after a pan centres it again", async () => {
   const { map, props } = showRoute({ stops: stopsAt([121.3]) });
   const at = { lat: 24.99, lon: 121.3 };
@@ -1393,6 +1481,60 @@ test("back from a route, the Station's map is where the rider panned it", async 
   expect(map?.camera).toEqual(RIDER_CAMERA);
 });
 
+test.each([
+  { kind: "none" },
+  { kind: "off" },
+  { kind: "coarse", at: FIX },
+] satisfies Rider[])(
+  "a phone map shows 回到我的位置 also when the rider is $kind",
+  async (rider) => {
+    showMap("light", rider, { coveredBottomPx: 422 });
+    await tick();
+
+    expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
+  },
+);
+
+test("a map that cannot locate shows no 回到我的位置", async () => {
+  const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
+  showMap("light", rider, { coveredBottomPx: 422, onlocate: undefined });
+  await tick();
+
+  expect(screen.queryByRole("button", { name: "回到我的位置" })).toBeNull();
+});
+
+test("回到我的位置 hands its button to the tap, to take focus back after a dialog", async () => {
+  const maylocate = vi.fn(async () => true);
+  showMap("light", { kind: "off" }, { coveredBottomPx: 422, maylocate });
+  await tick();
+  const button = screen.getByRole("button", { name: "回到我的位置" });
+
+  button.click();
+
+  expect(maylocate).toHaveBeenCalledWith(button);
+});
+
+test("a location fix that lands while 回到我的位置 waits for access keeps the route framed", async () => {
+  const access = deferred<boolean>();
+  const onlocate = vi.fn(async () => {});
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" }, rider: { kind: "off" } },
+  );
+  props.maylocate = () => access.promise;
+  props.onlocate = onlocate;
+  await tick();
+
+  screen.getByRole("button", { name: "回到我的位置" }).click();
+  props.focus = FIX;
+  await tick();
+  access.resolve(false);
+  await tick();
+
+  expect(map?.camera.center).toEqual(ROW_FRAME);
+  expect(onlocate).not.toHaveBeenCalled();
+});
+
 test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {
   const rider: Rider = { kind: "found", at: FIX, accuracy: 10 };
   const props = $state(mapProps("light", rider, { coveredBottomPx: 764 }));
@@ -1434,7 +1576,7 @@ test("回報問題 stacks above 回到我的位置 when both fit, else takes its
   expect(screen.getByRole("button", { name: "回到我的位置" })).toBeTruthy();
   expect(report()).toBeNull();
 
-  props.rider = { kind: "none" };
+  props.onlocate = undefined;
   await tick();
   expect(report()?.style.bottom).toBe("calc(604px + var(--space-3))");
 

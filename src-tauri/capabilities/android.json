@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "android",
+  "description": "The device location switch and settings pages, for the location dialog",
+  "windows": ["main"],
+  "platforms": ["android"],
+  "permissions": [
+    "location-settings:allow-is-location-enabled",
+    "location-settings:allow-open-settings"
+  ]
+}

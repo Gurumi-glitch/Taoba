@@ -6,6 +6,19 @@ import local from "./scripts/eslint-rules.js";
 
 const MAX_NESTING_DEPTH = 3;
 
+const INVOKE_IN_API_ONLY = {
+  name: "@tauri-apps/api/core",
+  importNames: ["invoke"],
+  message: "Call the command through src/lib/api.ts.",
+};
+
+const ONE_LOCATION_REQUEST = {
+  name: "@tauri-apps/plugin-geolocation",
+  importNames: ["requestPermissions"],
+  message:
+    "Ask through askForLocation in src/lib/location.ts: Android keeps one permission callback, so a second request in flight never answers (#201).",
+};
+
 export default ts.config(
   { ignores: ["dist", "src-tauri", "tools", "src/lib/bindings"] },
   js.configs.recommended,
@@ -67,20 +80,18 @@ export default ts.config(
   },
   {
     files: ["src/**/*.ts", "src/**/*.svelte"],
-    ignores: ["src/lib/api.ts"],
+    ignores: ["src/lib/api.ts", "src/lib/location.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
-        {
-          paths: [
-            {
-              name: "@tauri-apps/api/core",
-              importNames: ["invoke"],
-              message: "Call the command through src/lib/api.ts.",
-            },
-          ],
-        },
+        { paths: [INVOKE_IN_API_ONLY, ONE_LOCATION_REQUEST] },
       ],
+    },
+  },
+  {
+    files: ["src/lib/location.ts"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [INVOKE_IN_API_ONLY] }],
     },
   },
   {

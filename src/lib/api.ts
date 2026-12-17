@@ -164,6 +164,14 @@ export function answeredAtMs(answer: { ageS: number }): number {
 
 const APP_FAILURE_MESSAGE = "這個 app 出錯了，無法更新";
 
+export function isLocationEnabled(): Promise<boolean> {
+  return invoke<boolean>("plugin:location-settings|is_location_enabled");
+}
+
+export function openSettings(page: "location" | "app"): Promise<void> {
+  return invoke("plugin:location-settings|open_settings", { page });
+}
+
 export function logWarning(message: string): Promise<void> {
   return invoke("log_warning", { message });
 }

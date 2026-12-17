@@ -72,6 +72,7 @@
     rider,
     onopen,
     onmove,
+    maylocate,
     onlocate,
     onsearch,
     onreport,
@@ -91,7 +92,8 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
-    onlocate: () => Promise<void>;
+    maylocate?: (button: HTMLElement) => Promise<boolean>;
+    onlocate?: () => Promise<void>;
     onsearch?: () => void;
     onreport?: () => void;
     route: RouteMap | null;
@@ -370,9 +372,13 @@
       riderMovedRow = untrack(() => route?.row) ?? null;
   });
 
-  async function locateRider(): Promise<void> {
+  async function locateRider(
+    locate: () => Promise<void>,
+    button: HTMLElement,
+  ): Promise<void> {
+    if (maylocate && !(await maylocate(button))) return;
     locating = true;
-    await onlocate();
+    await locate();
     await tick();
     locating = false;
   }
@@ -382,7 +388,7 @@
     innerHeight - SEARCH_BOX_BOTTOM_PX[layout] - coveredBottomPx,
   );
   const locateShown = $derived(
-    rider.kind === "found" &&
+    onlocate !== undefined &&
       freeMapPx >= LOCATE_BUTTON_PX + LOCATE_GAP_PX &&
       open.kind !== "station",
   );
@@ -535,13 +541,15 @@
   {/if}
 </div>
 {#if map && load === "ready" && route}
-  <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
-  <MapBuses
-    {map}
-    buses={route.buses}
-    whole={route.whole}
-    padding={FRAME_PADDING_PX[layout]}
-  />
+  <div class="marks">
+    <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
+    <MapBuses
+      {map}
+      buses={route.buses}
+      whole={route.whole}
+      padding={FRAME_PADDING_PX[layout]}
+    />
+  </div>
 {/if}
 {#if onsearch}
   <button
@@ -600,13 +608,13 @@
   {#if onreport && reportFits}
     {@render reportButton(onreport, reportBottom)}
   {/if}
-  {#if locateShown}
+  {#if locateShown && onlocate}
     <button
       class="tb-mapbtn locate"
       type="button"
       aria-label="回到我的位置"
       style:bottom="calc({coveredBottomPx}px + var(--space-3))"
-      onclick={locateRider}
+      onclick={(e) => locateRider(onlocate, e.currentTarget)}
     >
       <svg
         viewBox="0 0 24 24"
@@ -642,6 +650,12 @@
     isolation: isolate;
     container-type: inline-size;
     background: var(--map-ground);
+  }
+  .marks {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    pointer-events: none;
   }
   .zoom {
     position: absolute;

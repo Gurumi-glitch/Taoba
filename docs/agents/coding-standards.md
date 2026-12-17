@@ -217,7 +217,9 @@ earlier Rust one. The reviewer checks the diff against this list.
   the golden stub and look: count bubbles, read the plates.
 - A `z-index` given to a map overlay while the map has no stacking context of
   its own, so the overlay drew over the sheet. Set `isolation: isolate` on the
-  map container first, and look at a shot with the sheet up.
+  map container first, and look at a shot with the sheet up. Inside the map,
+  isolate the overlay's own layer too, or it draws over the map's buttons
+  (#201); a `MapView.svelte.test.ts` test fails on that for `Map*.svelte`.
 - A tuple returned bare from a `flatMap` callback, which flattened the tuple
   itself. Return `[tuple]`.
 - A map event listener reading a component prop that can be gone by the time
@@ -329,6 +331,24 @@ earlier Rust one. The reviewer checks the diff against this list.
   Keep every list a back returns to in App, and test the restore with a
   `scrollTop` stub that clamps while the rows are missing, since jsdom never
   clamps.
+- A permission request sent from two places at once. Tauri's Android
+  `PluginManager` keeps one `requestPermissionsCallback`, so the earlier
+  caller never gets an answer and its loading state stays forever (#201). Ask
+  through `askForLocation` in `src/lib/location.ts`, which shares the request
+  in flight. ESLint rejects `requestPermissions` anywhere else.
+- A plugin's cached permission state read as the phone's word. On Android,
+  Tauri's `checkPermissions` reports "denied" from a cache that only a request
+  writes, so a change in the system settings leaves it stale (#201). Before
+  acting on a cached "denied", ask Android once: it answers at once, with no
+  prompt, when the denial is real.
+- An async tap handler with no guard while its first run is still waiting.
+  The second tap overwrote the first's pending dialog answer, so the first
+  never finished (#201). Ignore a tap while one runs, or share the run in
+  flight.
+- A flag that marks a change as the rider's own, held across a wait for the
+  rider such as a dialog or Android's settings. Anything that lands in that
+  window counts as the rider's, and 回到我的位置 left a Route frame though
+  access was refused (#201). Set the flag only around the change itself.
 
 ## Performance
 

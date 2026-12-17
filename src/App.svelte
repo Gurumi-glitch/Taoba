@@ -51,7 +51,10 @@
   import { LiveAnswer, type Kept } from "./lib/liveAnswer.svelte";
   import { LiveTimetable } from "./lib/liveTimetable.svelte";
   import { drawnRoute, liveRouteMap } from "./lib/liveRouteMap.svelte";
+  import LocationDialog from "./lib/LocationDialog.svelte";
+  import { LocationRequest } from "./lib/locationRequest.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
+  import { isAndroid } from "./lib/platform";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
   import TimetableHead from "./lib/TimetableHead.svelte";
@@ -236,9 +239,11 @@
     nearbyPoller?.now();
   }
 
+  const locationRequest = new LocationRequest();
+
   async function goToRider(): Promise<void> {
     rider = await locate("ifNew");
-    if (rider.kind === "found") focus = rider.at;
+    if (rider.kind === "found" || rider.kind === "coarse") focus = rider.at;
   }
 
   function searchArea(): void {
@@ -1064,7 +1069,8 @@
         {rider}
         onopen={openStationFromMap}
         {onmove}
-        onlocate={goToRider}
+        maylocate={(button) => locationRequest.mayLocate(button)}
+        onlocate={isAndroid() ? goToRider : undefined}
         onsearch={offerSearchArea ? searchArea : undefined}
         onreport={tool.kind === "report" ? undefined : openReport}
         route={mapRoute}
@@ -1087,6 +1093,13 @@
   </div>
   {#if layout === "phone"}
     <MainNav {tab} {layout} waiting={wait !== null} onshow={showTab} />
+  {/if}
+  {#if locationRequest.asking}
+    <LocationDialog
+      need={locationRequest.asking.need}
+      returnTo={locationRequest.asking.button}
+      onanswer={(go) => locationRequest.answer(go)}
+    />
   {/if}
 </main>
 

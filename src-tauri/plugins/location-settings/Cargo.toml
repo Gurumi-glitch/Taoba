@@ -1,0 +1,27 @@
+[package]
+name = "tauri-plugin-location-settings"
+version = "0.1.0"
+description = "Reads Android's location switch and opens its location and app settings pages"
+license = "MIT"
+edition = "2024"
+publish = false
+links = "tauri-plugin-location-settings"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2.0.21"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+missing_errors_doc = "allow"

@@ -123,7 +123,10 @@ dark.
   may come out blank. Bus chips, the merged icon and the bubble are HTML
   and show either way, and so do the Stop names.
 - A bus chip draws over Stop names, except the picked Stop's name, which
-  draws over the chips.
+  draws over the chips. The picked name still draws under every map button
+  (放大, 縮小, 回到我的位置, 回報問題) and under the map credit: a long
+  name runs behind a button (#201). To see it, pick a Stop near the
+  right edge on the phone, or pan its name under 回到我的位置.
 - The row's click scrolls the list in WebDriver; the first shot after a
   pick can show basemap tiles still loading.
 - Ages tick each second between refreshes, so a chip can turn grey or
