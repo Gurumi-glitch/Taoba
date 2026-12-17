@@ -40,7 +40,8 @@
   $effect(() => week.start(group));
 
   const today = $derived(taipeiDate(now()));
-  const days = $derived(week.daysFrom({ routeId, today }) ?? []);
+  const loaded = $derived(week.daysFrom({ routeId, today }));
+  const days = $derived(loaded ?? []);
 
   let chosen = $state({ index: 0, on: untrack(() => today) });
   const shown = $derived(
@@ -61,12 +62,11 @@
   const failed: Times | null = $derived(
     week.error && { kind: "failed", message: week.error.message },
   );
-  const hint = $derived.by(() => {
-    if (departures.length > 0) {
-      return `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`;
-    }
-    return failed ? "" : `${noDepartures(DAY_NAMES[shown] ?? "")}。`;
-  });
+  const hint = $derived(
+    departures.length > 0
+      ? `這是起站${origin}的發車時間，不是你這站的到站時間。共 ${departures.length} 班。`
+      : `${noDepartures(DAY_NAMES[shown] ?? "")}。`,
+  );
 
   function isGone(index: number): boolean {
     return next !== null && (next === -1 || index < next);
@@ -82,17 +82,17 @@
     onretry={() => week.retry()}
   />
 {/if}
-<div class="intro">
-  <Segmented
-    label="日期"
-    {options}
-    chosen={shown}
-    onchoose={(index) => (chosen = { index, on: today })}
-  />
-  {#if hint}
+{#if loaded}
+  <div class="intro">
+    <Segmented
+      label="日期"
+      {options}
+      chosen={shown}
+      onchoose={(index) => (chosen = { index, on: today })}
+    />
     <p class="tb-hint">{hint}</p>
-  {/if}
-</div>
+  </div>
+{/if}
 {#each hours as row (row.hour)}
   <div class="hour body">
     <span class="hour-label">{twoDigits(row.hour)}</span>

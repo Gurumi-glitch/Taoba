@@ -66,7 +66,9 @@ export class LiveTimetable {
     const kept = this.#kept;
     if (!kept) return null;
     const found = kept.timetable.directions.find((d) => d.routeId === routeId);
-    const gone = daysBetween({ from: kept.date, to: today });
-    return found?.days.slice(Math.max(0, gone)) ?? [];
+    const gone = Math.max(0, daysBetween({ from: kept.date, to: today }));
+    const left = found?.days.slice(gone) ?? [];
+    const outlived = gone > 0 && left.length === 0;
+    return outlived ? null : left;
   }
 }

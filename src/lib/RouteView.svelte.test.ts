@@ -27,6 +27,7 @@ import {
   type DrawnRoute,
 } from "./liveRouteMap.svelte";
 import RouteView, { type RouteTarget } from "./RouteView.svelte";
+import { NO_TIMETABLE } from "./TimesRow.svelte";
 import { routeShape, type RouteMap } from "./routeMap";
 
 const BACKED: Check = { kind: "backed", slip: null, stalledMinutes: null };
@@ -644,6 +645,27 @@ test("再試一次 asks again for the failed timetable alone, once", async () =>
   expect(screen.queryByRole("button", { name: "再試一次" })).toBeNull();
   expect(timetableAsks).toHaveLength(2);
   expect(routeCalls).toBe(routesAsked);
+});
+
+test("a timetable two Taipei days old is not shown as one the site lacks", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "setTimeout"] });
+  vi.setSystemTime(new Date("2026-12-12T15:59:30Z")); // Sat 23:59:30 in Taipei
+  const later = deferred<Timetable>();
+  serveTimetable(() =>
+    timetableAsks.length === 1 ? Promise.resolve(week) : later.promise,
+  );
+  show();
+  await vi.advanceTimersByTimeAsync(0);
+
+  vi.setSystemTime(new Date("2026-12-14T16:00:05Z")); // Tue 00:00:05
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(screen.queryByText(NO_TIMETABLE)).toBeNull();
+  expect(screen.queryByRole("button", { name: /時刻表/ })).toBeNull();
+  later.resolve(week);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(timetableAsks).toHaveLength(2);
+  expect(screen.getByRole("button", { name: /時刻表/ })).toBeTruthy();
 });
 
 test("a timetable the site changed the format of is not asked again on its own", async () => {

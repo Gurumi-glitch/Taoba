@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Timetable } from "./bindings/ipc";
 import golden from "../../src-tauri/golden/timetable_1.json";
+import { deferred } from "./deferred";
 import { LiveTimetable } from "./liveTimetable.svelte";
 import TimetableView from "./TimetableView.svelte";
 
@@ -180,4 +181,27 @@ test("a day that could not be loaded says the load failed, not 沒有班次", as
   await vi.advanceTimersByTimeAsync(0);
   expect(screen.queryByText("時刻表沒有載入：沒有網路連線")).toBeNull();
   expect(minutesShown()).toEqual(["30"]);
+});
+
+test("a timetable two Taipei days old waits for the new one, not 沒有班次", async () => {
+  const later = deferred();
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  await showAcrossMidnight((date) =>
+    date === "2026-12-13"
+      ? Promise.resolve({
+          directions: [{ routeId: "LHY30101", days: [SUNDAY, MONDAY] }],
+        })
+      : later.promise.then(() => Promise.reject(offline)),
+  );
+
+  vi.setSystemTime(new Date("2026-12-15T16:00:05Z")); // Wed 00:00:05
+  await vi.advanceTimersByTimeAsync(1_000);
+
+  expect(screen.queryByText(/沒有班次/)).toBeNull();
+  expect(screen.queryByRole("radiogroup")).toBeNull();
+  later.resolve();
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(screen.getByText("時刻表沒有載入：沒有網路連線")).toBeTruthy();
+  expect(screen.queryByText(/沒有班次/)).toBeNull();
+  expect(screen.queryByRole("radiogroup")).toBeNull();
 });
