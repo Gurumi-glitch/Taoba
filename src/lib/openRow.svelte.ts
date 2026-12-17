@@ -11,6 +11,7 @@ import type {
 import { isSameDirection } from "./direction";
 import { freshnessOf, positionAge } from "./EtaCell.svelte";
 import { LiveAnswer } from "./liveAnswer.svelte";
+import { fetchCommand } from "./poll";
 import { rowMap, type RouteMap } from "./routeMap";
 import { MS_PER_SECOND } from "./units";
 
@@ -105,14 +106,12 @@ export class OpenRow {
   #loadLine(group: RouteGroup | undefined): (() => void) | undefined {
     this.#lines = [];
     if (!group) return;
-    let current = true;
     const showRowWithoutLine = () => {};
-    routeLine(group).then((result) => {
-      if (current) this.#lines = result;
-    }, showRowWithoutLine);
-    return () => {
-      current = false;
-    };
+    const asking = fetchCommand(() => routeLine(group), {
+      answer: (result) => (this.#lines = result),
+      error: showRowWithoutLine,
+    });
+    return () => asking.stop();
   }
 
   #mapOf(opened: Opened | null): RouteMap | null {

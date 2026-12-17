@@ -9,6 +9,7 @@ import type {
 } from "./bindings/ipc";
 import { directionKey, directionOf } from "./direction";
 import type { LiveAnswer } from "./liveAnswer.svelte";
+import { fetchCommand } from "./poll";
 import { routeBuses, routeShape, type MapBus, type RouteMap } from "./routeMap";
 import type { RouteTarget } from "./RouteView.svelte";
 
@@ -53,12 +54,13 @@ export function liveRouteMap(source: () => DrawnRoute | null): {
 
   $effect(() => {
     if (!group) return;
-    let current = true;
-    routeLine(group).then((result) => {
-      if (current) lines = result;
-    }, drawWithoutLine);
+    const drawn = group;
+    const asking = fetchCommand(() => routeLine(drawn), {
+      answer: (result) => (lines = result),
+      error: drawWithoutLine,
+    });
     return () => {
-      current = false;
+      asking.stop();
       lines = [];
     };
   });

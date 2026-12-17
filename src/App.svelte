@@ -135,7 +135,7 @@
   let updatedAt = $state(0);
   let nearbyInFlight = $state(0);
   let openStation: StopId | null = $state(null);
-  let keptStations: ListedStation[] = $state([]);
+  const keptStations = new Listed<ListedStation>();
   let query = $state("");
   const listedRoutes = new Listed<ListedRoute>();
   const listedStations = new Listed<ListedStation>();
@@ -637,10 +637,8 @@
   });
 
   $effect(() => {
-    stations().then(
-      (all) => (keptStations = all),
-      () => (keptStations = []),
-    );
+    keptStations.load(stations);
+    return () => keptStations.stop();
   });
 
   const favoriteStations: ListedStation[] = $derived(
@@ -652,7 +650,7 @@
   );
 
   const keptNearby = $derived(
-    keptStations.filter(
+    (keptStations.list ?? []).filter(
       (s) =>
         metresBetween({ from: searched, to: s.at }) <= FIRST_NEARBY_RADIUS_M,
     ),

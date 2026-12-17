@@ -23,7 +23,7 @@
   import { distanceText, metresBetween, type Rider } from "./location";
   import { OpenRow } from "./openRow.svelte";
   import { LiveAnswer, now, secondsSince } from "./liveAnswer.svelte";
-  import { poll } from "./poll";
+  import { fetchCommand, poll } from "./poll";
   import {
     approachingBuses,
     boundsOf,
@@ -184,16 +184,11 @@
   $effect(() => {
     const groups = favorites.routes.map((f) => f.routeGroup);
     if (groups.length === 0) return;
-    let current = true;
-    unlistedRoutes(groups).then(
-      (gone) => {
-        if (current) unlisted = new Set(gone);
-      },
-      () => {},
-    );
-    return () => {
-      current = false;
-    };
+    const asking = fetchCommand(() => unlistedRoutes(groups), {
+      answer: (gone) => (unlisted = new Set(gone)),
+      error: () => {},
+    });
+    return () => asking.stop();
   });
 
   const savedRoutes = $derived(

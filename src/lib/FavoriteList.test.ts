@@ -459,6 +459,21 @@ test("a Route Favorite missing from the kept route list stays listed while the s
   expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
 });
 
+test("a failed check for a lost Route Favorite is asked again, then no more", async () => {
+  vi.useFakeTimers();
+  unlisted = Promise.reject({ kind: "offline", message: "沒有網路連線" });
+  show({ favorites: { stations: [], routes: [ROUTE_2003] } });
+  await vi.advanceTimersByTimeAsync(0);
+  unlisted = Promise.resolve([ROUTE_2003.routeGroup]);
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(screen.getByRole("button", { name: "移除" })).toBeTruthy();
+  await vi.advanceTimersByTimeAsync(600_000);
+  expect(unlistedAsked).toHaveLength(2);
+  vi.useRealTimers();
+});
+
 test("a Route Favorite stays listed when the route list cannot be read", async () => {
   unlisted = Promise.reject(new Error("offline"));
   show({ favorites: { stations: [], routes: [ROUTE_2003] } });
