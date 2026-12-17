@@ -51,7 +51,9 @@ live in the ticket tracker rather than only in chat:
   record verified code evidence (`file:line` and prior commits), candidate
   options with trade-offs, and the specific decisions needed from the owner,
   so a local follow-up can resume discussion and design directly from the
-  issue comments without re-investigating the codebase.
+  issue comments without re-investigating the codebase. For a visual
+  decision, draw the options as boards in the prototype canvas and link them
+  in the comment, as CLAUDE.md "Working with the owner" says.
 
 **Done when** every issue has its triage comment and label on GitHub. Stop
 and hand back if the mode is triage-only, or if the issue is `needs-info`,

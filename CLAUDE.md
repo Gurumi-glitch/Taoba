@@ -23,6 +23,17 @@ side, marks the problem spot, or plays the animation, so the owner sees which
 visual choice they are deciding. In T3 Code, call `html_preview`, then
 `html_render`. Ask the question in words after the mock.
 
+A cloud session has no T3 Code, so it draws the mock in the prototype canvas
+instead (`docs/design/SOURCE.md`). Read the 桃園公車 design system first and use
+its tokens, components, type scale and wording; invent none of them. Add one
+board per option, named `Proto<issue>-<option>` like `Proto132-A`, with the
+problem spot marked. Post the canvas link and the board names on the issue,
+and ask the question there. Make no new artifact.
+
+Once the owner approves an option, from a T3 Code mock or a board, put the
+approved screen into the design system and the canvas as the formal design
+before any code follows (`docs/agents/workflow.md`).
+
 ## Coding standards
 
 Before writing, reviewing or briefing code, read
