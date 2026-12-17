@@ -152,8 +152,11 @@ earlier Rust one. The reviewer checks the diff against this list.
 - A background result applied to whatever screen is current. Each request
   carries the route id, or a generation number that a switch bumps. The
   screen drops an outdated result.
-- A user action gated by a fetch-once flag. Refresh always fetches. Cached data
-  only fills the screen until the fetch returns.
+- Data fetched once, or a user action gated by a fetch-once flag. The
+  timetable, asked once per route, kept yesterday's times after midnight and
+  a failure for good. Fetch with `pollCommand`, keyed on every input the data
+  depends on, such as the Taipei date, and add no retry beside it. Refresh
+  always fetches. Cached data only fills the screen until the fetch returns.
 - Follow-up work that runs only on the success path. When an action can change
   state before it fails, run the follow-up on the error path too.
 - A second way to close a view that skips the close function. Route every way
