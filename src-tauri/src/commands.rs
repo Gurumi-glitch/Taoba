@@ -37,7 +37,6 @@ use crate::{
         Reporter, //
     },
     requests::{
-        Cancelled,
         RequestId,
         Requests, //
     },
@@ -117,6 +116,7 @@ impl From<ebus::Error> for CommandError {
             | ebus::Error::Busy
             | ebus::Error::DayNotInWeek => FailureKind::Unavailable,
             ebus::Error::FormatChanged => FailureKind::FormatChanged,
+            ebus::Error::Left => FailureKind::Cancelled,
         };
         CommandError {
             kind,
@@ -135,15 +135,6 @@ impl From<favorites::Error> for CommandError {
         };
         CommandError {
             kind,
-            message: err.to_string(),
-        }
-    }
-}
-
-impl From<Cancelled> for CommandError {
-    fn from(err: Cancelled) -> Self {
-        CommandError {
-            kind: FailureKind::Cancelled,
             message: err.to_string(),
         }
     }
@@ -3799,6 +3790,7 @@ mod tests {
         clock: Arc<FakeClock>,
         sent: Arc<std::sync::Mutex<Vec<Sent>>>,
         sch_change: ResponseTemplate,
+        delay: Duration,
     }
 
     impl wiremock::Respond for Recording {
@@ -3816,7 +3808,7 @@ mod tests {
             let directions = body["routeIds"]
                 .as_str()
                 .map_or(0, |ids| ids.split(',').count());
-            match path.as_str() {
+            let answer = match path.as_str() {
                 HOME_PAGE => ok.insert_header("set-cookie", "csrftoken=tok; Path=/"),
                 FAV_TIMES => every_fav_in_5_minutes(request),
                 ROUTE_LIVE if with_shape => ok.set_body_json(sample("routeDetails_route1.json")),
@@ -3832,7 +3824,8 @@ mod tests {
                 }
                 TT_CHANGE => ok.set_body_json(sample("ttChange.json")),
                 _ => ResponseTemplate::new(404),
-            }
+            };
+            answer.set_delay(self.delay)
         }
     }
 
@@ -3854,6 +3847,20 @@ mod tests {
             saved: &Value,
             sch_change: ResponseTemplate,
         ) -> Self {
+            Rig::answering_after(dir, saved, sch_change, Duration::ZERO).await
+        }
+
+        async fn slow(dir: &TempDir) -> Self {
+            let sch_change = ResponseTemplate::new(200).set_body_json(sample("schChange.json"));
+            Rig::answering_after(dir, &json!([]), sch_change, SLOW_SITE).await
+        }
+
+        async fn answering_after(
+            dir: &TempDir,
+            saved: &Value,
+            sch_change: ResponseTemplate,
+            delay: Duration,
+        ) -> Self {
             let site = MockServer::start().await;
             let clock = Arc::<FakeClock>::default();
             let sent = Arc::default();
@@ -3861,6 +3868,7 @@ mod tests {
                 clock: Arc::clone(&clock),
                 sent: Arc::clone(&sent),
                 sch_change,
+                delay,
             };
             Mock::given(wiremock::matchers::any())
                 .respond_with(recording)
@@ -4174,6 +4182,94 @@ mod tests {
 
         assert_eq!(to_ui(polled.await).unwrap_err()["kind"], json!("cancelled"));
         assert_eq!(requests_to(&site, ROUTE_LIVE).await, 0);
+    }
+
+    const SLOW_SITE: Duration = Duration::from_millis(300);
+    const SENT_WITHIN: Duration = Duration::from_secs(5);
+
+    async fn until_sent(rig: &Rig, endpoint: &str) {
+        let what = format!("a POST to {endpoint}");
+        until(&what, SENT_WITHIN, || async {
+            !rig.times_at(endpoint, None).is_empty()
+        })
+        .await;
+    }
+
+    fn open_station(rig: &Rig, id: RequestId) -> tokio::task::JoinHandle<Result<Value, Value>> {
+        let app = rig.app.handle().clone();
+        tokio::spawn(async move {
+            let stop = StopId("13209".to_owned());
+            to_ui(station(app.state(), app.state(), app.state(), id, stop, TAP).await)
+        })
+    }
+
+    #[tokio::test]
+    async fn a_station_left_while_its_request_is_sent_keeps_the_answer() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::slow(&dir).await;
+        let id = request_id();
+        let opened = open_station(&rig, id.clone());
+        until_sent(&rig, STOP_ARRIVALS).await;
+
+        leave_the_screen(&rig, id);
+        opened.await.unwrap().ok();
+        let trip_changes_of_the_left_station = rig.times_at(SCH_CHANGE, None);
+        let reopened = open_station(&rig, request_id()).await.unwrap();
+
+        assert!(reopened.is_ok(), "{reopened:?}");
+        assert_eq!(rig.times_at(STOP_ARRIVALS, None), [0]);
+        assert_eq!(trip_changes_of_the_left_station, [0u64; 0]);
+    }
+
+    #[tokio::test]
+    async fn a_shared_send_left_by_its_leader_is_sent_once_for_the_one_still_asking() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::slow(&dir).await;
+        let [left, kept] = [request_id(), request_id()];
+        let leader = poll_route(&rig, UNREAD_ROUTES[0], left.clone());
+        until_sent(&rig, ROUTE_LIVE).await;
+        let app = rig.app.handle().clone();
+        let group = RouteGroup(UNREAD_ROUTES[0].to_owned());
+        let joiner = tokio::spawn(async move {
+            to_ui(check_route(app.state(), app.state(), app.state(), kept, group).await)
+        });
+        tokio::task::yield_now().await;
+
+        leave_the_screen(&rig, left);
+        leader.await.unwrap();
+        let answered = joiner.await.unwrap();
+
+        assert!(answered.is_ok(), "{answered:?}");
+        assert_eq!(routes_sent(&rig)[0], [0]);
+    }
+
+    #[tokio::test]
+    async fn a_waiting_send_left_by_one_screen_is_sent_once_for_the_other() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let two_screens_then_leave_one = async {
+            rig.clock.sleep_s(1).await;
+            let [left, kept] = [request_id(), request_id()];
+            let polls = [
+                poll_route(&rig, UNREAD_ROUTES[0], left.clone()),
+                poll_route(&rig, UNREAD_ROUTES[0], kept),
+            ];
+            rig.clock.sleep_s(1).await;
+            leave_the_screen(&rig, left);
+            rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
+            for polled in polls {
+                polled.await.unwrap();
+            }
+        };
+
+        side_by_side(
+            &rig.clock,
+            rig.spend_the_minute(),
+            two_screens_then_leave_one,
+        )
+        .await;
+
+        assert_eq!(routes_sent(&rig)[0], [60]);
     }
 
     async fn launch_on_nearby(rig: &Rig) {

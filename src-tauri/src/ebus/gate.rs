@@ -4,6 +4,10 @@ mod tests;
 use super::{
     Error,
     Request,
+    asker::{
+        self,
+        Asker, //
+    },
     schedule::{
         Purpose,
         Timer,
@@ -102,27 +106,36 @@ impl<S: Sender> Gate<S> {
         read: impl FnOnce(Answer<Value>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let key = request.key();
-        let asker = Lead::new(purpose);
-        let aboard = match self.asking.board(key.clone(), &asker, || self.kept(&key)) {
+        let aboard = match self.asking.board(key.clone(), purpose, || self.kept(&key)) {
             ControlFlow::Break(kept) => return read(kept),
             ControlFlow::Continue(aboard) => aboard,
         };
         if aboard.joined {
             self.session.raise(purpose);
         }
-        let send = || self.post_as(&aboard.flight.lead, request);
-        let body = aboard.flight.done.get_or_init(send).await.clone()?;
+        let send = || async {
+            let wanted = || aboard.wanted();
+            match self.post_as(&aboard.flight.lead, request, wanted).await {
+                Err(Error::Left) => Err(Error::Left),
+                sent => Ok(sent),
+            }
+        };
+        let body = aboard.flight.done.get_or_try_init(send).await?.clone()?;
         let value = read(Answer::new(body.clone(), 0))?;
         self.keep(key, body);
         Ok(value)
     }
 
     pub async fn post(&self, purpose: Purpose, request: &Request) -> Result<Value, Error> {
-        self.post_as(&Lead::new(purpose), request).await
+        let asker = asker::current();
+        let wanted = || !asker.has_left();
+        self.post_as(&Lead::new(purpose), request, wanted).await
     }
 
     pub async fn get(&self, purpose: Purpose, endpoint: &str) -> Result<Value, Error> {
-        self.budget.slot(&Lead::new(purpose)).await?;
+        let asker = asker::current();
+        let wanted = || !asker.has_left();
+        self.budget.slot(&Lead::new(purpose), wanted).await?;
         tracing::debug!("{purpose:?} GET {endpoint}");
         self.sender.get(endpoint).await
     }
@@ -143,15 +156,26 @@ impl<S: Sender> Gate<S> {
         kept.insert(key, Kept { at, body });
     }
 
-    async fn post_as(&self, lead: &Lead, request: &Request) -> Result<Value, Error> {
+    async fn post_as(
+        &self,
+        lead: &Lead,
+        request: &Request,
+        wanted: impl Fn() -> bool,
+    ) -> Result<Value, Error> {
         self.open_session(lead).await?;
         let session = self.sender.session();
-        if let Reply::Body(body) = self.send(lead, request, session.as_deref()).await? {
+        if let Reply::Body(body) = self
+            .send(lead, request, session.as_deref(), &wanted)
+            .await?
+        {
             return Ok(body);
         }
         self.renew_session(lead, session.as_deref()).await?;
         let renewed = self.sender.session();
-        match self.send(lead, request, renewed.as_deref()).await? {
+        match self
+            .send(lead, request, renewed.as_deref(), &wanted)
+            .await?
+        {
             Reply::Body(body) => Ok(body),
             Reply::SessionExpired => {
                 tracing::debug!("{request}: refused again after a session reload");
@@ -165,8 +189,9 @@ impl<S: Sender> Gate<S> {
         lead: &Lead,
         request: &Request,
         session: Option<&str>,
+        wanted: &impl Fn() -> bool,
     ) -> Result<Reply, Error> {
-        self.budget.slot(lead).await?;
+        self.budget.slot(lead, wanted).await?;
         tracing::debug!("{:?} {request}", lead.purpose());
         self.sender.post(request, session).await
     }
@@ -181,7 +206,7 @@ impl<S: Sender> Gate<S> {
     async fn renew_session(&self, lead: &Lead, expired: Option<&str>) -> Result<(), Error> {
         loop {
             let renewed = || (!self.session_is(expired)).then_some(());
-            let aboard = match self.session.board((), lead, renewed) {
+            let aboard = match self.session.board((), lead.purpose(), renewed) {
                 ControlFlow::Break(()) => return Ok(()),
                 ControlFlow::Continue(aboard) => aboard,
             };
@@ -202,7 +227,7 @@ impl<S: Sender> Gate<S> {
         load: &Flight<()>,
         expired: Option<&str>,
     ) -> Result<(), Error> {
-        let still_expired = || self.session_is(expired);
+        let still_expired = || Ok(self.session_is(expired));
         self.budget.slot_while(&load.lead, still_expired).await?;
         let sending = Sending::start(&load.sending);
         if !self.session_is(expired) {
@@ -237,12 +262,17 @@ impl Budget {
         self.clock.now()
     }
 
-    async fn slot(&self, lead: &Lead) -> Result<(), Error> {
-        self.slot_while(lead, || true).await
+    async fn slot(&self, lead: &Lead, wanted: impl Fn() -> bool) -> Result<(), Error> {
+        let needed = || if wanted() { Ok(true) } else { Err(Error::Left) };
+        self.slot_while(lead, needed).await
     }
 
-    async fn slot_while(&self, lead: &Lead, needed: impl Fn() -> bool) -> Result<(), Error> {
-        while needed() {
+    async fn slot_while(
+        &self,
+        lead: &Lead,
+        needed: impl Fn() -> Result<bool, Error>,
+    ) -> Result<(), Error> {
+        while needed()? {
             let raised = pin!(lead.raised.notified());
             let purpose = lead.purpose();
             let Some(free_at) = self.take(purpose) else {
@@ -348,7 +378,7 @@ struct Flights<K, T> {
 
 struct Flying<T> {
     flight: Arc<Flight<T>>,
-    askers: usize,
+    askers: Vec<Arc<Asker>>,
 }
 
 impl<K, T> Default for Flights<K, T> {
@@ -363,29 +393,28 @@ impl<K: Eq + Hash + Clone, T> Flights<K, T> {
     fn board<R>(
         &self,
         key: K,
-        lead: &Lead,
+        purpose: Purpose,
         answered: impl FnOnce() -> Option<R>,
     ) -> ControlFlow<R, Aboard<'_, K, T>> {
         let mut flying = self.lock();
         if let Some(found) = answered() {
             return ControlFlow::Break(found);
         }
-        let purpose = lead.purpose();
+        let asker = asker::current();
         let joined = flying.contains_key(&key);
         let taken = flying
             .entry(key.clone())
-            .and_modify(|taken| {
-                taken.flight.lead.raise(purpose);
-                taken.askers += 1;
-            })
+            .and_modify(|taken| taken.flight.lead.raise(purpose))
             .or_insert_with(|| Flying {
                 flight: Flight::new(purpose),
-                askers: 1,
+                askers: Vec::new(),
             });
+        taken.askers.push(Arc::clone(&asker));
         ControlFlow::Continue(Aboard {
             flights: self,
             key,
             flight: Arc::clone(&taken.flight),
+            asker,
             joined,
         })
     }
@@ -407,7 +436,18 @@ struct Aboard<'a, K: Eq + Hash, T> {
     flights: &'a Flights<K, T>,
     key: K,
     flight: Arc<Flight<T>>,
+    asker: Arc<Asker>,
     joined: bool,
+}
+
+impl<K: Eq + Hash, T> Aboard<'_, K, T> {
+    fn wanted(&self) -> bool {
+        let flying = self.flights.lock();
+        flying
+            .get(&self.key)
+            .filter(|taken| Arc::ptr_eq(&taken.flight, &self.flight))
+            .is_some_and(|taken| taken.askers.iter().any(|a| !a.has_left()))
+    }
 }
 
 impl<K: Eq + Hash, T> Drop for Aboard<'_, K, T> {
@@ -419,8 +459,14 @@ impl<K: Eq + Hash, T> Drop for Aboard<'_, K, T> {
         else {
             return;
         };
-        taken.askers -= 1;
-        if taken.askers == 0 || self.flight.done.initialized() {
+        if let Some(mine) = taken
+            .askers
+            .iter()
+            .position(|a| Arc::ptr_eq(a, &self.asker))
+        {
+            taken.askers.swap_remove(mine);
+        }
+        if taken.askers.is_empty() || self.flight.done.initialized() {
             flying.remove(&self.key);
         }
     }

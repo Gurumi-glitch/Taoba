@@ -1,3 +1,4 @@
+pub mod asker;
 #[cfg(test)]
 mod bench;
 #[cfg(test)]
@@ -107,6 +108,8 @@ pub enum Error {
     FormatChanged,
     #[error("公車網站的時刻表還沒有今天的資料")]
     DayNotInWeek,
+    #[error("要這筆資料的畫面已經關閉")]
+    Left,
 }
 
 pub struct Client {

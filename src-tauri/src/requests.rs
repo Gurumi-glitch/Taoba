@@ -1,12 +1,16 @@
-use futures_util::future::{
-    AbortHandle,
-    Abortable, //
+use crate::ebus::{
+    self,
+    asker::{
+        Asker,
+        asking, //
+    }, //
 };
 use serde::Deserialize;
 use std::{
     collections::HashMap,
     future::Future,
     sync::{
+        Arc,
         Mutex,
         MutexGuard,
         PoisonError, //
@@ -18,49 +22,49 @@ use ts_rs::TS;
 #[ts(export, export_to = "ipc.ts")]
 pub struct RequestId(pub String);
 
-#[derive(Debug, thiserror::Error)]
-#[error("the screen that asked was left")]
-pub struct Cancelled;
-
 #[derive(Default)]
 pub struct Requests {
     asked: Mutex<HashMap<RequestId, Asked>>,
 }
 
 enum Asked {
-    Running(AbortHandle),
+    Running(Arc<Asker>),
     CancelledBeforeStart,
 }
 
 impl Requests {
-    pub async fn run<T, E: From<Cancelled>>(
+    pub async fn run<T, E: From<ebus::Error>>(
         &self,
         id: RequestId,
         work: impl Future<Output = Result<T, E>>,
     ) -> Result<T, E> {
-        let (handle, registration) = AbortHandle::new_pair();
-        let _running = self.start(id, handle)?;
-        Abortable::new(work, registration)
-            .await
-            .unwrap_or_else(|_| Err(Cancelled.into()))
+        let Some(running) = self.start(id) else {
+            return Err(ebus::Error::Left.into());
+        };
+        asking(Arc::clone(&running.asker), work).await
     }
 
     pub fn cancel(&self, id: RequestId) {
         let mut asked = self.lock();
-        if let Some(Asked::Running(handle)) = asked.get(&id) {
-            handle.abort();
+        if let Some(Asked::Running(asker)) = asked.get(&id) {
+            asker.leave();
             return;
         }
         asked.insert(id, Asked::CancelledBeforeStart);
     }
 
-    fn start(&self, id: RequestId, handle: AbortHandle) -> Result<Running<'_>, Cancelled> {
+    fn start(&self, id: RequestId) -> Option<Running<'_>> {
         let mut asked = self.lock();
         if let Some(Asked::CancelledBeforeStart) = asked.remove(&id) {
-            return Err(Cancelled);
+            return None;
         }
-        asked.insert(id.clone(), Asked::Running(handle));
-        Ok(Running { requests: self, id })
+        let screen = Arc::<Asker>::default();
+        asked.insert(id.clone(), Asked::Running(Arc::clone(&screen)));
+        Some(Running {
+            requests: self,
+            id,
+            asker: screen,
+        })
     }
 
     fn lock(&self) -> MutexGuard<'_, HashMap<RequestId, Asked>> {
@@ -71,6 +75,7 @@ impl Requests {
 struct Running<'a> {
     requests: &'a Requests,
     id: RequestId,
+    asker: Arc<Asker>,
 }
 
 impl Drop for Running<'_> {
