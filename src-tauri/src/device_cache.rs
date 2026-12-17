@@ -7,6 +7,10 @@ use std::{
         Path,
         PathBuf, //
     },
+    sync::atomic::{
+        AtomicU64,
+        Ordering, //
+    },
     time::{
         Duration,
         SystemTime, //
@@ -94,11 +98,19 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     }
 }
 
+static TEMP_FILES_MADE: AtomicU64 = AtomicU64::new(0);
+
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let temp = path.with_extension("tmp");
+    let made = TEMP_FILES_MADE.fetch_add(1, Ordering::Relaxed);
+    let temp = path.with_extension(format!("{}-{made}.tmp", std::process::id()));
     path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-    std::fs::write(&temp, bytes)?;
-    std::fs::rename(&temp, path)
+    let replaced = std::fs::write(&temp, bytes).and_then(|()| std::fs::rename(&temp, path));
+    if replaced.is_err()
+        && let Err(err) = std::fs::remove_file(&temp)
+    {
+        tracing::warn!("{}: cannot remove: {err}", temp.display());
+    }
+    replaced
 }
 
 async fn write<T: Serialize>(path: PathBuf, value: &T) {
@@ -116,5 +128,36 @@ async fn write<T: Serialize>(path: PathBuf, value: &T) {
     };
     if tauri::async_runtime::spawn_blocking(job).await.is_err() {
         tracing::warn!("keeping a file panicked");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::replace;
+    use tempfile::TempDir;
+
+    const WRITES_PER_WRITER: usize = 200;
+    const FILE_BYTES: usize = 64 * 1024;
+
+    #[test]
+    fn two_writers_replacing_one_file_at_once_both_succeed_and_leave_it_whole() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("routes.json");
+        let (a, b) = (vec![b'a'; FILE_BYTES], vec![b'b'; FILE_BYTES]);
+        let failed = |bytes: &[u8]| {
+            (0..WRITES_PER_WRITER)
+                .filter(|_| replace(&path, bytes).is_err())
+                .count()
+        };
+
+        let failures = std::thread::scope(|s| {
+            let first = s.spawn(|| failed(&a));
+            let second = s.spawn(|| failed(&b));
+            (first.join().unwrap(), second.join().unwrap())
+        });
+
+        assert_eq!(failures, (0, 0));
+        let kept = std::fs::read(&path).unwrap();
+        assert!(kept == a || kept == b, "a file of {} bytes", kept.len());
     }
 }
