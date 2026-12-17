@@ -618,13 +618,14 @@
       document.removeEventListener("visibilitychange", onVisibilityChange);
   });
 
-  const routesShown = $derived(
-    searching !== null || (tab === "wait" && wait === null),
-  );
   const searchOpen = $derived(searching !== null);
+  const routeList = $derived.by(() => {
+    if (searchOpen) return "search";
+    return tab === "wait" && wait === null ? "pills" : null;
+  });
 
   $effect(() => {
-    if (routesShown) untrack(() => listedRoutes.load(() => routes("tap")));
+    if (routeList) untrack(() => listedRoutes.load(() => routes("tap")));
   });
 
   $effect(() => {

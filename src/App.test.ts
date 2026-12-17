@@ -2726,6 +2726,20 @@ test("a failed route list on 候車 shows its message instead of skeleton rows",
   expect(screen.queryByLabelText("載入中")).toBeNull();
 });
 
+test("search after a failed 候車 route list asks for the list again", async () => {
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  await screen.findByText("沒有網路連線");
+  routesFailure = null;
+
+  expect(await searchFor("1")).toEqual([
+    "1 中壢 - 桃園",
+    "101 桃園巨蛋 - 果菜市場",
+  ]);
+});
+
 test("an unexpected route list failure on 候車 shows the app failure message", async () => {
   routesFailure = "invalid args `priority` for command `routes`";
   render(App);
