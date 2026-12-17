@@ -2,11 +2,10 @@ export function isAndroid(): boolean {
   return navigator.userAgent.includes("Android");
 }
 
-/** iPhone, iPod, or an iPad, which may say it is a Mac but has a touch screen. */
+const IOS_DEVICE = /iPhone|iPad|iPod/;
+
 export function isIos(): boolean {
   const agent = navigator.userAgent;
-  return (
-    /iPhone|iPad|iPod/.test(agent) ||
-    (agent.includes("Macintosh") && navigator.maxTouchPoints > 1)
-  );
+  const iPadAsMac = agent.includes("Macintosh") && navigator.maxTouchPoints > 1;
+  return IOS_DEVICE.test(agent) || iPadAsMac;
 }
