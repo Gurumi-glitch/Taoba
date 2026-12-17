@@ -138,6 +138,10 @@ pub async fn side_by_side<A, B>(
     (a, b)
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's deadline polls in real time, which the fake clock cannot"
+)]
 pub async fn until<F: Future<Output = bool>>(
     what: &str,
     within: Duration,

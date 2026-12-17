@@ -31,6 +31,10 @@ impl Timer for SystemClock {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one wait on tokio's clock, which does not count device sleep, so each step is short and the reading is taken again"
+)]
 async fn sleep_until_reading(read: impl Fn() -> Duration, at: Duration, step: Duration) {
     loop {
         let left = at.saturating_sub(read());
