@@ -323,6 +323,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
           if (routesFailure) throw routesFailure;
           return routesAnswer;
         });
+      case "unlisted_routes":
+        return [];
       case "stations":
         return stationsAnswer;
       case "favorites": {

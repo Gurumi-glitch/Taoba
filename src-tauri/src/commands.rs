@@ -40,6 +40,10 @@ use crate::{
     trip_changes::TripChanges, //
 };
 use serde::Serialize;
+use std::{
+    collections::HashSet,
+    time::Duration, //
+};
 use ts_rs::TS;
 
 #[derive(Debug, Serialize, TS)]
@@ -329,6 +333,9 @@ pub async fn stations(
         .await?)
 }
 
+const ROUTE_LIST_FILE: &str = "routes.json";
+const KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR: Duration = Duration::from_mins(5);
+
 #[tauri::command]
 pub async fn routes(
     ebus: tauri::State<'_, ebus::Client>,
@@ -336,8 +343,34 @@ pub async fn routes(
     priority: Priority,
 ) -> Result<Vec<ListedRoute>, CommandError> {
     Ok(cache
-        .kept_or_fetch("routes.json", ebus.all_routes(priority.into()))
+        .kept_or_fetch(ROUTE_LIST_FILE, ebus.all_routes(priority.into()))
         .await?)
+}
+
+#[tauri::command]
+pub async fn unlisted_routes(
+    ebus: tauri::State<'_, ebus::Client>,
+    cache: tauri::State<'_, DeviceCache>,
+    groups: Vec<RouteGroup>,
+) -> Result<Vec<RouteGroup>, CommandError> {
+    let answers_every_group = |all: &Vec<ListedRoute>, age: Option<Duration>| {
+        age.is_some_and(|age| age < KEPT_ROUTE_LIST_IS_THE_SITES_ANSWER_FOR)
+            || unlisted(&groups, all).is_empty()
+    };
+    let fetch = ebus.all_routes(Purpose::CrossCheck);
+    let all = cache
+        .kept_if_or_fetch(ROUTE_LIST_FILE, answers_every_group, fetch)
+        .await?;
+    Ok(unlisted(&groups, &all))
+}
+
+fn unlisted(groups: &[RouteGroup], all: &[ListedRoute]) -> Vec<RouteGroup> {
+    let listed: HashSet<&RouteGroup> = all.iter().map(|r| &r.route_group).collect();
+    groups
+        .iter()
+        .filter(|g| !listed.contains(g))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -2152,7 +2185,17 @@ mod tests {
     }
 
     fn age_files(dir: &TempDir, days: u64) {
-        let then = std::time::SystemTime::now() - Duration::from_secs(days * 24 * 3600);
+        age_files_s(dir, days * 24 * 3600);
+    }
+
+    fn age_files_s(dir: &TempDir, seconds: u64) {
+        date_files(
+            dir,
+            std::time::SystemTime::now() - Duration::from_secs(seconds),
+        );
+    }
+
+    fn date_files(dir: &TempDir, then: std::time::SystemTime) {
         for entry in std::fs::read_dir(dir.path()).unwrap() {
             let file = std::fs::File::options()
                 .write(true)
@@ -2743,12 +2786,166 @@ mod tests {
         let again = run_routes(&site, &dir).await.unwrap();
 
         assert_eq!(first, again);
-        let lists = site.received_requests().await.unwrap();
-        let class_requests = lists
+        assert_eq!(class_requests(&site).await, 6);
+    }
+
+    const ROUTE_9023: &str = "LHY90231,LHY90232";
+
+    fn keep_yesterdays_route_list(dir: &TempDir, groups: &[&str]) {
+        let routes: Vec<Value> = groups
+            .iter()
+            .map(|g| json!({"routeId": g, "routeGroup": g, "routeNo": g, "name": "甲 - 乙"}))
+            .collect();
+        let text = serde_json::to_string(&routes).unwrap();
+        std::fs::write(dir.path().join(ROUTE_LIST_FILE), text).unwrap();
+        age_files(dir, 1);
+    }
+
+    async fn unlisted_on_favorites(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        groups: &[&str],
+    ) -> Result<Vec<String>, Value> {
+        let groups = groups.iter().map(|g| RouteGroup((*g).to_owned())).collect();
+        let unlisted = unlisted_routes(app.state(), app.state(), groups).await;
+        to_ui(unlisted).map(|u| serde_json::from_value(u).unwrap())
+    }
+
+    async fn run_unlisted(
+        site: &MockServer,
+        dir: &TempDir,
+        groups: &[&str],
+    ) -> Result<Vec<String>, Value> {
+        let clock = Arc::<FakeClock>::default();
+        let app = app_on(site, Arc::clone(&clock));
+        app.manage(DeviceCache::new(dir.path().to_owned()));
+        let (unlisted, ()) =
+            side_by_side(&clock, unlisted_on_favorites(&app, groups), async {}).await;
+        unlisted
+    }
+
+    #[tokio::test]
+    async fn a_saved_route_the_kept_list_lacks_is_listed_when_the_site_lists_it() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert_eq!(unlisted, Ok(vec![]));
+    }
+
+    async fn class_requests(site: &MockServer) -> usize {
+        let received = site.received_requests().await.unwrap();
+        received
             .iter()
             .filter(|r| r.url.path() == ROUTES_BY_CLASS)
-            .count();
-        assert_eq!(class_requests, 6);
+            .count()
+    }
+
+    #[tokio::test]
+    async fn a_saved_route_the_site_no_longer_lists_is_unlisted() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+
+        let unlisted = run_unlisted(&site, &dir, &["LHY34201", "GONE1,GONE2"]).await;
+
+        assert_eq!(unlisted, Ok(vec!["GONE1,GONE2".to_owned()]));
+    }
+
+    #[tokio::test]
+    async fn a_kept_list_with_every_saved_route_answers_with_no_request() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201", ROUTE_9023]);
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert_eq!(unlisted, Ok(vec![]));
+        assert_eq!(class_requests(&site).await, 0);
+    }
+
+    #[tokio::test]
+    async fn a_saved_route_the_site_dropped_is_asked_for_once_on_two_visits() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        let gone = ["GONE1,GONE2"];
+
+        let first = run_unlisted(&site, &dir, &gone).await;
+        let second = run_unlisted(&site, &dir, &gone).await;
+
+        assert_eq!(
+            (first, second),
+            (Ok(vec![gone[0].to_owned()]), Ok(vec![gone[0].to_owned()]))
+        );
+        assert_eq!(class_requests(&site).await, 6);
+    }
+
+    #[tokio::test]
+    async fn a_kept_list_dated_in_the_future_is_not_the_sites_answer() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        date_files(
+            &dir,
+            std::time::SystemTime::now() + Duration::from_secs(3600),
+        );
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert_eq!(unlisted, Ok(vec![]));
+    }
+
+    #[tokio::test]
+    async fn a_list_asked_again_for_a_dropped_route_after_5_minutes_is_fetched_again() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+        let gone = ["GONE1,GONE2"];
+
+        run_unlisted(&site, &dir, &gone).await.unwrap();
+        age_files_s(&dir, 5 * 60 + 1);
+        run_unlisted(&site, &dir, &gone).await.unwrap();
+
+        assert_eq!(class_requests(&site).await, 12);
+    }
+
+    #[tokio::test]
+    async fn a_kept_list_older_than_7_days_is_asked_again_for_saved_routes() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &[ROUTE_9023]);
+        age_files(&dir, 8);
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert_eq!(unlisted, Ok(vec![]));
+        assert_eq!(class_requests(&site).await, 6);
+    }
+
+    #[tokio::test]
+    async fn the_list_asked_for_a_saved_route_is_kept_for_search() {
+        let site = fake_route_list().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+
+        run_unlisted(&site, &dir, &[ROUTE_9023]).await.unwrap();
+        let searched = run_routes(&site, &dir).await.unwrap();
+
+        assert_eq!(searched.as_array().unwrap().len(), 3);
+        assert_eq!(class_requests(&site).await, 6);
+    }
+
+    #[tokio::test]
+    async fn a_saved_route_the_kept_list_lacks_is_not_unlisted_while_the_site_fails() {
+        let site = fake_site().await;
+        let dir = TempDir::new().unwrap();
+        keep_yesterdays_route_list(&dir, &["LHY34201"]);
+
+        let unlisted = run_unlisted(&site, &dir, &[ROUTE_9023]).await;
+
+        assert!(unlisted.is_err(), "{unlisted:?}");
     }
 
     fn favorites_app(site: &MockServer, dir: &TempDir) -> tauri::App<tauri::test::MockRuntime> {
@@ -3652,7 +3849,7 @@ mod tests {
 
     async fn launch_and_load_the_catalogue(rig: &Rig) {
         launch_on_nearby(rig).await;
-        routes(rig.app.state(), rig.app.state(), POLL)
+        unlisted_on_favorites(&rig.app, &["LHY90231,LHY90232"])
             .await
             .unwrap();
     }
@@ -3768,19 +3965,80 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_route_search_shares_the_requests_of_a_background_refresh() {
+    async fn a_route_search_shares_the_requests_of_the_route_favorites_check() {
         let dir = TempDir::new().unwrap();
         let rig = Rig::new(&dir, &json!([])).await;
-        let refresh = Box::pin(async {
+        let check = Box::pin(async {
             rig.clock.sleep_s(1).await;
-            routes(rig.app.state(), rig.app.state(), POLL)
+            unlisted_on_favorites(&rig.app, &["LHY34201"])
                 .await
                 .unwrap();
         });
 
-        side_by_side(&rig.clock, refresh, Box::pin(search_after_1_s(&rig))).await;
+        side_by_side(&rig.clock, check, Box::pin(search_after_1_s(&rig))).await;
 
         assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [1; 6]);
+    }
+
+    async fn check_route_favorites(rig: &Rig) {
+        unlisted_on_favorites(&rig.app, &["LHY34201"])
+            .await
+            .unwrap();
+    }
+
+    async fn show_favorite_times_for_80_s(rig: &Rig) {
+        run_times(&rig.app).await.unwrap();
+        for _ in 0..4 {
+            rig.clock.sleep_s(20).await;
+            let app = &rig.app;
+            favorite_times(app.state(), app.state(), app.state(), POLL)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_route_favorites_check_after_the_first_times_delays_no_favorites_refresh() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(1, 1, 1)).await;
+        let times = show_favorite_times_for_80_s(&rig);
+
+        side_by_side(&rig.clock, times, check_route_favorites(&rig)).await;
+
+        assert_eq!(rig.times_at(FAV_TIMES, None), [0, 20, 40, 60, 80]);
+    }
+
+    #[tokio::test]
+    async fn a_route_favorites_check_ahead_of_the_times_delays_one_refresh_by_up_to_40_s() {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &many_favorites(1, 1, 1)).await;
+        let times = async {
+            rig.clock.sleep_s(1).await;
+            show_favorite_times_for_80_s(&rig).await;
+        };
+
+        side_by_side(&rig.clock, check_route_favorites(&rig), times).await;
+
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [0, 0, 0, 0, 60, 60]);
+        assert_eq!(rig.times_at(FAV_TIMES, None), [1, 60, 80, 100, 120]);
+    }
+
+    #[tokio::test]
+    async fn the_route_favorites_check_sends_the_catalogue_past_the_cross_check_limit_a_minute_later()
+     {
+        let dir = TempDir::new().unwrap();
+        let rig = Rig::new(&dir, &json!([])).await;
+        let check = async {
+            unlisted_on_favorites(&rig.app, &["LHY34201"])
+                .await
+                .unwrap();
+        };
+
+        side_by_side(&rig.clock, check, async {}).await;
+
+        assert_eq!(rig.times_at(HOME_PAGE, None), [0]);
+        assert_eq!(rig.times_at(ROUTE_GROUP, None), [0]);
+        assert_eq!(rig.times_at(ROUTES_BY_CLASS, None), [0, 0, 0, 0, 60, 60]);
     }
 
     async fn open_13209_then_a_route(rig: &Rig) {

@@ -7,7 +7,6 @@ import type {
   StationFavorite,
   FavoriteRow,
   FavoriteStation,
-  ListedRoute,
   Route,
   RouteFavorite,
   Vehicle,
@@ -99,15 +98,8 @@ function route1(check: Check): Route {
 }
 
 let routeAnswer: Promise<Route>;
-let catalogue: Promise<ListedRoute[]>;
-const CATALOGUE: ListedRoute[] = [
-  {
-    routeId: "TYB20031",
-    routeGroup: "TYB20031,TYB20032",
-    routeNo: "2003",
-    name: "桃園市龜山區 - 桃園區",
-  },
-];
+let unlisted: Promise<string[]>;
+let unlistedAsked: unknown[] = [];
 
 const BACKED: Evidence = {
   check: { kind: "backed", slip: null, stalledMinutes: null },
@@ -127,13 +119,17 @@ let evidenceAsked: unknown[] = [];
 
 beforeEach(() => {
   routeAnswer = new Promise(() => {});
-  catalogue = Promise.resolve(CATALOGUE);
+  unlisted = Promise.resolve([]);
+  unlistedAsked = [];
   evidenceAsked = [];
   mockIPC((cmd, args) => {
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
     if (cmd === "route_line") return [];
-    if (cmd === "routes") return catalogue;
+    if (cmd === "unlisted_routes") {
+      unlistedAsked.push(args);
+      return unlisted;
+    }
     if (cmd === "evidence") {
       evidenceAsked.push(args);
       return BACKED;
@@ -342,7 +338,6 @@ test("an open row hands the Map a new bus only when it turns grey, its age still
     if (cmd === "favorite_times") return { stations: TIMES, ageS: 0 };
     if (cmd === "check_route") return routeAnswer;
     if (cmd === "route_line") return [];
-    if (cmd === "routes") return catalogue;
     if (cmd === "evidence") {
       return { ...BACKED, vehicle: { ...backed, positionAgeS: 55 } };
     }
@@ -438,7 +433,7 @@ test("a Route Favorite's star empties at once while its removal is in flight", (
 });
 
 test("a Route Favorite the site no longer lists offers 移除 in its place", async () => {
-  catalogue = Promise.resolve([]);
+  unlisted = Promise.resolve([ROUTE_2003.routeGroup]);
   const onremoveroute = vi.fn();
   const { container } = show({
     favorites: { stations: [], routes: [ROUTE_2003] },
@@ -452,10 +447,20 @@ test("a Route Favorite the site no longer lists offers 移除 in its place", asy
     "2003 找不到 2003，可能已改線 移除",
   ]);
   expect(onremoveroute).toHaveBeenCalledWith(ROUTE_2003);
+  expect(unlistedAsked).toEqual([{ groups: [ROUTE_2003.routeGroup] }]);
+});
+
+test("a Route Favorite missing from the kept route list stays listed while the site lists it", async () => {
+  unlisted = Promise.resolve([]);
+  show({ favorites: { stations: [], routes: [ROUTE_2003] } });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(screen.getByRole("link", { name: /^2003/ })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "移除" })).toBeNull();
 });
 
 test("a Route Favorite stays listed when the route list cannot be read", async () => {
-  catalogue = Promise.reject(new Error("offline"));
+  unlisted = Promise.reject(new Error("offline"));
   show({ favorites: { stations: [], routes: [ROUTE_2003] } });
 
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -556,7 +561,7 @@ describe("an open row and the next answer", () => {
       if (cmd === "favorite_times") return { stations: answer, ageS: 0 };
       if (cmd === "check_route") return routeAnswer;
       if (cmd === "route_line") return [];
-      if (cmd === "routes") return catalogue;
+      if (cmd === "unlisted_routes") return unlisted;
       if (cmd === "evidence") {
         evidenceAsked.push(args);
         return BACKED;

@@ -7,6 +7,10 @@ use std::{
         Path,
         PathBuf, //
     },
+    sync::atomic::{
+        AtomicU64,
+        Ordering, //
+    },
     time::{
         Duration,
         SystemTime, //
@@ -34,6 +38,18 @@ impl DeviceCache {
     where
         T: Serialize + DeserializeOwned + Send + 'static,
     {
+        self.kept_if_or_fetch(name, |_, _| true, fetch).await
+    }
+
+    pub async fn kept_if_or_fetch<T, E>(
+        &self,
+        name: &str,
+        usable: impl Fn(&T, Option<Duration>) -> bool,
+        fetch: impl Future<Output = Result<T, E>>,
+    ) -> Result<T, E>
+    where
+        T: Serialize + DeserializeOwned + Send + 'static,
+    {
         if Path::new(name).file_name().is_none_or(|file| file != name) {
             tracing::warn!("not keeping {name:?}: not a plain file name");
             return fetch.await;
@@ -43,37 +59,33 @@ impl DeviceCache {
         let kept = tauri::async_runtime::spawn_blocking(move || read::<T>(&reading))
             .await
             .ok()
-            .flatten();
-        if let Some(KeptFile {
-            value,
-            stale: false,
-        }) = kept
-        {
-            return Ok(value);
-        }
+            .flatten()
+            .filter(|k| usable(&k.value, k.age));
+        let stale = match kept {
+            Some(k) if k.age.is_none_or(|age| age <= KEPT_FILE_MAX_AGE) => return Ok(k.value),
+            stale => stale,
+        };
         match fetch.await {
             Ok(value) => {
                 write(path, &value).await;
                 Ok(value)
             }
-            Err(err) => kept.map(|k| k.value).ok_or(err),
+            Err(err) => stale.map(|k| k.value).ok_or(err),
         }
     }
 }
 
 struct KeptFile<T> {
     value: T,
-    stale: bool,
+    age: Option<Duration>,
 }
 
 fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     let bytes = std::fs::read(path).ok()?;
     let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok()?;
-    let stale = SystemTime::now()
-        .duration_since(modified)
-        .is_ok_and(|age| age > KEPT_FILE_MAX_AGE);
+    let age = SystemTime::now().duration_since(modified).ok();
     match serde_json::from_slice(&bytes) {
-        Ok(value) => Some(KeptFile { value, stale }),
+        Ok(value) => Some(KeptFile { value, age }),
         Err(err) => {
             tracing::warn!("{}: unreadable kept file: {err}", path.display());
             None
@@ -81,11 +93,19 @@ fn read<T: DeserializeOwned>(path: &Path) -> Option<KeptFile<T>> {
     }
 }
 
+static TEMP_FILES_MADE: AtomicU64 = AtomicU64::new(0);
+
 pub fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let temp = path.with_extension("tmp");
+    let made = TEMP_FILES_MADE.fetch_add(1, Ordering::Relaxed);
+    let temp = path.with_extension(format!("{}-{made}.tmp", std::process::id()));
     path.parent().map_or(Ok(()), std::fs::create_dir_all)?;
-    std::fs::write(&temp, bytes)?;
-    std::fs::rename(&temp, path)
+    let replaced = std::fs::write(&temp, bytes).and_then(|()| std::fs::rename(&temp, path));
+    if replaced.is_err()
+        && let Err(err) = std::fs::remove_file(&temp)
+    {
+        tracing::warn!("{}: cannot remove: {err}", temp.display());
+    }
+    replaced
 }
 
 async fn write<T: Serialize>(path: PathBuf, value: &T) {
@@ -103,5 +123,36 @@ async fn write<T: Serialize>(path: PathBuf, value: &T) {
     };
     if tauri::async_runtime::spawn_blocking(job).await.is_err() {
         tracing::warn!("keeping a file panicked");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::replace;
+    use tempfile::TempDir;
+
+    const WRITES_PER_WRITER: usize = 200;
+    const FILE_BYTES: usize = 64 * 1024;
+
+    #[test]
+    fn two_writers_replacing_one_file_at_once_both_succeed_and_leave_it_whole() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("routes.json");
+        let (a, b) = (vec![b'a'; FILE_BYTES], vec![b'b'; FILE_BYTES]);
+        let failed = |bytes: &[u8]| {
+            (0..WRITES_PER_WRITER)
+                .filter(|_| replace(&path, bytes).is_err())
+                .count()
+        };
+
+        let failures = std::thread::scope(|s| {
+            let first = s.spawn(|| failed(&a));
+            let second = s.spawn(|| failed(&b));
+            (first.join().unwrap(), second.join().unwrap())
+        });
+
+        assert_eq!(failures, (0, 0));
+        let kept = std::fs::read(&path).unwrap();
+        assert!(kept == a || kept == b, "a file of {} bytes", kept.len());
     }
 }
