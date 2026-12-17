@@ -288,6 +288,11 @@ earlier Rust one. The reviewer checks the diff against this list.
   callers: the screen's poll sends nothing while one is in flight, so no
   caller came after unlocking. Make the wait read the clock that counts
   device sleep, in short steps, as `SystemClock::sleep_until` does.
+- A screen's request left running after the screen is gone. A Tauri async
+  command runs to its end when the webview stops waiting, so a request still
+  waiting for a slot spends one later. Send a screen's request with
+  `invokeUntilLeft` in `src/lib/api.ts`, which takes the signal `poll` hands
+  each refresh, and run its command inside `Requests::run`.
 - A permit, slot or lock (a `Semaphore`, a request slot) held across a wait,
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
