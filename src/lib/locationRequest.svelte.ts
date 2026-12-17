@@ -8,13 +8,18 @@ export class LocationRequest {
   asking: Asking | null = $state(null);
   #answer: Deferred<boolean> | null = null;
   #coarseAsked = false;
+  #tapping = false;
 
   async mayLocate(button: HTMLElement): Promise<boolean> {
+    if (this.#tapping) return false;
+    this.#tapping = true;
     try {
       return await this.#tap(button);
     } catch (err) {
       void logWarning(String(err));
       return false;
+    } finally {
+      this.#tapping = false;
     }
   }
 

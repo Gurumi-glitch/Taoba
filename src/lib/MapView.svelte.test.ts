@@ -7,6 +7,7 @@ import type { ComponentProps } from "svelte";
 import type { ListedStation, Vehicle } from "./bindings/ipc";
 import { routeBuses, type MapBus, type RouteMap } from "./routeMap";
 import type { Rider } from "./location";
+import { deferred } from "./deferred";
 import { FakeMap, maps, PHONE_HEIGHT_PX } from "./fakeMap";
 import MapView, { type Theme } from "./MapView.svelte";
 
@@ -1503,14 +1504,35 @@ test("a map that cannot locate shows no 回到我的位置", async () => {
 });
 
 test("回到我的位置 hands its button to the tap, to take focus back after a dialog", async () => {
-  const onlocate = vi.fn(async () => {});
-  showMap("light", { kind: "off" }, { coveredBottomPx: 422, onlocate });
+  const maylocate = vi.fn(async () => true);
+  showMap("light", { kind: "off" }, { coveredBottomPx: 422, maylocate });
   await tick();
   const button = screen.getByRole("button", { name: "回到我的位置" });
 
   button.click();
 
-  expect(onlocate).toHaveBeenCalledWith(button);
+  expect(maylocate).toHaveBeenCalledWith(button);
+});
+
+test("a location fix that lands while 回到我的位置 waits for access keeps the route framed", async () => {
+  const access = deferred<boolean>();
+  const onlocate = vi.fn(async () => {});
+  const { map, props } = showRoute(
+    { bounds: ROW_FRAME, row: ROW },
+    { open: { kind: "none" }, rider: { kind: "off" } },
+  );
+  props.maylocate = () => access.promise;
+  props.onlocate = onlocate;
+  await tick();
+
+  screen.getByRole("button", { name: "回到我的位置" }).click();
+  props.focus = FIX;
+  await tick();
+  access.resolve(false);
+  await tick();
+
+  expect(map?.camera.center).toEqual(ROW_FRAME);
+  expect(onlocate).not.toHaveBeenCalled();
 });
 
 test("回到我的位置 hides while the sheet leaves it no room below the search field", async () => {

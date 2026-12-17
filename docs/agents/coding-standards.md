@@ -337,6 +337,14 @@ earlier Rust one. The reviewer checks the diff against this list.
   writes, so a change in the system settings leaves it stale (#201). Before
   acting on a cached "denied", ask Android once: it answers at once, with no
   prompt, when the denial is real.
+- An async tap handler with no guard while its first run is still waiting.
+  The second tap overwrote the first's pending dialog answer, so the first
+  never finished (#201). Ignore a tap while one runs, or share the run in
+  flight.
+- A flag that marks a change as the rider's own, held across a wait for the
+  rider such as a dialog or Android's settings. Anything that lands in that
+  window counts as the rider's, and 回到我的位置 left a Route frame though
+  access was refused (#201). Set the flag only around the change itself.
 
 ## Performance
 

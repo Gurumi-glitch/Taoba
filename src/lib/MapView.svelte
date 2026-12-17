@@ -72,6 +72,7 @@
     rider,
     onopen,
     onmove,
+    maylocate,
     onlocate,
     onsearch,
     onreport,
@@ -91,7 +92,8 @@
     rider: Rider;
     onopen: (stopId: StopId) => void;
     onmove: (centre: Point) => void;
-    onlocate?: (button: HTMLElement) => Promise<void>;
+    maylocate?: (button: HTMLElement) => Promise<boolean>;
+    onlocate?: () => Promise<void>;
     onsearch?: () => void;
     onreport?: () => void;
     route: RouteMap | null;
@@ -371,11 +373,12 @@
   });
 
   async function locateRider(
-    locate: (button: HTMLElement) => Promise<void>,
+    locate: () => Promise<void>,
     button: HTMLElement,
   ): Promise<void> {
+    if (maylocate && !(await maylocate(button))) return;
     locating = true;
-    await locate(button);
+    await locate();
     await tick();
     locating = false;
   }

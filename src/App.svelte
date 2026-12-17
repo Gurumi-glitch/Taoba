@@ -239,8 +239,7 @@
 
   const locationRequest = new LocationRequest();
 
-  async function goToRider(button: HTMLElement): Promise<void> {
-    if (!(await locationRequest.mayLocate(button))) return;
+  async function goToRider(): Promise<void> {
     rider = await locate("ifNew");
     if (rider.kind === "found" || rider.kind === "coarse") focus = rider.at;
   }
@@ -1061,6 +1060,7 @@
         {rider}
         onopen={openStationFromMap}
         {onmove}
+        maylocate={(button) => locationRequest.mayLocate(button)}
         onlocate={isAndroid() ? goToRider : undefined}
         onsearch={offerSearchArea ? searchArea : undefined}
         onreport={tool.kind === "report" ? undefined : openReport}

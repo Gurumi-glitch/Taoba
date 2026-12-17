@@ -31,6 +31,7 @@ import type {
   Point,
   Route,
   RouteFavorite,
+  RouteLine,
   RouteStop,
   Station,
   Vehicle,
@@ -208,6 +209,7 @@ type Phone = {
   deviceOff?: boolean;
   settingsTurnOn?: boolean;
   settingsHidesApp?: boolean;
+  settingsAllow?: boolean;
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
@@ -244,6 +246,7 @@ let routesFailure: unknown = null;
 let stationsFailure: unknown = null;
 let routeLineFailure: unknown = null;
 let routeAnswer: Route = ROUTE_T105;
+let routeLineAnswer: RouteLine[] = [];
 let routeGate: Promise<void> = Promise.resolve();
 let reportGate: Promise<void> = Promise.resolve();
 let systemBack: Channel<{ canGoBack: boolean }> | null = null;
@@ -331,7 +334,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return routeGate.then(() => routeAnswer);
       case "route_line":
         if (routeLineFailure) throw routeLineFailure;
-        return [];
+        return routeLineAnswer;
       case "timetable":
         return TIMETABLE_T105;
       case "evidence":
@@ -392,6 +395,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
         return !deviceOff;
       case "plugin:location-settings|open_settings":
         if (phone.settingsTurnOn) deviceOff = false;
+        if (phone.settingsAllow) permission = "granted";
         if (phone.settingsHidesApp) backgroundThenForeground();
         return undefined;
       case "plugin:geolocation|check_permissions":
@@ -485,6 +489,7 @@ beforeEach(() => {
   stationsAnswer = STATIONS;
   routesAnswer = ROUTES;
   routeAnswer = ROUTE_T105;
+  routeLineAnswer = [];
   routeGate = Promise.resolve();
   reportGate = Promise.resolve();
   systemBack = null;
@@ -1504,6 +1509,58 @@ test("after a stale 'denied for good', a fresh no closes quietly with no dialog"
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(asked("plugin:geolocation|get_current_position")).toBe(false);
   expect(cameraCentre()).toEqual(before);
+});
+
+test.each(DIALOGS.filter((d) => d.reason === "ask" || d.reason === "coarse"))(
+  "two quick taps on 回到我的位置 open one $reason dialog and leave the map alone",
+  async ({ phone, title }) => {
+    fakeGpu.missing = false;
+    onAndroid();
+    backend(phone);
+    render(App);
+    await screen.findByRole("link", { name: /大林延平路口/ });
+    const button = screen.getByRole("button", { name: LOCATE });
+    const before = cameraCentre();
+
+    button.click();
+    button.click();
+
+    await screen.findByRole("dialog", { name: title });
+    await new Promise((settle) => setTimeout(settle, 0));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(cameraCentre()).toEqual(before);
+  },
+);
+
+test("location allowed in Android's settings after 開啟設定 keeps an open Route framed", async () => {
+  fakeGpu.missing = false;
+  savedRoutes = [T105_ROUTE_FAVORITE];
+  routeLineAnswer = [{ routeId: "LHY10501", points: [TAOYUAN_STATION, RIDER] }];
+  onAndroid();
+  backend({
+    permission: "denied",
+    settingsAllow: true,
+    settingsHidesApp: true,
+  });
+  render(App);
+  await fireEvent.click(await screen.findByRole("link", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  await new Promise((settle) => setTimeout(settle, 0));
+  const framed = maps.at(-1)?.camera;
+  expect(maps.at(-1)?.framedPadding).toBeDefined();
+
+  await tapLocate();
+  await fireEvent.click(
+    within(
+      await screen.findByRole("dialog", { name: "手機設定關掉了位置權限" }),
+    ).getByRole("button", { name: "開啟設定" }),
+  );
+
+  await waitFor(() =>
+    expect(asked("plugin:geolocation|get_current_position")).toBe(true),
+  );
+  await new Promise((settle) => setTimeout(settle, 0));
+  expect(maps.at(-1)?.camera).toEqual(framed);
 });
 
 test("a denial for good closes the dialog; only the next tap offers 開啟設定", async () => {
