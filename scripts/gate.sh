@@ -75,6 +75,18 @@ while read -r xml; do
 	fi
 done < <(git ls-files 'src-tauri/icons/android/*.xml' 'src-tauri/icons/android/**/*.xml')
 node scripts/check-feature-texts.mjs || bad=1
+# A recorded answer no test parses hid that the app could not read sa.json
+# (#203). These record endpoints the app never calls.
+uncalled=" obuLls_route102.json routeInfo_route102.json routesByStopName_dongshanli.json "
+while read -r sample; do
+	name=${sample#samples/}
+	if [[ $uncalled != *" $name "* ]] &&
+		! git grep -qF "\"$name\"" -- src-tauri/src; then
+		echo "$sample: no Rust test parses this recorded answer;" \
+			"answer a command with it through sample(\"$name\")" >&2
+		bad=1
+	fi
+done < <(git ls-files 'samples/*.json')
 for commit in $(git rev-list --no-merges origin/main..HEAD); do
 	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
 		bad=1
