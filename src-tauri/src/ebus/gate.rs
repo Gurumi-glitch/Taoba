@@ -99,13 +99,18 @@ impl<S: Sender> Gate<S> {
         &self,
         purpose: Purpose,
         request: &Request,
-        read: impl FnOnce(Answer<Value>) -> Result<T, Error>,
+        read: impl Fn(Answer<Value>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let key = request.key();
         let asker = Lead::new(purpose);
-        let aboard = match self.asking.board(key.clone(), &asker, || self.kept(&key)) {
-            ControlFlow::Break(kept) => return read(kept),
-            ControlFlow::Continue(aboard) => aboard,
+        let aboard = loop {
+            match self.asking.board(key.clone(), &asker, || self.kept(&key)) {
+                ControlFlow::Break(kept) => match read(kept) {
+                    Ok(value) => return Ok(value),
+                    Err(_) => self.forget(&key),
+                },
+                ControlFlow::Continue(aboard) => break aboard,
+            }
         };
         if aboard.joined {
             self.session.raise(purpose);
@@ -134,6 +139,11 @@ impl<S: Sender> Gate<S> {
         let age = now.saturating_sub(found.at).as_secs();
         let age_s = u32::try_from(age).unwrap_or(u32::MAX);
         Some(Answer::new(found.body.clone(), age_s))
+    }
+
+    fn forget(&self, key: &str) {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.remove(key);
     }
 
     fn keep(&self, key: String, body: Value) {
