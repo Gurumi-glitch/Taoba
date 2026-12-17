@@ -1,17 +1,18 @@
 # Route view
 
 Tapping a route number shows the route view without leaving the map. The
-header has a back button, the route number, `往 <destination>` and the
-caption `N 站 · 路上 N 輛`. Below the header are one tab per
+header has a back button, the route number, `往 <destination>`, the
+caption `N 站 · 路上 N 輛` and a star that saves the whole Route (see
+[favorites.md](./favorites.md)). Below the header are one tab per
 Direction, with the tapped row's Direction selected, and then the Stops in
-order, each with an ETA and a star. A bus line `<plate> · 位置 N 秒前` sits
+order, each with an ETA and no star. A bus line `<plate> · 位置 N 秒前` sits
 after the Stop the bus passed. The list refreshes every 20 s with
 `N 秒前更新`. The map draws every line of the route with Stop dots and
 frames the route. Each Stop of the selected Direction has its name beside
 its dot; a name that would cover another name or a dot hides until the
-rider zooms in. Tapping a Stop row, anywhere but its star, centres the map
-on that Stop at z16 or closer, and that Stop's name shows. On the phone a
-full sheet drops to half first. The selected Direction is in the brand colour and the
+rider zooms in. Tapping a Stop row centres the map on that Stop at z16 or
+closer, and that Stop's name shows. On the phone a full sheet drops to half
+first. The selected Direction is in the brand colour and the
 others are grey. Bus chips show the plate. A chip is normal up to 60 s of
 position age, grey up to 5 min, and hidden after that. Chips that overlap
 merge into one bus icon with a bubble that lists their plates in route
@@ -19,20 +20,18 @@ order. Going back returns the map to where it was.
 
 ## Sub-features
 
-- `route-header` 往 destination as the heading, and the caption with Stop
-  and bus counts.
+- `route-header` 往 destination as the heading, the caption with Stop
+  and bus counts, and the head star.
 - `route-tabs` one tab per Direction, 往 destination; the tapped row's
   Direction starts selected.
-- `route-stops` Stops in order with ETAs, the Station view's checks and a
-  star (see [favorites.md](./favorites.md)).
+- `route-stops` Stops in order with ETAs and the Station view's checks.
 - `route-buses` a bus line `plate · 位置 N 秒前` after a Stop; from 120 s it
   reads `位置 N 分鐘前`. The list keeps old buses in grey.
 - `route-map` the route's lines, Stop dots and bus chips on the map.
 - `route-names` Stop names beside the selected Direction's dots, in the
   caption style of nearby Stations; switching Direction swaps them.
 - `route-pick` tapping a Stop row centres the map on that Stop, clear of
-  the search box and the sheet; a full phone sheet drops to half. The star
-  only stars.
+  the search box and the sheet; a full phone sheet drops to half.
 - `route-merged` overlapping chips become one bus icon with a bubble of
   plates. The bubble sits right of the icon, or left when there is no
   room, and follows pan and zoom.
@@ -82,10 +81,7 @@ dark.
   `route-names.png`.
 - **Pick.** On route 1 (search `1`, as [search.md](./search.md) does), run
   `$H click $RUN '//button[.//span[normalize-space(.)="中原"]]'`, wait 1 s
-  and shot `route-pick.png`: 中原 sits in the middle of the free map. Then
-  click its star,
-  `$H click $RUN '//div[button[.//span[normalize-space(.)="中原"]]]/button[@aria-pressed]'`,
-  and shot again: the map has not moved. Click the star once more to undo.
+  and shot `route-pick.png`: 中原 sits in the middle of the free map.
   On the phone (`$H size $RUN 390x844`), first click
   `//button[@aria-label="展開面板"]`; after the pick,
   `//button[@aria-label="展開面板"]` matches again because the sheet is at

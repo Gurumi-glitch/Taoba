@@ -7,9 +7,14 @@ device and refetches after 7 days, so a keystroke sends no request. The app
 trims the text before matching. Picking a route opens the route view, with a
 回到搜尋結果 back button. Picking a Station opens the Station view. Each section shows at most 50 rows. When more match, a
 line under the list says 還有 N 筆，請輸入更多字, N counting both sections.
-Typing keeps the sheet where the rider left it; a search started from an
-open Station closes it and puts the sheet at half. Emptying the box returns
-to the tab that was open.
+Focusing the box opens search and raises the sheet to full. A Station left
+open stays under search, and 取消 or back returns to it at the height it had.
+Picking a result replaces that Station; back then walks to the results and
+then to the tab. Emptying the box keeps search open. It shows 最近搜尋, the
+texts whose result the rider picked, newest first, each with 刪除, and
+全部清除. With none it shows the hint
+路線號碼、路線名和站名都會比對；「台」和「臺」視為同一字。 取消 leaves search
+and empties the box.
 
 ## Sub-features
 
@@ -25,7 +30,8 @@ to the tab that was open.
 - `search-empty` a text with no match shows 找不到「<text>」.
 - `search-loading` `…` while the lists load, or the error text if they
   fail.
-- `search-clear` emptying the box returns to 附近 or 最愛.
+- `search-clear` emptying the box keeps search open with 最近搜尋 or the
+  hint; 取消 leaves search.
 - `search-cap` a short text such as 路 shows 50 rows per section and
   還有 N 筆，請輸入更多字.
 - `search-report-back` 回報問題 opens over the results or over a route or
@@ -94,7 +100,12 @@ desktop and phone layouts.
   gives the line. The line sits under the last row, and taoba-verify
   cannot scroll, so read its text rather than shoot it.
 - **Clear.** Clear the box, then
-  `$H wait $RUN '//button[@role="tab" and @aria-selected="true"]'`.
+  `$H wait $RUN '//ul[@aria-label="最近搜尋"]'`; the earlier steps picked
+  results, so it lists 東山里 and 1. `//button[normalize-space(.)="取消"]`
+  still matches. Shot `search-clear.png`. Then
+  `$H click $RUN '//button[normalize-space(.)="取消"]'` and
+  `$H wait $RUN '//button[@aria-label="設定"]'`; the gear takes 取消's place
+  only once search has closed.
 
 ## Gotchas
 

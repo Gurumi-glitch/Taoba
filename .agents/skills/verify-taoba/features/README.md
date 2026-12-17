@@ -39,7 +39,8 @@ user-visible behaviour, then four H2 sections in this order:
 
 - [About screen](./about.md): version, data source and map attribution.
 - [Search](./search.md): find a route by number or a Station by name.
-- [Favorites](./favorites.md): star a route at a Station, the 最愛 tab.
+- [Favorites](./favorites.md): star a route at a Station or a whole route,
+  the 最愛 tab.
 - [Station view](./station.md): a Station's routes with live ETAs.
 - [Nearby](./nearby.md): nearby Stations in the 附近 tab.
 - [Route view](./route.md): a route's line, buses and Stops.
