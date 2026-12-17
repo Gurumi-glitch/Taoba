@@ -152,8 +152,11 @@ earlier Rust one. The reviewer checks the diff against this list.
 - A background result applied to whatever screen is current. Each request
   carries the route id, or a generation number that a switch bumps. The
   screen drops an outdated result.
-- A user action gated by a fetch-once flag. Refresh always fetches. Cached data
-  only fills the screen until the fetch returns.
+- Data fetched once, or a user action gated by a fetch-once flag. The
+  timetable, asked once per route, kept yesterday's times after midnight and
+  a failure for good. Fetch with `pollCommand`, keyed on every input the data
+  depends on, such as the Taipei date, and add no retry beside it. Refresh
+  always fetches. Cached data only fills the screen until the fetch returns.
 - Follow-up work that runs only on the success path. When an action can change
   state before it fails, run the follow-up on the error path too.
 - A second way to close a view that skips the close function. Route every way
@@ -178,8 +181,10 @@ earlier Rust one. The reviewer checks the diff against this list.
 - Pointer capture taken on `pointerdown`, so Chromium sends the click to the
   capturing element and no tap lands. Capture once a move becomes a drag, and
   check taps in headless Chromium, since jsdom does not show this.
-- A per-gesture flag reset only on the path that may not run (a touch drag
-  ends with no click). Reset it on every `pointerdown`.
+- State reset or recorded only on a path that may not run: a per-gesture flag
+  reset on click, which a touch drag never sends, or a poller's failure count
+  kept only when it sets the next timer, which it skips while hidden. Update
+  it on the path every run takes, such as `pointerdown` or every answer.
 - A test that passes bindable props through a spread or a plain getter and
   setter object; the component never sees its writes. Use a `$state` props
   object in a `.svelte.test.ts` file, or the getter and setter in the literal
@@ -222,9 +227,11 @@ earlier Rust one. The reviewer checks the diff against this list.
 - A text query (`getByText`, `findByText`) that assumes the text appears once,
   broken when a live region or a second row repeats it. Query by role and
   name, or within the element that holds the text.
-- Data another view reads, built inside a component that can unmount. When
-  the component goes, the value freezes at its last state. Build it in the
-  parent that outlives every view reading it.
+- State kept inside a component that can unmount. Data another view reads
+  freezes at its last value, and a local copy of a value the parent also
+  keeps, such as the picked Stop, resets when an overlay remounts the
+  component. Keep one owner in the parent that outlives every view, and pass
+  the value down as a prop.
 - A domain rule (which bus a Wait follows, a Stop's index on a Direction)
   written again in a second file. Grep for the rule before writing it; when
   two branches land the same rule, keep one at merge.
@@ -275,6 +282,29 @@ earlier Rust one. The reviewer checks the diff against this list.
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
   `ebus::gate::Gate::ask` does.
+- A list drawn from a poller's last answer after its input emptied: the
+  effect stopped polling when the last Station Favorite went, and its rows
+  stayed. Draw only the answered items the current input still holds.
+- A shared cache that keeps an answer before the checks that can reject it,
+  so a retry inside the keep window gets the same rejected answer. Run the
+  checks every asker needs, such as a parse or an item count, before keeping.
+  Run a check only one asker needs, such as the Evidence panel's Stop lookup,
+  after the cache answers, and never let it drop or decide what is kept.
+- A kept copy read as the site's word that something is gone: 最愛 judged a
+  Route Favorite lost from the 7-day route list search keeps. Use a kept copy
+  only to say a thing exists. Confirm "gone" with an answer fetched from the
+  site, keep that answer for a stated time, and test two visits within it.
+- An action's in-flight state kept in a component that can unmount while its
+  result lands in state that outlives it. 回報問題 offered 送出 again after a
+  reopen, and the late result hit the new form. Keep the action, its phase and
+  the data it sends in one owner beside that data, and refuse edits and a
+  second start while it runs. The `local/no-bindable-write-after-await` lint
+  catches only the `bind:` write.
+- A back that restores `scrollTop` onto a screen that refetches its rows when
+  it mounts again, so the browser clamps the offset to the skeleton's height.
+  Keep every list a back returns to in App, and test the restore with a
+  `scrollTop` stub that clamps while the rows are missing, since jsdom never
+  clamps.
 
 ## Performance
 
