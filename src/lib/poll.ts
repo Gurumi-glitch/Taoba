@@ -8,6 +8,14 @@ const RETRY_WAITS_MS = [
   ...Array.from({ length: DOUBLED_RETRIES }, (_, i) => FIRST_RETRY_MS * 2 ** i),
   LAST_RETRY_MS,
 ];
+const TRANSIENT_FAILURES: ReadonlySet<FailureKind> = new Set([
+  "offline",
+  "unavailable",
+]);
+
+function isSettled(failure: FailureKind | null): boolean {
+  return failure === null || !TRANSIENT_FAILURES.has(failure);
+}
 
 export type Poller = {
   now: () => void;
@@ -54,7 +62,7 @@ export function poll(
     if (!isLatest()) return;
     inFlight = false;
     record(failure);
-    if (failure === null && intervalMs === null) {
+    if (intervalMs === null && isSettled(failure)) {
       stop();
     } else if (document.visibilityState === "visible") {
       schedule();
@@ -123,7 +131,7 @@ export function fetchCommand<T>(
   command: (priority: Priority) => Promise<T>,
   on: Answered<T>,
 ): Poller {
-  return askCommand(command, null, on);
+  return askCommand(() => command("tap"), null, on);
 }
 
 function askCommand<T>(

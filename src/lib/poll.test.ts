@@ -275,6 +275,52 @@ test("fetchCommand retries a failure, then asks no more once answered", async ()
   expect(command).toHaveBeenCalledTimes(2);
 });
 
+test("fetchCommand asks every retry as a tap the rider waits on", async () => {
+  const offline = { kind: "offline", message: "沒有網路連線" };
+  const replies = [() => Promise.reject(offline), async () => "list"];
+  const command = vi.fn<(priority: Priority) => Promise<string>>(() =>
+    (replies.shift() ?? (async () => "again"))(),
+  );
+  fetchCommand(command, { answer: () => {}, error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(command.mock.calls).toEqual([["tap"], ["tap"]]);
+});
+
+test.each([
+  "invalid",
+  "unreadable",
+  "notSaved",
+  "notAtStation",
+  "formatChanged",
+])(
+  "fetchCommand asks no more after a %s failure, which a retry cannot fix",
+  async (kind) => {
+    const command = vi.fn(() => Promise.reject({ kind, message: kind }));
+    const errors: CommandError[] = [];
+    fetchCommand(command, { answer: () => {}, error: (e) => errors.push(e) });
+
+    await vi.advanceTimersByTimeAsync(0);
+    showPage("hidden");
+    showPage("visible");
+    await vi.advanceTimersByTimeAsync(600_000);
+
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveLength(1);
+  },
+);
+
+test("fetchCommand retries a site that is busy or unreachable", async () => {
+  const unavailable = { kind: "unavailable", message: "網站暫時無法使用" };
+  const command = vi.fn(() => Promise.reject(unavailable));
+  fetchCommand(command, { answer: () => {}, error: () => {} });
+
+  await vi.advanceTimersByTimeAsync(20_000);
+
+  expect(command).toHaveBeenCalledTimes(2);
+});
+
 test("logs an unexpected rejection once per failure streak", async () => {
   const outcomes = ["fail", "fail", "ok", "fail"];
   const command = vi.fn(async () => {
