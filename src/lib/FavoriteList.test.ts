@@ -561,7 +561,7 @@ describe("an open row and the next answer", () => {
       if (cmd === "favorite_times") return { stations: answer, ageS: 0 };
       if (cmd === "check_route") return routeAnswer;
       if (cmd === "route_line") return [];
-      if (cmd === "routes") return catalogue;
+      if (cmd === "unlisted_routes") return unlisted;
       if (cmd === "evidence") {
         evidenceAsked.push(args);
         return BACKED;
