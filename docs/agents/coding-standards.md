@@ -217,7 +217,9 @@ earlier Rust one. The reviewer checks the diff against this list.
   the golden stub and look: count bubbles, read the plates.
 - A `z-index` given to a map overlay while the map has no stacking context of
   its own, so the overlay drew over the sheet. Set `isolation: isolate` on the
-  map container first, and look at a shot with the sheet up.
+  map container first, and look at a shot with the sheet up. Inside the map,
+  isolate the overlay's own layer too, or it draws over the map's buttons
+  (#201); a `MapView.svelte.test.ts` test fails on that for `Map*.svelte`.
 - A tuple returned bare from a `flatMap` callback, which flattened the tuple
   itself. Return `[tuple]`.
 - A map event listener reading a component prop that can be gone by the time

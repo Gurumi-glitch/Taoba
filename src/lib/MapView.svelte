@@ -535,13 +535,15 @@
   {/if}
 </div>
 {#if map && load === "ready" && route}
-  <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
-  <MapBuses
-    {map}
-    buses={route.buses}
-    whole={route.whole}
-    padding={FRAME_PADDING_PX[layout]}
-  />
+  <div class="marks">
+    <MapStopNames {map} stops={route.stops} picked={picked?.stopId ?? null} />
+    <MapBuses
+      {map}
+      buses={route.buses}
+      whole={route.whole}
+      padding={FRAME_PADDING_PX[layout]}
+    />
+  </div>
 {/if}
 {#if onsearch}
   <button
@@ -642,6 +644,12 @@
     isolation: isolate;
     container-type: inline-size;
     background: var(--map-ground);
+  }
+  .marks {
+    position: absolute;
+    inset: 0;
+    isolation: isolate;
+    pointer-events: none;
   }
   .zoom {
     position: absolute;
