@@ -2776,6 +2776,74 @@ test("a Route page from 候車 or search asks for a Stop until a Stop row is tap
   expect(within(mine()).getByText("點下方站牌，選你上車的站")).toBeTruthy();
 });
 
+test("a Stop picked on the Route page is still 我這站 after the timetable closes", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  const all = await screen.findByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "T105" }));
+  await screen.findByRole("region", { name: "我這站" });
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園火車站/ }));
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("heading", { name: "時刻表" });
+  await fireEvent.click(screen.getByRole("button", { name: "回到路線 T105" }));
+
+  await screen.findByRole("region", { name: "我這站" });
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
+  expect(waitButton("在這等車").hasAttribute("disabled")).toBe(false);
+});
+
+test.each([
+  {
+    over: "the timetable",
+    open: async () =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+      ),
+  },
+  { over: "回報問題", open: () => report("站牌不對") },
+  {
+    over: "設定",
+    open: () => fireEvent.click(screen.getByRole("button", { name: "設定" })),
+  },
+  { over: "search", open: () => searchFor("東山") },
+])(
+  "a Stop picked on a Station's Route page stays 我這站 after $over closes",
+  async ({ open }) => {
+    routeAnswer = ROUTE_T105_TWO_STOPS;
+    render(App);
+    await openT105();
+    await screen.findByRole("region", { name: "我這站" });
+    await fireEvent.click(screen.getByRole("button", { name: /^桃園區公所/ }));
+    expect(within(mine()).getByText("桃園區公所")).toBeTruthy();
+
+    await open();
+    await pressEsc();
+
+    await screen.findByRole("region", { name: "我這站" });
+    expect(within(mine()).getByText("桃園區公所")).toBeTruthy();
+    await fireEvent.click(waitButton("在這等車"));
+    expect(storedWait()).toMatchObject({ stopId: "13300" });
+  },
+);
+
+test("Esc on a Stop picked on a Station's Route page returns 我這站 to the Station's Stop", async () => {
+  routeAnswer = ROUTE_T105_TWO_STOPS;
+  render(App);
+  await openT105();
+  await screen.findByRole("region", { name: "我這站" });
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園區公所/ }));
+
+  await pressEsc();
+
+  expect(screen.getByRole("heading", { name: "往 桃園區公所" })).toBeTruthy();
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
+});
+
 test("the 我這站 row shows that Stop's plate, position age and 已過 line", async () => {
   routeAnswer = route1({ cityHall: BACKED_BY_2518 });
   taipeiTime("2026-12-12T08:00:00");

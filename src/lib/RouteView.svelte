@@ -49,6 +49,7 @@
     target,
     shown = $bindable(null),
     map = $bindable(null),
+    picked = null,
     onstop = () => {},
     ontimetable = () => {},
     wait = null,
@@ -57,6 +58,7 @@
     target: Omit<RouteTarget, "backTo">;
     shown?: Route | null;
     map?: RouteMap | null;
+    picked?: StopId | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
     wait?: Wait | null;
@@ -160,7 +162,6 @@
     });
   });
 
-  let picked = $state<StopId | null>(null);
   const mine = $derived(
     items.find(
       (i): i is StopItem =>
@@ -199,11 +200,6 @@
     if (!next) return;
     const { answer, answeredAtMs } = live;
     onwait({ ...next, date: taipeiDate(Date.now()) }, { answer, answeredAtMs });
-  }
-
-  function pick(stop: RouteStop): void {
-    picked = stop.stopId;
-    onstop(stop);
   }
 </script>
 
@@ -269,7 +265,7 @@
       {#if item.kind === "stop"}
         {@const here = item.stop.stopId === target.fromStop}
         <div class="tb-row stop" class:is-here={here}>
-          <button class="pick" type="button" onclick={() => pick(item.stop)}>
+          <button class="pick" type="button" onclick={() => onstop(item.stop)}>
             <span class="dot">
               <span
                 class="tb-stopdot"
