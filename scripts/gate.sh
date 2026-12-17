@@ -61,6 +61,12 @@ forbid 'new Promise(<[^>]*>)?\(\(\w+\) => \(\w+ = ' \
 	src ':!src/lib/deferred.ts'
 forbid '\bUint8Array\b' "use Uint8ClampedArray so computed pixel values clamp to 0..255 instead of wrapping" \
 	src
+forbid "[\"']poll[\"']" \
+	"only lib/poll.ts states a poll; a one-shot background request takes its Purpose in Rust, as check_route does" \
+	src ':!src/lib/poll.ts' ':!src/lib/bindings' ':!*.test.ts'
+forbid 'with_extension\("tmp"\)|"[^"{}]*\.tmp"' \
+	"name a temporary file uniquely (device_cache::replace); two writers of one fixed name cut each other's file short" \
+	src-tauri/src
 while read -r xml; do
 	if awk '/<!--/,/-->/ { s = s "\n" $0 } END {
 		while (match(s, /<!--([^-]|-[^-])*-->/)) {
@@ -74,6 +80,7 @@ while read -r xml; do
 		bad=1
 	fi
 done < <(git ls-files 'src-tauri/icons/android/*.xml' 'src-tauri/icons/android/**/*.xml')
+node scripts/check-feature-texts.mjs || bad=1
 for commit in $(git rev-list --no-merges origin/main..HEAD); do
 	scripts/check-commit-msg.sh <(git log -1 --format=%B "$commit") ||
 		bad=1

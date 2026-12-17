@@ -25,11 +25,9 @@
   import { directionOf, routeVehicles } from "./direction";
   import EtaCell, { freshnessOf, positionAge } from "./EtaCell.svelte";
   import { LiveAnswer, now, type Kept } from "./liveAnswer.svelte";
-  import { liveRouteMap } from "./liveRouteMap.svelte";
   import Plate from "./Plate.svelte";
   import PlateLine from "./PlateLine.svelte";
   import { pollCommand, type Poller } from "./poll";
-  import type { RouteMap } from "./routeMap";
   import SkeletonRows from "./SkeletonRows.svelte";
   import { taipeiDate } from "./timetable";
   import type { OpenedTimetable } from "./TimetableView.svelte";
@@ -49,32 +47,27 @@
 
   let {
     target,
-    shown = $bindable(null),
-    map = $bindable(null),
+    live,
+    picked = null,
     onstop = () => {},
     ontimetable = () => {},
     wait = null,
     onwait = () => {},
   }: {
     target: Omit<RouteTarget, "backTo">;
-    shown?: Route | null;
-    map?: RouteMap | null;
+    live: LiveAnswer<Route>;
+    picked?: StopId | null;
     onstop?: (stop: RouteStop) => void;
     ontimetable?: (opened: OpenedTimetable) => void;
     wait?: Wait | null;
     onwait?: (next: Wait, shown: Kept<Route>) => void;
   } = $props();
 
-  const live = new LiveAnswer<Route>();
   const group = $derived(target.routeGroup);
 
   $effect(() =>
     live.start((priority) => route(group, priority), ROUTE_REFRESH_MS),
   );
-
-  $effect(() => {
-    shown = live.answer;
-  });
 
   let week = $state<
     { kind: "found"; timetable: Timetable } | Exclude<Times, { kind: "found" }>
@@ -129,18 +122,6 @@
     ontimetable({ days: times.days, origin, destination });
   }
 
-  const drawn = liveRouteMap(() => ({
-    group,
-    direction: direction ?? null,
-    here: target.fromStop,
-    vehicles: direction?.vehicles ?? [],
-    elapsedS: live.elapsedS,
-  }));
-
-  $effect(() => {
-    map = drawn.current;
-  });
-
   type StopItem = {
     kind: "stop";
     key: string;
@@ -175,7 +156,6 @@
     });
   });
 
-  let picked = $state<StopId | null>(null);
   const mine = $derived(
     items.find(
       (i): i is StopItem =>
@@ -214,11 +194,6 @@
     if (!next) return;
     const { answer, answeredAtMs } = live;
     onwait({ ...next, date: taipeiDate(Date.now()) }, { answer, answeredAtMs });
-  }
-
-  function pick(stop: RouteStop): void {
-    picked = stop.stopId;
-    onstop(stop);
   }
 </script>
 
@@ -284,7 +259,7 @@
       {#if item.kind === "stop"}
         {@const here = item.stop.stopId === target.fromStop}
         <div class="tb-row stop" class:is-here={here}>
-          <button class="pick" type="button" onclick={() => pick(item.stop)}>
+          <button class="pick" type="button" onclick={() => onstop(item.stop)}>
             <span class="dot">
               <span
                 class="tb-stopdot"

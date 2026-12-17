@@ -1,6 +1,11 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { answeredAtMs, checkRoute, favoriteTimes, routes } from "./api";
+  import {
+    answeredAtMs,
+    checkRoute,
+    favoriteTimes,
+    unlistedRoutes,
+  } from "./api";
   import type {
     Check,
     FavoriteRow,
@@ -76,6 +81,13 @@
     return live.start(favoriteTimes, REFRESH_MS);
   });
 
+  const savedStations = $derived(
+    new Set(favorites.stations.map((f) => f.station)),
+  );
+  const answered = $derived(
+    (live.answer?.stations ?? []).filter((s) => savedStations.has(s.stopId)),
+  );
+
   $effect(() => {
     const groups = [...new Set(favorites.stations.map((f) => f.routeGroup))];
     if (groups.length === 0) return;
@@ -95,8 +107,7 @@
   });
 
   $effect(() => {
-    const rows = live.answer?.stations.flatMap((station) => station.rows);
-    if (rows) openRow.closeUnlisted(rows);
+    openRow.closeUnlisted(answered.flatMap((station) => station.rows));
   });
 
   const colours = $derived(
@@ -118,9 +129,7 @@
   }
 
   const buses = $derived(
-    (live.answer?.stations ?? [])
-      .flatMap((station) => station.rows)
-      .flatMap(busesOf),
+    answered.flatMap((station) => station.rows).flatMap(busesOf),
   );
   const drawnBuses = $derived(JSON.stringify(buses));
   const OVERVIEW = "favorites";
@@ -154,7 +163,7 @@
   }
 
   const stations = $derived.by(() => {
-    const listed = (live.answer?.stations ?? []).map((station) => ({
+    const listed = answered.map((station) => ({
       station,
       lost: station.missing.map((m) => ({
         ...m,
@@ -170,14 +179,15 @@
 
   const ROUTE_HINT = "點開看全線到站時間";
 
-  let listedGroups = $state<Set<RouteGroup> | null>(null);
+  let unlisted = $state<Set<RouteGroup>>(new Set());
 
   $effect(() => {
-    if (favorites.routes.length === 0) return;
+    const groups = favorites.routes.map((f) => f.routeGroup);
+    if (groups.length === 0) return;
     let current = true;
-    routes("poll").then(
-      (all) => {
-        if (current) listedGroups = new Set(all.map((r) => r.routeGroup));
+    unlistedRoutes(groups).then(
+      (gone) => {
+        if (current) unlisted = new Set(gone);
       },
       () => {},
     );
@@ -190,10 +200,9 @@
     favorites.routes.map((favorite) => ({
       favorite,
       destinations: favorite.destinations.map(toward).join(" · "),
-      lost:
-        listedGroups !== null && !listedGroups.has(favorite.routeGroup)
-          ? lostText(favorite.routeNo, "route")
-          : null,
+      lost: unlisted.has(favorite.routeGroup)
+        ? lostText(favorite.routeNo, "route")
+        : null,
     })),
   );
 
@@ -254,7 +263,7 @@
     </button>
   </div>
 {:else}
-  {#if live.answeredAtMs !== 0 || live.error}
+  {#if favorites.stations.length > 0 && (live.answeredAtMs !== 0 || live.error)}
     <UpdateStatus
       updatedAt={live.answeredAtMs}
       now={now()}

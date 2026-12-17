@@ -1,15 +1,18 @@
 # The basemap above z15 comes from the non-open NLSC EMAP16 layer
 
 The Map draws NLSC's open-data layer `EMAP6_OPENDATA` at z15 and below, and
-NLSC's `EMAP16` layer from z16 to z19. The Map cannot zoom past z19. The owner
-decided this on 2026-12-11.
+NLSC's `EMAP16` layer from z16 to z19. The owner decided this on 2026-12-11.
+
+In this ADR a bare zN is an NLSC tile zoom. MapLibre loads tile zoom
+round(map zoom + 1), so `EMAP16` takes over at map zoom 14.5, and the Map
+stops at map zoom 18, which shows z19 tiles (`src/lib/basemap.ts`).
 
 `EMAP6_OPENDATA` has real tiles only up to z15; above that the server returns
-z15 upscaled, so street names blur. The app opens at z16 and frames a
-multi-Pole Station at z18, so most of what a rider sees was upscaled. On
-2026-12-11 `EMAP16` returned real tiles at z16, z17, z18 and z19 near Taoyuan
-station, and its z15 tile was byte-identical to the open-data one, so the
-switch shows no seam.
+z15 upscaled, so street names blur. The app opens at map zoom 16 and frames
+a multi-Pole Station at map zoom 18, so most of what a rider sees was
+upscaled. On 2026-12-11 `EMAP16` returned real tiles at z16, z17, z18 and z19
+near Taoyuan station, and its z15 tile was byte-identical to the open-data
+one, so the switch shows no seam.
 
 `EMAP16` is NLSC's `EMAP6` without house numbers. In the tiles checked near
 Taoyuan station the two were byte-identical from z15 to z18; at z19 `EMAP6`
@@ -37,6 +40,12 @@ The README names `EMAP16` as data the MIT License does not cover.
 
 ## Rollback
 
-Drop the `nlsc-detail` source and layer, and cap the Map at z15 or z16. The
-open layer stays drawn under `EMAP16` at every zoom, so the Map shows upscaled
-z15 while `EMAP16` tiles load or if NLSC refuses them.
+Drop the `nlsc-detail` source and layer, and cap the Map at map zoom 14 or
+15, which shows z15 or z16 tiles. Also lift the `nlsc` layer's `maxzoom`
+(`NLSC_DETAIL_LAYER_MIN_ZOOM`, map zoom 14.5) in `src/lib/MapView.svelte`,
+and change the test in `src/lib/MapView.svelte.test.ts` that pins it.
+Dropping the detail layer alone leaves the Map with no basemap above map
+zoom 14.5. Since `d072be9` the open layer hides where the detail layer
+starts, so it loads no tiles nobody sees. So today the Map also shows no
+basemap above map zoom 14.5 while `EMAP16` tiles load or if NLSC refuses
+them.

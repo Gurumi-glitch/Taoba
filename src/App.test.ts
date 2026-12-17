@@ -12,8 +12,13 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import timetable from "../src-tauri/golden/timetable_1.json";
 import App from "./App.svelte";
 import { deferred } from "./lib/deferred";
+import { fakeGpu, maps } from "./lib/fakeMap";
 import { T105_AT_13209, T105_ROUTE_FAVORITE } from "./lib/favoriteFixtures";
 import { taipeiDate } from "./lib/timetable";
+vi.mock("maplibre-gl", async (original) =>
+  (await import("./lib/fakeMap")).fakeMaplibre(original),
+);
+
 import type {
   CommandError,
   Eta,
@@ -232,6 +237,7 @@ let routesAnswer: ListedRoute[] = ROUTES;
 let routesFailure: unknown = null;
 let routeAnswer: Route = ROUTE_T105;
 let routeGate: Promise<void> = Promise.resolve();
+let reportGate: Promise<void> = Promise.resolve();
 let systemBack: Channel<{ canGoBack: boolean }> | null = null;
 
 function listedFavorites(): Favorites {
@@ -301,8 +307,9 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
           reportModelMaxChars: 64,
         };
       case "log_warning":
-      case "send_report":
         return undefined;
+      case "send_report":
+        return reportGate.then(() => undefined);
       case "nearby":
         return found;
       case "station":
@@ -321,6 +328,8 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
           if (routesFailure) throw routesFailure;
           return routesAnswer;
         });
+      case "unlisted_routes":
+        return [];
       case "stations":
         return stationsAnswer;
       case "favorites": {
@@ -413,6 +422,7 @@ beforeEach(() => {
     },
   });
   vi.stubGlobal("ResizeObserver", NoResizeObserver);
+  fakeGpu.missing = true;
   osScheme(false);
   delete document.documentElement.dataset.theme;
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -434,6 +444,7 @@ beforeEach(() => {
   routesAnswer = ROUTES;
   routeAnswer = ROUTE_T105;
   routeGate = Promise.resolve();
+  reportGate = Promise.resolve();
   systemBack = null;
   backend(null);
   mockConvertFileSrc("linux");
@@ -763,6 +774,41 @@ test("a draft outlasts 設定 replacing the report, and goes once sent", async (
       name: "發生什麼事？你原本想做什麼？",
     }),
   ).toHaveProperty("value", "");
+});
+
+test("a report left while 送出中 is not sent twice, and shows its result when reopened", async () => {
+  const land = deferred();
+  reportGate = land.promise;
+  render(App);
+  await report("站名不對");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await pressEsc();
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+
+  const send = await screen.findByRole("button", { name: /^送出/ });
+  expect(send).toHaveProperty("disabled", true);
+  await fireEvent.click(send);
+  land.resolve();
+  expect(await screen.findByText("已送出，謝謝你。")).toBeTruthy();
+  expect(asks("send_report")).toHaveLength(1);
+});
+
+test("a report that fails after its form was left shows 送不出去 when reopened", async () => {
+  let fail!: (reason: unknown) => void;
+  reportGate = new Promise((_, reject) => (fail = reject));
+  render(App);
+  await report("站名不對");
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await pressEsc();
+  fail({ kind: "unavailable", message: "回報沒有送出" });
+
+  await fireEvent.click(screen.getByRole("button", { name: "回報問題" }));
+  expect(
+    await screen.findByText("送不出去，內容還在，稍後再試一次"),
+  ).toBeTruthy();
+  expect(
+    screen.getByRole("textbox", { name: "發生什麼事？你原本想做什麼？" }),
+  ).toHaveProperty("value", "站名不對");
 });
 
 async function reopenReport(): Promise<void> {
@@ -1906,6 +1952,27 @@ test("a rider with only Route Favorites opens on 最愛 without asking for a loc
   expect(sent.some((s) => s.cmd.endsWith("get_current_position"))).toBe(false);
 });
 
+test("removing the last Station Favorite on 最愛 drops its Station while a Route Favorite stays", async () => {
+  saved = [T105_AT_13209];
+  savedRoutes = [T105_ROUTE_FAVORITE];
+  render(App);
+  await screen.findByRole("link", { name: /^復興中正路口\(桃園火車站\)/ });
+  const rowStar = screen
+    .getAllByRole("button", { name: "從最愛移除 T105" })
+    .find((b) => b.closest(".saved-route") === null);
+  if (!rowStar) throw new Error("no Station row star");
+
+  await fireEvent.click(rowStar);
+
+  await waitFor(() => expect(asked("remove_favorite")).toBe(true));
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+    ).toBeNull(),
+  );
+  expect(screen.getByText("點開看全線到站時間")).toBeTruthy();
+});
+
 test("a Route Favorite opens on 最愛 and its row opens the Route; back returns to 最愛", async () => {
   savedRoutes = [T105_ROUTE_FAVORITE];
   render(App);
@@ -2303,6 +2370,136 @@ test("back restores the sheet and scroll of the screen under it", async () => {
   expect(sheet.style.height).toBe("var(--sheet-full)");
 });
 
+function sheetContent(region: string): HTMLElement {
+  const list = screen
+    .getByRole("region", { name: region })
+    .querySelector<HTMLElement>(".content");
+  if (!list) throw new Error("no sheet content");
+  return list;
+}
+
+function clampScrollLike(list: HTMLElement, laidOut: () => boolean): void {
+  let top = 0;
+  Object.defineProperty(list, "scrollTop", {
+    configurable: true,
+    get: () => top,
+    set: (v: number) => (top = laidOut() ? v : 0),
+  });
+}
+
+test("back to a Route page from its timetable keeps the Stops' scroll", async () => {
+  render(App);
+  await openT105();
+  const list = sheetContent("路線 T105");
+  await screen.findByRole("region", { name: "我這站" });
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("region", { name: "我這站" }),
+  );
+  list.scrollTop = 200;
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("region", { name: "時刻表" });
+  routeGate = new Promise(() => {});
+
+  await pressEsc();
+
+  await screen.findByRole("region", { name: "我這站" });
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("back to 候車's route list keeps its scroll and its 路線號碼 filter", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  await screen.findByRole("group", { name: "全部路線" });
+  const list = sheetContent("候車");
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("group", { name: "全部路線" }),
+  );
+  const box = screen.getByRole("searchbox", { name: "路線號碼" });
+  await fireEvent.input(box, { target: { value: "T" } });
+  list.scrollTop = 200;
+  await fireEvent.click(
+    within(await screen.findByRole("group", { name: "全部路線" })).getByRole(
+      "button",
+      { name: "T105" },
+    ),
+  );
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  routeGate = new Promise(() => {});
+
+  await pressEsc();
+
+  expect(await pillsIn("全部路線")).toEqual(["T105"]);
+  expect(
+    screen.getByRole<HTMLInputElement>("searchbox", { name: "路線號碼" }).value,
+  ).toBe("T");
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("back to search results shows them at once, with no new list request", async () => {
+  render(App);
+  await searchFor("T1");
+  const list = sheetContent("搜尋");
+  clampScrollLike(
+    list,
+    () => !!screen.queryByRole("list", { name: "搜尋結果" }),
+  );
+  list.scrollTop = 200;
+  await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
+  await screen.findByRole("heading", { name: "往 桃園區公所" });
+  routeGate = new Promise(() => {});
+  const listsAsked = asks("routes").length + asks("stations").length;
+
+  await pressEsc();
+
+  expect(screen.getByRole("button", { name: /^T105/ })).toBeTruthy();
+  expect(asks("routes").length + asks("stations").length).toBe(listsAsked);
+  await waitFor(() => expect(list.scrollTop).toBe(200));
+});
+
+test("on the desktop, the map's route chips still age under the timetable", async () => {
+  fakeGpu.missing = false;
+  window.innerWidth = 1280;
+  const [shown] = ROUTE_T105.directions;
+  if (!shown) throw new Error("no direction");
+  const bus: Vehicle = {
+    plate: "EAL-2518",
+    position: { lat: 24.990577, lon: 121.313636 },
+    gpsTime: "2026-12-10T08:40:07Z",
+    positionAgeS: 2,
+    afterStop: 0,
+    speedKmh: 0,
+    accessible: false,
+  };
+  routeAnswer = { ...ROUTE_T105, directions: [{ ...shown, vehicles: [bus] }] };
+  vi.useFakeTimers();
+  render(App);
+  await vi.advanceTimersByTimeAsync(0);
+  maps.at(-1)?.loadStyle();
+  await fireEvent.click(
+    screen.getByRole("link", { name: /^復興中正路口\(桃園火車站\)/ }),
+  );
+  await vi.advanceTimersByTimeAsync(0);
+  await fireEvent.click(screen.getByText("T105", { selector: ".tb-pill" }));
+  await vi.advanceTimersByTimeAsync(0);
+  const chip = (): Element | null =>
+    document.querySelector(".mapbox .tb-bus.chip");
+  expect(chip()?.classList.contains("is-old")).toBe(false);
+
+  await fireEvent.click(
+    screen.getByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  routeGate = new Promise(() => {});
+  await vi.advanceTimersByTimeAsync(61_000);
+
+  expect(screen.getByRole("heading", { name: "時刻表" })).toBeTruthy();
+  expect(chip()?.classList.contains("is-old")).toBe(true);
+});
+
 test("back closes an open Evidence panel before its Station", async () => {
   render(App);
   await fireEvent.click(
@@ -2590,6 +2787,20 @@ test("a failed route list on 候車 shows its message instead of skeleton rows",
   expect(screen.queryByLabelText("載入中")).toBeNull();
 });
 
+test("search after a failed 候車 route list asks for the list again", async () => {
+  routesFailure = { kind: "offline", message: "沒有網路連線" };
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  await screen.findByText("沒有網路連線");
+  routesFailure = null;
+
+  expect(await searchFor("1")).toEqual([
+    "1 中壢 - 桃園",
+    "101 桃園巨蛋 - 果菜市場",
+  ]);
+});
+
 test("an unexpected route list failure on 候車 shows the app failure message", async () => {
   routesFailure = "invalid args `priority` for command `routes`";
   render(App);
@@ -2774,6 +2985,74 @@ test("a Route page from 候車 or search asks for a Stop until a Stop row is tap
   await fireEvent.click(screen.getByRole("button", { name: /^T105/ }));
   await screen.findByRole("region", { name: "我這站" });
   expect(within(mine()).getByText("點下方站牌，選你上車的站")).toBeTruthy();
+});
+
+test("a Stop picked on the Route page is still 我這站 after the timetable closes", async () => {
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await fireEvent.click(navItem("候車"));
+  const all = await screen.findByRole("group", { name: "全部路線" });
+  await fireEvent.click(within(all).getByRole("button", { name: "T105" }));
+  await screen.findByRole("region", { name: "我這站" });
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園火車站/ }));
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
+
+  await fireEvent.click(
+    await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+  );
+  await screen.findByRole("heading", { name: "時刻表" });
+  await fireEvent.click(screen.getByRole("button", { name: "回到路線 T105" }));
+
+  await screen.findByRole("region", { name: "我這站" });
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
+  expect(waitButton("在這等車").hasAttribute("disabled")).toBe(false);
+});
+
+test.each([
+  {
+    over: "the timetable",
+    open: async () =>
+      fireEvent.click(
+        await screen.findByRole("button", { name: /今天 首班 05:25/ }),
+      ),
+  },
+  { over: "回報問題", open: () => report("站牌不對") },
+  {
+    over: "設定",
+    open: () => fireEvent.click(screen.getByRole("button", { name: "設定" })),
+  },
+  { over: "search", open: () => searchFor("東山") },
+])(
+  "a Stop picked on a Station's Route page stays 我這站 after $over closes",
+  async ({ open }) => {
+    routeAnswer = ROUTE_T105_TWO_STOPS;
+    render(App);
+    await openT105();
+    await screen.findByRole("region", { name: "我這站" });
+    await fireEvent.click(screen.getByRole("button", { name: /^桃園區公所/ }));
+    expect(within(mine()).getByText("桃園區公所")).toBeTruthy();
+
+    await open();
+    await pressEsc();
+
+    await screen.findByRole("region", { name: "我這站" });
+    expect(within(mine()).getByText("桃園區公所")).toBeTruthy();
+    await fireEvent.click(waitButton("在這等車"));
+    expect(storedWait()).toMatchObject({ stopId: "13300" });
+  },
+);
+
+test("Esc on a Stop picked on a Station's Route page returns 我這站 to the Station's Stop", async () => {
+  routeAnswer = ROUTE_T105_TWO_STOPS;
+  render(App);
+  await openT105();
+  await screen.findByRole("region", { name: "我這站" });
+  await fireEvent.click(screen.getByRole("button", { name: /^桃園區公所/ }));
+
+  await pressEsc();
+
+  expect(screen.getByRole("heading", { name: "往 桃園區公所" })).toBeTruthy();
+  expect(within(mine()).getByText("桃園火車站")).toBeTruthy();
 });
 
 test("the 我這站 row shows that Stop's plate, position age and 已過 line", async () => {
