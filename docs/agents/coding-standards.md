@@ -293,6 +293,11 @@ earlier Rust one. The reviewer checks the diff against this list.
   waiting for a slot spends one later. Send a screen's request with
   `invokeUntilLeft` in `src/lib/api.ts`, which takes the signal `poll` hands
   each refresh, and run its command inside `Requests::run`.
+- A cancel that drops a request's future after it took its slot. The site
+  has counted the slot, the answer is lost before it is kept, and a shared
+  send is sent again for the askers still waiting. Cancel only before the
+  slot: the gate checks that some asker still wants the send, and a send
+  that took its slot finishes.
 - A permit, slot or lock (a `Semaphore`, a request slot) held across a wait,
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
