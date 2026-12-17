@@ -76,7 +76,7 @@ const noBindableWriteAfterAwait = {
       if (!fn) return false;
       if (isSettleCallback(fn)) return true;
       const awaited = firstAwaitEnd.get(fn);
-      return awaited !== undefined && awaited <= (node.range?.[0] ?? 0);
+      return awaited !== undefined && awaited <= (node.range?.[1] ?? 0);
     }
 
     /** @param {import("estree").Node} node @param {import("estree").Pattern | import("estree").Expression} target */
@@ -115,10 +115,10 @@ const noBindableWriteAfterAwait = {
         if (fn && !firstAwaitEnd.has(fn))
           firstAwaitEnd.set(fn, node.range?.[1] ?? 0);
       },
-      AssignmentExpression(node) {
+      "AssignmentExpression:exit"(node) {
         check(node, node.left);
       },
-      UpdateExpression(node) {
+      "UpdateExpression:exit"(node) {
         check(node, node.argument);
       },
     };
