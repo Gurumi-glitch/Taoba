@@ -12,6 +12,7 @@ const TAPS_KEPT_FREE: usize = 2;
 const TAP_RESERVE: usize = REQUESTS_PER_TAP * TAPS_KEPT_FREE;
 const TRIP_CHANGE_RESERVE: usize = TAP_RESERVE;
 const CROSS_CHECK_RESERVE: usize = 6;
+const SLEEP_STEP: Duration = Duration::from_secs(1);
 
 pub trait Timer: Send + Sync {
     fn now(&self) -> Duration;
@@ -26,7 +27,17 @@ impl Timer for SystemClock {
     }
 
     fn sleep_until(&self, at: Duration) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
-        Box::pin(tokio::time::sleep(at.saturating_sub(self.now())))
+        Box::pin(sleep_until_reading(clock_reading, at, SLEEP_STEP))
+    }
+}
+
+async fn sleep_until_reading(read: impl Fn() -> Duration, at: Duration, step: Duration) {
+    loop {
+        let left = at.saturating_sub(read());
+        if left.is_zero() {
+            return;
+        }
+        tokio::time::sleep(left.min(step)).await;
     }
 }
 
@@ -84,9 +95,16 @@ impl From<Priority> for Purpose {
 mod tests {
     use super::{
         SystemClock,
-        Timer, //
+        Timer,
+        sleep_until_reading, //
     };
-    use std::time::Duration;
+    use std::{
+        sync::{
+            Arc,
+            Mutex, //
+        },
+        time::Duration, //
+    };
 
     #[cfg(any(target_os = "linux", target_os = "android"))]
     fn boottime() -> Duration {
@@ -114,5 +132,25 @@ mod tests {
             .await
             .unwrap();
         assert!(SystemClock.now() >= at);
+    }
+
+    #[tokio::test]
+    async fn a_sleep_ends_within_a_step_once_a_device_sleep_carries_the_reading_past_its_end() {
+        let reading = Arc::new(Mutex::new(Duration::ZERO));
+        let read = || *reading.lock().unwrap();
+        let step = Duration::from_millis(10);
+        let sleep = sleep_until_reading(read, Duration::from_secs(120), step);
+        let device_sleeps = async {
+            tokio::task::yield_now().await;
+            *reading.lock().unwrap() = Duration::from_secs(120);
+        };
+        let limit = Duration::from_secs(1);
+
+        let woke = tokio::time::timeout(limit, async { tokio::join!(sleep, device_sleeps) }).await;
+
+        assert!(
+            woke.is_ok(),
+            "a wait the device slept 120 s through was still asleep {limit:?} later"
+        );
     }
 }
