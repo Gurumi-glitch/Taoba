@@ -54,7 +54,7 @@
   import LocationDialog from "./lib/LocationDialog.svelte";
   import { LocationRequest } from "./lib/locationRequest.svelte";
   import NearbyList from "./lib/NearbyList.svelte";
-  import { isAndroid } from "./lib/platform";
+  import { isAndroid, isIos } from "./lib/platform";
   import { poll, type Poller } from "./lib/poll";
   import RouteHead from "./lib/RouteHead.svelte";
   import TimetableHead from "./lib/TimetableHead.svelte";
@@ -1069,8 +1069,12 @@
         {rider}
         onopen={openStationFromMap}
         {onmove}
-        maylocate={(button) => locationRequest.mayLocate(button)}
-        onlocate={isAndroid() ? goToRider : undefined}
+        maylocate={isAndroid()
+          ? (button) => locationRequest.mayLocate(button)
+          : undefined}
+        onlocate={isAndroid() || (isIos() && rider.kind === "found")
+          ? goToRider
+          : undefined}
         onsearch={offerSearchArea ? searchArea : undefined}
         onreport={tool.kind === "report" ? undefined : openReport}
         route={mapRoute}
