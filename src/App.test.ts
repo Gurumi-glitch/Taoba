@@ -1270,6 +1270,32 @@ test("the desktop app shows no 回到我的位置, even in a phone-sized window"
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("on iOS, 回到我的位置 shows once the rider is found and moves the map with no dialog", async () => {
+  fakeGpu.missing = false;
+  onIos();
+  backend({ permission: "granted" });
+  render(App);
+  const locate = await screen.findByRole("button", { name: LOCATE });
+  maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+  await fireEvent.click(locate);
+
+  await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(
+    sent.filter((c) => c.cmd.startsWith("plugin:location-settings")),
+  ).toEqual([]);
+});
+
+test("on iOS, 回到我的位置 stays hidden while the rider is not found", async () => {
+  onIos();
+  backend({ permission: "prompt", answer: "denied" });
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  expect(screen.queryByRole("button", { name: LOCATE })).toBeNull();
+});
+
 test.each(DIALOGS)(
   "$reason: 回到我的位置 opens the location dialog in its own words",
   async ({ phone, title, body, hint, ok }) => {
@@ -3267,6 +3293,12 @@ test("Esc closes the timetable before the route", async () => {
 function onAndroid(): void {
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
     "Mozilla/5.0 (Linux; Android) AppleWebKit/537.36 (KHTML, like Gecko)",
+  );
+}
+
+function onIos(): void {
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+    "Mozilla/5.0 (iPhone; CPU iPhone OS like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)",
   );
 }
 

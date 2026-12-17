@@ -32,6 +32,7 @@ results, in a route view or while a Station is open.
   an approximate location; 手機設定關掉了位置權限 with 開啟設定 once
   Android will not ask again. Location allowed again in Android's settings
   moves the map with no dialog. 取消, Esc, back and a tap outside close it.
+  On iOS it shows only once the rider is found, with no dialog.
 
 ## How to get to it (user POV)
 
