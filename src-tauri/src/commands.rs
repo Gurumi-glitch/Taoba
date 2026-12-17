@@ -437,6 +437,7 @@ mod tests {
     use super::*;
     use crate::{
         domain::{
+            Eta,
             Leg,
             RouteId, //
         },
@@ -485,6 +486,41 @@ mod tests {
     fn sample(name: &str) -> Value {
         let file = format!("{}/../samples/{name}", env!("CARGO_MANIFEST_DIR"));
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    fn time_texts(value: &Value, texts: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(fields) => {
+                if let Some(Value::String(text)) = fields.get("time").and_then(|t| t.get(0)) {
+                    texts.insert(text.clone());
+                }
+                fields.values().for_each(|v| time_texts(v, texts));
+            }
+            Value::Array(items) => items.iter().for_each(|v| time_texts(v, texts)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn every_time_text_in_the_samples_reads_as_an_eta_of_its_own() {
+        let dir = format!("{}/../samples", env!("CARGO_MANIFEST_DIR"));
+        let mut texts = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            time_texts(&sample(&name), &mut texts);
+        }
+        let mut read: Vec<(Eta, &str)> = Vec::new();
+        for text in &texts {
+            let eta = Eta::parse(text);
+            assert_ne!(eta, Eta::NoData, "the site sends {text:?}; give it an Eta");
+            let same = read.iter().find(|(e, _)| *e == eta && text.contains(':'));
+            if let Some((_, other)) = same {
+                panic!(
+                    "{text:?} and {other:?} read as one Eta; keep the mark that tells them apart"
+                );
+            }
+            read.push((eta, text));
+        }
     }
 
     async fn fake_site() -> MockServer {
