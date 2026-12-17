@@ -8,7 +8,7 @@ import {
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, test, vi } from "vitest";
 import { deferred } from "./deferred";
-import Report from "./Report.svelte";
+import Report, { ReportForm } from "./Report.svelte";
 
 const TYPED = "1 路在東山里顯示 4 分，車 10 分後才到。";
 
@@ -172,10 +172,30 @@ test("a report the command refuses shows why, with no retry", async () => {
   expect(field().value).toBe(TYPED);
 });
 
+test("the draft cannot change while 送出中", async () => {
+  const delivery = deferred<null>();
+  relay(() => delivery.promise);
+  render(Report, { screen: "附近", ondone: () => {} });
+  await fireEvent.input(field(), { target: { value: TYPED } });
+  await fireEvent.click(screen.getByRole("button", { name: "送出" }));
+  await screen.findByRole("button", { name: "送出中" });
+
+  expect(field().readOnly).toBe(true);
+  expect(modelField().readOnly).toBe(true);
+  await fireEvent.click(screen.getByRole("radio", { name: "功能建議" }));
+  expect(screen.getByRole("radio", { name: "問題回報" })).toHaveProperty(
+    "ariaChecked",
+    "true",
+  );
+  delivery.resolve(null);
+  await screen.findByText("已送出，謝謝你。");
+});
+
 test("the form starts from the draft it is given", () => {
   relay(() => Promise.resolve(null));
-  const draft = { kind: "suggestion" as const, text: "字大一點", model: "X1" };
-  render(Report, { screen: "附近", draft, ondone: () => {} });
+  const form = new ReportForm();
+  form.edit({ kind: "suggestion", text: "字大一點", model: "X1" });
+  render(Report, { screen: "附近", form, ondone: () => {} });
 
   expect(field("你想要什麼？用在什麼情況？").value).toBe("字大一點");
   expect(modelField().value).toBe("X1");

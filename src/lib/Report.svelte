@@ -1,30 +1,72 @@
 <script module lang="ts">
-  import { sendReport } from "./api";
+  import { commandErrorOf, sendReport } from "./api";
 
-  export type ReportDraft = Omit<Parameters<typeof sendReport>[0], "screen">;
-
-  export function emptyReportDraft(): ReportDraft {
-    return { kind: "problem", text: "", model: "" };
-  }
-</script>
-
-<script lang="ts">
-  import type { AppInfo, ReportKind } from "./bindings/ipc";
-  import { appInfo, commandErrorOf, logWarning } from "./api";
-  import Segmented from "./Segmented.svelte";
-
-  let {
-    screen,
-    draft = $bindable(emptyReportDraft()),
-    ondone,
-  }: { screen: string; draft?: ReportDraft; ondone: () => void } = $props();
-
+  type ReportDraft = Omit<Parameters<typeof sendReport>[0], "screen">;
   type Phase =
     | { kind: "editing" }
     | { kind: "sending" }
     | { kind: "failed" }
     | { kind: "refused"; message: string }
     | { kind: "sent" };
+
+  function emptyReportDraft(): ReportDraft {
+    return { kind: "problem", text: "", model: "" };
+  }
+
+  function failureOf(err: unknown): Phase {
+    const error = commandErrorOf(err);
+    if (error.kind === "invalid") {
+      return { kind: "refused", message: error.message };
+    }
+    return { kind: "failed" };
+  }
+
+  export class ReportForm {
+    #draft = $state.raw<ReportDraft>(emptyReportDraft());
+    #phase = $state.raw<Phase>({ kind: "editing" });
+
+    get draft(): ReportDraft {
+      return this.#draft;
+    }
+
+    get phase(): Phase {
+      return this.#phase;
+    }
+
+    edit(change: Partial<ReportDraft>): void {
+      if (this.#phase.kind === "sending") return;
+      this.#draft = { ...this.#draft, ...change };
+    }
+
+    async send(screen: string): Promise<void> {
+      if (this.#phase.kind === "sending") return;
+      this.#phase = { kind: "sending" };
+      try {
+        await sendReport({ ...this.#draft, screen });
+        this.#draft = emptyReportDraft();
+        this.#phase = { kind: "sent" };
+      } catch (err) {
+        this.#phase = failureOf(err);
+      }
+    }
+
+    leave(): void {
+      if (this.#phase.kind !== "sending") this.#phase = { kind: "editing" };
+    }
+  }
+</script>
+
+<script lang="ts">
+  import type { AppInfo, ReportKind } from "./bindings/ipc";
+  import { appInfo, logWarning } from "./api";
+  import Segmented from "./Segmented.svelte";
+
+  let {
+    screen,
+    form = new ReportForm(),
+    ondone,
+  }: { screen: string; form?: ReportForm; ondone: () => void } = $props();
+
   const BUTTON_LABELS: Record<Phase["kind"], string> = {
     editing: "送出",
     sending: "送出中",
@@ -50,7 +92,6 @@
   const RETRY_NOTE = "送不出去，內容還在，稍後再試一次";
   const uid = $props.id();
 
-  let phase = $state<Phase>({ kind: "editing" });
   let info = $state<AppInfo | null>(null);
 
   appInfo().then(
@@ -61,40 +102,19 @@
   const hint = $derived(
     `送出後會傳給開發者，並附上 App 版本 ${info?.version ?? "…"} 和目前畫面「${screen}」。App 不會讀取你的手機資訊或位置；手機型號只有你自己填了才會送出。`,
   );
+  const draft = $derived(form.draft);
+  const phase = $derived(form.phase);
+  const sending = $derived(phase.kind === "sending");
   const prompt = $derived(PROMPTS[draft.kind]);
   const buttonLabel = $derived(BUTTON_LABELS[phase.kind]);
   const canPress = $derived(
-    phase.kind === "sent" ||
-      (draft.text.trim() !== "" && phase.kind !== "sending"),
+    phase.kind === "sent" || (draft.text.trim() !== "" && !sending),
   );
   const note = $derived.by(() => {
     if (phase.kind === "failed") return RETRY_NOTE;
     if (phase.kind === "refused") return phase.message;
     return null;
   });
-
-  function edit(change: Partial<ReportDraft>): void {
-    draft = { ...draft, ...change };
-  }
-
-  function failureOf(err: unknown): Phase {
-    const error = commandErrorOf(err);
-    if (error.kind === "invalid") {
-      return { kind: "refused", message: error.message };
-    }
-    return { kind: "failed" };
-  }
-
-  async function send(): Promise<void> {
-    phase = { kind: "sending" };
-    try {
-      await sendReport({ ...draft, screen });
-      draft = emptyReportDraft();
-      phase = { kind: "sent" };
-    } catch (err) {
-      phase = failureOf(err);
-    }
-  }
 </script>
 
 <div class="report">
@@ -125,7 +145,7 @@
       label="回報類型"
       options={KINDS}
       chosen={draft.kind}
-      onchoose={(kind) => edit({ kind })}
+      onchoose={(kind) => form.edit({ kind })}
     />
     <div class="entry">
       <label class="body" for="{uid}-text">{prompt.label}</label>
@@ -135,8 +155,9 @@
         rows={FIELD_ROWS}
         maxlength={info?.reportMaxChars}
         placeholder={prompt.placeholder}
+        readonly={sending}
         value={draft.text}
-        oninput={(e) => edit({ text: e.currentTarget.value })}></textarea>
+        oninput={(e) => form.edit({ text: e.currentTarget.value })}></textarea>
     </div>
     <div class="entry">
       <label class="body" for="{uid}-model">手機型號（選填）</label>
@@ -147,8 +168,9 @@
         autocomplete="off"
         maxlength={info?.reportModelMaxChars}
         placeholder="例：品牌和型號（設定 › 關於手機）"
+        readonly={sending}
         value={draft.model}
-        oninput={(e) => edit({ model: e.currentTarget.value })}
+        oninput={(e) => form.edit({ model: e.currentTarget.value })}
       />
     </div>
     <p class="tb-hint">{hint}</p>
@@ -157,7 +179,7 @@
     class="tb-btn is-primary"
     type="button"
     disabled={!canPress}
-    onclick={phase.kind === "sent" ? ondone : send}
+    onclick={phase.kind === "sent" ? ondone : () => form.send(screen)}
   >
     {buttonLabel}
   </button>

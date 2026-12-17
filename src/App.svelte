@@ -54,10 +54,7 @@
   import TimetableView, {
     type OpenedTimetable,
   } from "./lib/TimetableView.svelte";
-  import Report, {
-    emptyReportDraft,
-    type ReportDraft,
-  } from "./lib/Report.svelte";
+  import Report, { ReportForm } from "./lib/Report.svelte";
   import RouteView, {
     ROUTE_REFRESH_MS,
     type RouteTarget,
@@ -144,7 +141,7 @@
     { kind: "none" } | { kind: "settings" } | { kind: "report"; from: string };
   let searching = $state<Search | null>(null);
   let tool = $state<Tool>({ kind: "none" });
-  let reportDraft = $state.raw<ReportDraft>(emptyReportDraft());
+  const reportForm = new ReportForm();
   let waitStopsOpen = $state(false);
   let timetable = $state.raw<OpenedTimetable | null>(null);
   const backTo = $derived.by(() => {
@@ -262,7 +259,10 @@
       },
       report: {
         isOpen: () => tool.kind === "report",
-        clear: () => clearTool("report"),
+        clear: () => {
+          clearTool("report");
+          reportForm.leave();
+        },
       },
       waitStops: { isOpen: () => waitStopsOpen, clear: clearWaitStops },
       pickedStop: {
@@ -844,7 +844,7 @@
     {/if}
     <Report
       screen={tool.from}
-      bind:draft={reportDraft}
+      form={reportForm}
       ondone={() => close("report")}
     />
   {/if}
