@@ -6,6 +6,7 @@
     etaView,
     freshnessOf,
     TIMES_HIDDEN,
+    type EtaView,
   } from "./EtaCell.svelte";
   import SkeletonRows from "./SkeletonRows.svelte";
   import UpdateStatus from "./UpdateStatus.svelte";
@@ -31,6 +32,11 @@
     onlocate: () => void;
     onretry: () => void;
   } = $props();
+
+  const UNLIKE_SCHEDULED_ONLY_BY_SUB: EtaView["state"][] = [
+    "is-firststop",
+    "is-headway",
+  ];
 
   let now = $state(Date.now());
 
@@ -91,6 +97,9 @@
               <span class={eta.badge ? "tb-badge" : "tb-eta-big"}>
                 {eta.big}
               </span>
+              {#if eta.sub && UNLIKE_SCHEDULED_ONLY_BY_SUB.includes(eta.state)}
+                <span class="tb-eta-sub">{eta.sub}</span>
+              {/if}
             </div>
           {/if}
         {/if}

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/svelte";
 import { expect, test, vi } from "vitest";
-import type { CommandError, Nearby } from "./bindings/ipc";
+import type { CommandError, Eta, Nearby } from "./bindings/ipc";
 import NearbyList from "./NearbyList.svelte";
 
 const FOUND: Nearby = {
@@ -23,9 +23,14 @@ const UNAVAILABLE: CommandError = {
   message: "公車網站暫時沒有回應",
 };
 
-function show(ageS: number, error: CommandError | null, onretry = vi.fn()) {
+function show(
+  ageS: number,
+  error: CommandError | null,
+  onretry = vi.fn(),
+  found = FOUND,
+) {
   return render(NearbyList, {
-    found: FOUND,
+    found,
     error,
     updatedAt: Date.now() - ageS * 1000,
     loading: false,
@@ -64,3 +69,29 @@ test("a row gives the distance and no route count", () => {
 
   expect(container.querySelector(".tb-dest")?.textContent).toBe("120 公尺");
 });
+
+function nextIs(eta: Eta): Nearby {
+  const next = { routeNo: "1816", eta };
+  return { ...FOUND, stations: FOUND.stations.map((s) => ({ ...s, next })) };
+}
+
+test.each([
+  { eta: { kind: "minutes", value: 3 }, lines: ["3 分"] },
+  { eta: { kind: "scheduled", hour: 22, minute: 34 }, lines: ["22:34"] },
+  {
+    eta: { kind: "firstStop", hour: 22, minute: 30 },
+    lines: ["22:30", "首站發車"],
+  },
+  {
+    eta: { kind: "headway", minutes: 15 },
+    lines: ["每 15 分", "網站只給班距"],
+  },
+] satisfies { eta: Eta; lines: string[] }[])(
+  "the next bus as $eta.kind reads $lines",
+  ({ eta, lines }) => {
+    const { container } = show(0, null, vi.fn(), nextIs(eta));
+
+    const shown = [...(nextBus(container)?.children ?? [])];
+    expect(shown.map((el) => el.textContent?.trim())).toEqual(lines);
+  },
+);

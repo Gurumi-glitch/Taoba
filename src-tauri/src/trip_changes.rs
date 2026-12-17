@@ -268,8 +268,10 @@ fn changed_eta(eta: &Eta, day: &DayChanges, reasons: &[Reason], now: SiteTime) -
             reason: today.map(|r| r.text.clone()),
         });
     }
-    let Eta::Scheduled { hour, minute } = *eta else {
-        return None;
+    let (hour, minute, next_is_first_stop) = match *eta {
+        Eta::Scheduled { hour, minute } => (hour, minute, false),
+        Eta::FirstStop { hour, minute } => (hour, minute, true),
+        _ => return None,
     };
     let next = Clock { hour, minute };
     let cancelled = next_cancelled(day, now, now.on_same_day(next))?;
@@ -277,6 +279,7 @@ fn changed_eta(eta: &Eta, day: &DayChanges, reasons: &[Reason], now: SiteTime) -
     Some(Eta::Cancelled {
         at: Clock::of(cancelled),
         next,
+        next_is_first_stop,
         reason: reason.map(|r| r.text.clone()),
     })
 }

@@ -437,6 +437,7 @@ mod tests {
     use super::*;
     use crate::{
         domain::{
+            Eta,
             Leg,
             RouteId, //
         },
@@ -485,6 +486,41 @@ mod tests {
     fn sample(name: &str) -> Value {
         let file = format!("{}/../samples/{name}", env!("CARGO_MANIFEST_DIR"));
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+    }
+
+    fn time_texts(value: &Value, texts: &mut std::collections::BTreeSet<String>) {
+        match value {
+            Value::Object(fields) => {
+                if let Some(Value::String(text)) = fields.get("time").and_then(|t| t.get(0)) {
+                    texts.insert(text.clone());
+                }
+                fields.values().for_each(|v| time_texts(v, texts));
+            }
+            Value::Array(items) => items.iter().for_each(|v| time_texts(v, texts)),
+            _ => {}
+        }
+    }
+
+    #[test]
+    fn every_time_text_in_the_samples_reads_as_an_eta_of_its_own() {
+        let dir = format!("{}/../samples", env!("CARGO_MANIFEST_DIR"));
+        let mut texts = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            time_texts(&sample(&name), &mut texts);
+        }
+        let mut read: Vec<(Eta, &str)> = Vec::new();
+        for text in &texts {
+            let eta = Eta::parse(text);
+            assert_ne!(eta, Eta::NoData, "the site sends {text:?}; give it an Eta");
+            let same = read.iter().find(|(e, _)| *e == eta && text.contains(':'));
+            if let Some((_, other)) = same {
+                panic!(
+                    "{text:?} and {other:?} read as one Eta; keep the mark that tells them apart"
+                );
+            }
+            read.push((eta, text));
+        }
     }
 
     async fn fake_site() -> MockServer {
@@ -1838,6 +1874,80 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_stop_the_site_gives_the_first_stop_departure_shows_it_as_one() {
+        let site = fake_site().await;
+        answer_route(&site, &sample("routeLive_route1816.json")).await;
+
+        let route = run_route(&site, "R").await.unwrap();
+
+        let etas: Vec<&Value> = route["directions"][1]["stops"].as_array().unwrap()[..7]
+            .iter()
+            .map(|s| &s["eta"])
+            .collect();
+        let scheduled = |minute| json!({"kind": "scheduled", "hour": 22, "minute": minute});
+        let first_stop = json!({"kind": "firstStop", "hour": 22, "minute": 30});
+        assert_eq!(
+            etas,
+            [
+                &scheduled(30),
+                &scheduled(31),
+                &scheduled(34),
+                &first_stop,
+                &first_stop,
+                &first_stop,
+                &first_stop,
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_route_at_two_poles_keeps_the_pole_that_knows_its_state() {
+        let site = fake_site().await;
+        let route = |time: Value| json!([{"routeId": "R", "routeIds": "R", "routeNo": "1", "dest": "終點", "time": time}]);
+        let pole = |stop_id: &str, station_id: &str, time: Value| json!({"stop_id": stop_id, "name": "東山里", "station_id": station_id, "lat": 25.0, "lon": 121.3, "routes": route(time)});
+        let arrivals = json!({
+            "server_time": "2026-12-10T23:00:00",
+            "spot": {"name": "東山里", "lat": 25.0, "lon": 121.3, "stop_ids": ["1", "2"]},
+            "stops": [
+                pole("1", "A", json!(["末班已過", "Last bus departed"])),
+                pole("2", "B", Value::Null),
+            ],
+        });
+        answer(&site, ResponseTemplate::new(200).set_body_json(arrivals)).await;
+
+        let station = run_station(&site, "1").await.unwrap();
+
+        let etas: Vec<&Value> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["eta"])
+            .collect();
+        assert_eq!(etas, [&json!({"kind": "lastBusGone"})]);
+    }
+
+    #[tokio::test]
+    async fn station_puts_headways_shortest_first() {
+        let site = fake_site().await;
+        let times = [json!(["每30分", ""]), json!(["每8分", ""])];
+        answer(
+            &site,
+            ResponseTemplate::new(200).set_body_json(arrivals_with_times(&times)),
+        )
+        .await;
+
+        let station = run_station(&site, "1").await.unwrap();
+
+        let minutes: Vec<&Value> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| &r["eta"]["minutes"])
+            .collect();
+        assert_eq!(minutes, [&json!(8), &json!(30)]);
+    }
+
+    #[tokio::test]
     async fn station_reads_every_eta_the_site_sends() {
         let site = fake_site().await;
         let times = [
@@ -1872,13 +1982,13 @@ mod tests {
                 &json!({"kind": "atStop"}),
                 &json!({"kind": "arriving"}),
                 &json!({"kind": "minutes", "value": 12}),
-                &json!({"kind": "scheduled", "hour": 6, "minute": 5}),
                 &json!({"kind": "scheduled", "hour": 16, "minute": 3}),
+                &json!({"kind": "firstStop", "hour": 6, "minute": 5}),
+                &json!({"kind": "headway", "minutes": 15}),
+                &json!({"kind": "noData"}),
                 &json!({"kind": "suspended", "reason": null}),
                 &json!({"kind": "lastBusGone"}),
                 &json!({"kind": "suspended", "reason": null}),
-                &json!({"kind": "noData"}),
-                &json!({"kind": "noData"}),
             ]
         );
     }
@@ -1928,6 +2038,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );
@@ -1971,6 +2082,43 @@ mod tests {
             row_of(&station, "101")["eta"],
             json!({"kind": "minutes", "value": 27})
         );
+    }
+
+    #[tokio::test]
+    async fn a_first_stop_departure_is_checked_against_cancelled_trips() {
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "首站 18:45");
+        let site = trip_change_site(&arrivals).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        assert_eq!(
+            row_of(&station, "101")["eta"],
+            json!({
+                "kind": "cancelled",
+                "at": {"hour": 18, "minute": 15},
+                "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": true,
+                "reason": "駕駛臨時急事",
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_trip_before_a_first_stop_departure_sorts_after_scheduled_times() {
+        let arrivals = station_101_waits_for("2026-12-10T18:05:00", "首站 18:45");
+        let site = trip_change_site(&arrivals).await;
+
+        let station = run_station(&site, "13209").await.unwrap();
+
+        let kinds: Vec<&str> = station["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["eta"]["kind"].as_str().unwrap())
+            .collect();
+        let cancelled = kinds.iter().position(|k| *k == "cancelled").unwrap();
+        let last_scheduled = kinds.iter().rposition(|k| *k == "scheduled").unwrap();
+        assert!(cancelled > last_scheduled, "{kinds:?}");
     }
 
     #[tokio::test]
@@ -2172,6 +2320,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );
@@ -2285,6 +2434,7 @@ mod tests {
                 "kind": "cancelled",
                 "at": {"hour": 18, "minute": 15},
                 "next": {"hour": 18, "minute": 45},
+                "nextIsFirstStop": false,
                 "reason": "駕駛臨時急事",
             })
         );

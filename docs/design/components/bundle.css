@@ -52,7 +52,11 @@
 .tb-eta-sub svg { width: 16px; height: 16px; }
 .tb-eta[aria-expanded="true"] .tb-eta-sub svg { transform: rotate(180deg); }
 .tb-eta.is-live .tb-eta-big { color: var(--live); }
-.tb-eta.is-sched .tb-eta-big { display: inline-block; padding: 0 var(--space-1); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--ink); font-size: 18px; font-weight: 500; }
+.tb-eta.is-sched .tb-eta-big, .tb-eta.is-firststop .tb-eta-big, .tb-eta.is-headway .tb-eta-big { display: inline-block; padding: 0 var(--space-1); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--ink); font-size: 18px; font-weight: 500; }
+/* First-stop departure (#200): the site sent 首站 HH:MM, the time the trip leaves its first Stop. Same dashed box as a scheduled time; the sub line 首站發車 is doubt amber, an owner-decided exception (no icon). */
+.tb-eta.is-firststop .tb-eta-sub { color: var(--doubt); }
+/* Headway (#200): the site sent only 每N分, no time. Same dashed box, text at the idle size so 「每 15 分」 fits; shown as 「每 15 分」 with spaces. */
+.tb-eta.is-headway .tb-eta-big { font-size: 15px; }
 .tb-eta.is-cancel .tb-eta-big { color: var(--cancel); text-decoration: line-through; font-size: 18px; font-weight: 500; }
 .tb-eta.is-idle .tb-eta-big { color: var(--idle); font-size: 15px; line-height: 26px; font-weight: 500; }
 .tb-eta.is-aging .tb-eta-big, .tb-eta.is-stale .tb-eta-big { color: var(--idle); }
@@ -73,6 +77,12 @@
 .tb-notice { display: flex; align-items: center; gap: var(--space-1); margin: var(--space-2) var(--space-3); padding-left: var(--space-3); min-height: var(--target-min); border-radius: var(--radius-md); background: var(--doubt-tint); color: var(--doubt); font-size: 14px; line-height: 20px; }
 .tb-notice > span { flex: 1; padding: var(--space-2) 0; }
 .tb-notice .tb-iconbtn, .tb-notice .tb-btn.is-text { color: inherit; }
+
+/* Dialog (#201): the one centred dialog, the location request. The scrim covers the map, the sheet and the tab bar; the dialog sits in its middle. Phone only. */
+.tb-scrim { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: var(--space-6); background: var(--scrim); }
+.tb-dialog { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; max-width: 360px; padding: var(--space-6) var(--space-4) var(--space-4); border-radius: var(--radius-md); background: var(--surface); box-shadow: var(--shadow-float); color: var(--ink); }
+.tb-dialog > h2, .tb-dialog > p { margin: 0; }
+.tb-dialog-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
 
 /* Evidence panel, opened under a row */
 .tb-evidence { margin: 0 var(--space-4) var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface-sunken); font-size: 14px; line-height: 20px; color: var(--ink); }
