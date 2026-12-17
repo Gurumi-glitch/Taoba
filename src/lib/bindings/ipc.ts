@@ -60,7 +60,7 @@ export type Priority = "tap" | "poll";
 
 export type ReportKind = "problem" | "suggestion";
 
-export type RequestId = string;
+export type RequestId = number;
 
 export type Route = { number: string, name: string, directions: Array<Direction>, ageS: number, };
 

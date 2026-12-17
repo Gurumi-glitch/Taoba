@@ -37,12 +37,15 @@ export function sendReport(report: {
   return invoke("send_report", report);
 }
 
+let lastRequest: RequestId = 0;
+
 async function invokeUntilLeft<T>(
   command: string,
   args: InvokeArgs,
   left: AbortSignal,
 ): Promise<T> {
-  const id: RequestId = crypto.randomUUID();
+  lastRequest += 1;
+  const id = lastRequest;
   const cancel = () => void invoke("cancel", { id });
   left.addEventListener("abort", cancel, { once: true });
   try {

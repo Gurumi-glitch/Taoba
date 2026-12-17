@@ -564,7 +564,7 @@ describe("the Evidence panel", () => {
         direction: { routeId: "R5068" },
         stopId: "3504-1",
         priority: "tap",
-        id: expect.any(String),
+        id: expect.any(Number),
       },
     ]);
     expect(panelTexts(container)).toEqual([
@@ -738,8 +738,8 @@ test("leaving the Station cancels its request still waiting", async () => {
   unmount();
 
   expect(asked).toEqual([
-    { stopId: "13209", priority: "tap", id: expect.any(String) },
+    { stopId: "13209", priority: "tap", id: expect.any(Number) },
   ]);
-  expect(cancelled).toEqual([{ id: expect.any(String) }]);
+  expect(cancelled).toEqual([{ id: expect.any(Number) }]);
   expect(asked).toMatchObject(cancelled);
 });

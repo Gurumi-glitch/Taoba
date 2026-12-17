@@ -536,9 +536,9 @@ mod tests {
     }
 
     fn request_id() -> RequestId {
-        static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        static LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let id = LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        RequestId(id.to_string())
+        RequestId(id)
     }
 
     fn wait_s(app: &tauri::App<tauri::test::MockRuntime>, seconds: u64) {
@@ -4125,7 +4125,7 @@ mod tests {
         let poll_then_leave = async {
             rig.clock.sleep_s(1).await;
             let id = request_id();
-            let polled = poll_route(&rig, UNREAD_ROUTES[0], id.clone());
+            let polled = poll_route(&rig, UNREAD_ROUTES[0], id);
             rig.clock.sleep_s(1).await;
             leave_the_screen(&rig, id);
             rig.clock.sleep_until(MINUTE_SPENT_AT_0_FREES).await;
@@ -4145,7 +4145,7 @@ mod tests {
             rig.clock.sleep_s(1).await;
             let [left, kept] = [request_id(), request_id()];
             let polls = [
-                poll_route(&rig, UNREAD_ROUTES[0], left.clone()),
+                poll_route(&rig, UNREAD_ROUTES[0], left),
                 poll_route(&rig, UNREAD_ROUTES[1], kept),
             ];
             rig.clock.sleep_s(1).await;
@@ -4168,7 +4168,7 @@ mod tests {
         let app = app_for(&site);
         let id = request_id();
 
-        cancel(app.state(), id.clone());
+        cancel(app.state(), id);
         let group = RouteGroup(ROUTE_1.to_owned());
         let polled = route(
             app.state(),
@@ -4208,7 +4208,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let rig = Rig::slow(&dir).await;
         let id = request_id();
-        let opened = open_station(&rig, id.clone());
+        let opened = open_station(&rig, id);
         until_sent(&rig, STOP_ARRIVALS).await;
 
         leave_the_screen(&rig, id);
@@ -4226,7 +4226,7 @@ mod tests {
         let dir = TempDir::new().unwrap();
         let rig = Rig::slow(&dir).await;
         let [left, kept] = [request_id(), request_id()];
-        let leader = poll_route(&rig, UNREAD_ROUTES[0], left.clone());
+        let leader = poll_route(&rig, UNREAD_ROUTES[0], left);
         until_sent(&rig, ROUTE_LIVE).await;
         let app = rig.app.handle().clone();
         let group = RouteGroup(UNREAD_ROUTES[0].to_owned());
@@ -4251,7 +4251,7 @@ mod tests {
             rig.clock.sleep_s(1).await;
             let [left, kept] = [request_id(), request_id()];
             let polls = [
-                poll_route(&rig, UNREAD_ROUTES[0], left.clone()),
+                poll_route(&rig, UNREAD_ROUTES[0], left),
                 poll_route(&rig, UNREAD_ROUTES[0], kept),
             ];
             rig.clock.sleep_s(1).await;

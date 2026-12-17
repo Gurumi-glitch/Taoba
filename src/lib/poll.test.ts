@@ -393,9 +393,9 @@ test("stop() cancels the request still waiting, by the id it was sent with", asy
   poller.stop();
 
   expect(calls.asked).toEqual([
-    { group: "R1", priority: "tap", id: expect.any(String) },
+    { group: "R1", priority: "tap", id: expect.any(Number) },
   ]);
-  expect(calls.cancelled).toEqual([{ id: expect.any(String) }]);
+  expect(calls.cancelled).toEqual([{ id: expect.any(Number) }]);
   expect(calls.asked).toMatchObject(calls.cancelled);
 });
 

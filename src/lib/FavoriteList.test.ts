@@ -322,7 +322,7 @@ test("tapping a row opens it in place, with its bus for the map", async () => {
       direction: { routeId: "LHY30101" },
       stopId: "LHY30101-stop",
       priority: "tap",
-      id: expect.any(String),
+      id: expect.any(Number),
     },
   ]);
   expect(seen.bus?.buses.map((b) => b.chip)).toEqual(["1 · EAL-0573"]);
