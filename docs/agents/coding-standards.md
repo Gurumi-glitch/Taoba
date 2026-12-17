@@ -181,8 +181,10 @@ earlier Rust one. The reviewer checks the diff against this list.
 - Pointer capture taken on `pointerdown`, so Chromium sends the click to the
   capturing element and no tap lands. Capture once a move becomes a drag, and
   check taps in headless Chromium, since jsdom does not show this.
-- A per-gesture flag reset only on the path that may not run (a touch drag
-  ends with no click). Reset it on every `pointerdown`.
+- State reset or recorded only on a path that may not run: a per-gesture flag
+  reset on click, which a touch drag never sends, or a poller's failure count
+  kept only when it sets the next timer, which it skips while hidden. Update
+  it on the path every run takes, such as `pointerdown` or every answer.
 - A test that passes bindable props through a spread or a plain getter and
   setter object; the component never sees its writes. Use a `$state` props
   object in a `.svelte.test.ts` file, or the getter and setter in the literal
@@ -283,6 +285,11 @@ earlier Rust one. The reviewer checks the diff against this list.
 - A list drawn from a poller's last answer after its input emptied: the
   effect stopped polling when the last Station Favorite went, and its rows
   stayed. Draw only the answered items the current input still holds.
+- A shared cache that keeps an answer before the checks that can reject it,
+  so a retry inside the keep window gets the same rejected answer. Run the
+  checks every asker needs, such as a parse or an item count, before keeping.
+  Run a check only one asker needs, such as the Evidence panel's Stop lookup,
+  after the cache answers, and never let it drop or decide what is kept.
 
 ## Performance
 
