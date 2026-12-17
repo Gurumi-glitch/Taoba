@@ -155,8 +155,10 @@ earlier Rust one. The reviewer checks the diff against this list.
 - Data fetched once, or a user action gated by a fetch-once flag. The
   timetable, asked once per route, kept yesterday's times after midnight and
   a failure for good. Fetch with `pollCommand`, keyed on every input the data
-  depends on, such as the Taipei date, and add no retry beside it. Refresh
-  always fetches. Cached data only fills the screen until the fetch returns.
+  depends on, such as the Taipei date, and add no retry beside it. A list
+  asked once, such as the route list, goes through `fetchCommand`, which
+  retries a failure and stops at the first answer. Refresh always fetches.
+  Cached data only fills the screen until the fetch returns.
 - Follow-up work that runs only on the success path. When an action can change
   state before it fails, run the follow-up on the error path too.
 - A second way to close a view that skips the close function. Route every way
@@ -185,6 +187,10 @@ earlier Rust one. The reviewer checks the diff against this list.
   reset on click, which a touch drag never sends, or a poller's failure count
   kept only when it sets the next timer, which it skips while hidden. Update
   it on the path every run takes, such as `pointerdown` or every answer.
+- A pointer gesture's mark read by a click no pointer sent. The sheet's swipe
+  mark, left set by a touch drag, swallowed the next Enter on a sheet button.
+  Act on the mark only for clicks with `detail > 0`; a keyboard click has
+  `detail` 0.
 - A test that passes bindable props through a spread or a plain getter and
   setter object; the component never sees its writes. Use a `$state` props
   object in a `.svelte.test.ts` file, or the getter and setter in the literal
@@ -278,6 +284,10 @@ earlier Rust one. The reviewer checks the diff against this list.
   without looking for that decision. Before writing or following a line that
   changes existing behaviour, find the commit that set it (`git log -S`) and
   read its reason.
+- A wait on a timer that stops while the phone sleeps, fixed by waking it from
+  callers: the screen's poll sends nothing while one is in flight, so no
+  caller came after unlocking. Make the wait read the clock that counts
+  device sleep, in short steps, as `SystemClock::sleep_until` does.
 - A permit, slot or lock (a `Semaphore`, a request slot) held across a wait,
   so a higher-priority caller queued behind it inherits the holder's wait.
   Clippy rejects only Mutex and RwLock guards; share the work in flight as
