@@ -327,6 +327,16 @@ earlier Rust one. The reviewer checks the diff against this list.
   Keep every list a back returns to in App, and test the restore with a
   `scrollTop` stub that clamps while the rows are missing, since jsdom never
   clamps.
+- A permission request sent from two places at once. Tauri's Android
+  `PluginManager` keeps one `requestPermissionsCallback`, so the earlier
+  caller never gets an answer and its loading state stays forever (#201). Ask
+  through `askForLocation` in `src/lib/location.ts`, which shares the request
+  in flight. ESLint rejects `requestPermissions` anywhere else.
+- A plugin's cached permission state read as the phone's word. On Android,
+  Tauri's `checkPermissions` reports "denied" from a cache that only a request
+  writes, so a change in the system settings leaves it stale (#201). Before
+  acting on a cached "denied", ask Android once: it answers at once, with no
+  prompt, when the denial is real.
 
 ## Performance
 

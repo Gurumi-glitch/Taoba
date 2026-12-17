@@ -202,14 +202,17 @@ type Phone = {
   permission: Permission;
   answer?: Permission;
   coarse?: Permission;
+  coarseAnswer?: Permission;
   accuracy?: number;
   requestFails?: boolean;
   deviceOff?: boolean;
   settingsTurnOn?: boolean;
+  settingsHidesApp?: boolean;
 } | null;
 
 let sent: { cmd: string; args: unknown }[] = [];
 let fixGate: Promise<void> = Promise.resolve();
+let requestGate: Promise<void> = Promise.resolve();
 let fixAt: Point = RIDER;
 
 const EVIDENCE_T105: Evidence = {
@@ -302,7 +305,9 @@ function hasHandler(
 function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
   sent = [];
   let permission = phone?.permission;
+  let coarse = phone?.coarse;
   let deviceOff = phone?.deviceOff ?? false;
+  let requestsSent = 0;
   mockIPC((cmd, args) => {
     sent.push({ cmd, args });
     switch (cmd) {
@@ -373,13 +378,21 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
     if (!phone) throw new Error(`plugin geolocation not found`);
     const status = () => ({
       location: permission,
-      coarseLocation: phone.coarse ?? permission,
+      coarseLocation: coarse ?? permission,
     });
+    const answerOnlyTheLatestRequest = async (mine: number) => {
+      await requestGate;
+      if (mine !== requestsSent) return new Promise(() => {});
+      permission = phone.answer ?? permission;
+      coarse = phone.coarseAnswer ?? coarse;
+      return status();
+    };
     switch (cmd) {
       case "plugin:location-settings|is_location_enabled":
         return !deviceOff;
       case "plugin:location-settings|open_settings":
         if (phone.settingsTurnOn) deviceOff = false;
+        if (phone.settingsHidesApp) backgroundThenForeground();
         return undefined;
       case "plugin:geolocation|check_permissions":
         if (deviceOff) throw new Error("Location services are disabled.");
@@ -387,8 +400,7 @@ function backend(phone: Phone, found: Nearby = AROUND_STATION): void {
       case "plugin:geolocation|request_permissions":
         if (deviceOff) throw new Error("Location services are disabled.");
         if (phone.requestFails) throw new Error("permission request failed");
-        permission = phone.answer ?? permission;
-        return status();
+        return answerOnlyTheLatestRequest((requestsSent += 1));
       case "plugin:geolocation|get_current_position":
         return fixGate.then(() => ({
           timestamp: 0,
@@ -468,6 +480,7 @@ beforeEach(() => {
   routeLineFailure = null;
   stationAnswer = STATION_13209;
   fixGate = Promise.resolve();
+  requestGate = Promise.resolve();
   fixAt = RIDER;
   stationsAnswer = STATIONS;
   routesAnswer = ROUTES;
@@ -1361,6 +1374,7 @@ test("with location on and granted, 回到我的位置 moves the map to the ride
 test.each([
   { permission: "granted", asksAgain: 0 },
   { permission: "prompt-with-rationale", asksAgain: 1 },
+  { permission: "denied", asksAgain: 1 },
 ] satisfies { permission: Permission; asksAgain: number }[])(
   "device location turned on in settings ($permission): the tap goes on with no second dialog",
   async ({ permission, asksAgain }) => {
@@ -1402,6 +1416,94 @@ test("device location still off after settings: nothing more happens", async () 
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(asked(REQUEST)).toBe(false);
   expect(asked("plugin:geolocation|get_current_position")).toBe(false);
+});
+
+test("back from the location settings, Android is asked for the permission once and both the map and 附近 finish", async () => {
+  fakeGpu.missing = false;
+  onAndroid();
+  const answer = deferred();
+  requestGate = answer.promise;
+  backend({
+    permission: "prompt",
+    answer: "granted",
+    deviceOff: true,
+    settingsTurnOn: true,
+    settingsHidesApp: true,
+  });
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  await tapLocate();
+  const dialog = await screen.findByRole("dialog");
+  maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+  await fireEvent.click(
+    within(dialog).getByRole("button", { name: "開啟定位" }),
+  );
+  await waitFor(() => expect(asked(REQUEST)).toBe(true));
+  await new Promise((settle) => setTimeout(settle, 0));
+  answer.resolve();
+
+  await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+  await waitFor(() =>
+    expect(asks("nearby").at(-1)).toEqual({ at: RIDER, priority: "tap" }),
+  );
+  expect(asks(REQUEST)).toHaveLength(1);
+});
+
+test.each([
+  { given: "precise", answer: "granted", coarseAnswer: undefined },
+  { given: "approximate", answer: "denied", coarseAnswer: "granted" },
+] satisfies {
+  given: string;
+  answer: Permission;
+  coarseAnswer: Permission | undefined;
+}[])(
+  "a stale 'denied for good' is checked with Android first: $given location moves the map with no dialog",
+  async ({ answer, coarseAnswer }) => {
+    fakeGpu.missing = false;
+    onAndroid();
+    backend({ permission: "denied", answer, coarseAnswer });
+    render(App);
+    await screen.findByRole("link", { name: /大林延平路口/ });
+    maps.at(-1)?.jumpTo({ center: [121.2, 25], zoom: 16 });
+
+    await tapLocate();
+
+    await waitFor(() => expect(cameraCentre()).toEqual([RIDER.lon, RIDER.lat]));
+    expect(asks(REQUEST)).toEqual([{ permissions: ["location"] }]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  },
+);
+
+test("denied for good, Android answers at once and only then 開啟設定 shows", async () => {
+  onAndroid();
+  backend({ permission: "denied" });
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+
+  await tapLocate();
+
+  expect(
+    await screen.findByRole("dialog", { name: "手機設定關掉了位置權限" }),
+  ).toBeTruthy();
+  expect(asks(REQUEST)).toEqual([{ permissions: ["location"] }]);
+});
+
+test("after a stale 'denied for good', a fresh no closes quietly with no dialog", async () => {
+  fakeGpu.missing = false;
+  onAndroid();
+  backend({ permission: "denied", answer: "prompt-with-rationale" });
+  render(App);
+  await screen.findByRole("link", { name: /大林延平路口/ });
+  const before = cameraCentre();
+
+  await tapLocate();
+
+  await waitFor(() => expect(asks(REQUEST)).toHaveLength(1));
+  await new Promise((settle) => setTimeout(settle, 0));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(asked("plugin:geolocation|get_current_position")).toBe(false);
+  expect(cameraCentre()).toEqual(before);
 });
 
 test("a denial for good closes the dialog; only the next tap offers 開啟設定", async () => {

@@ -30,7 +30,8 @@ results, in a route view or while a Station is open.
   opens Android's location switch page) or the app may still ask (開啟定位
   shows Android's permission prompt); 開啟精確位置 once a visit with only
   an approximate location; 手機設定關掉了位置權限 with 開啟設定 once
-  Android will not ask again. 取消, Esc, back and a tap outside close it.
+  Android will not ask again. Location allowed again in Android's settings
+  moves the map with no dialog. 取消, Esc, back and a tap outside close it.
 
 ## How to get to it (user POV)
 

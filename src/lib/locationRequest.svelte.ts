@@ -26,7 +26,8 @@ export class LocationRequest {
 
   async #tap(button: HTMLElement): Promise<boolean> {
     const need = await needNow();
-    if (need === null) return true;
+    if (need === "ready") return true;
+    if (need === "declined") return false;
     if (need === "coarse" && this.#coarseAsked) return true;
     if (need === "coarse") this.#coarseAsked = true;
     return (await this.#ask({ need, button })) && grant(need);
