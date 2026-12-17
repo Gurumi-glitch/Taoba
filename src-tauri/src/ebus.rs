@@ -278,12 +278,7 @@ impl Client {
         })
     }
 
-    pub async fn route_live<T>(
-        &self,
-        group: &RouteGroup,
-        purpose: Purpose,
-        read: impl FnOnce(Route) -> Result<T, Error>,
-    ) -> Result<T, Error> {
+    pub async fn route_live(&self, group: &RouteGroup, purpose: Purpose) -> Result<Route, Error> {
         let body = RouteLiveRequest {
             route_ids: group,
             with_shape: false,
@@ -294,7 +289,7 @@ impl Client {
                 Error::FormatChanged
             })?;
             route.age_s = raw.age_s;
-            read(route)
+            Ok(route)
         };
         self.ask(purpose, ROUTE_LIVE, &body, read).await
     }

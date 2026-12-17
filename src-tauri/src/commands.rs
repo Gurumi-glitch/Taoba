@@ -259,7 +259,7 @@ pub async fn route(
     group: RouteGroup,
     priority: Priority,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group, priority.into(), Ok).await?;
+    let mut route = ebus.route_live(&group, priority.into()).await?;
     checks.check(&mut route);
     trip_changes.apply_to_route(&ebus, &mut route).await;
     Ok(route)
@@ -271,7 +271,7 @@ pub async fn check_route(
     checks: tauri::State<'_, Checks>,
     group: RouteGroup,
 ) -> Result<Route, CommandError> {
-    let mut route = ebus.route_live(&group, Purpose::CrossCheck, Ok).await?;
+    let mut route = ebus.route_live(&group, Purpose::CrossCheck).await?;
     checks.check(&mut route);
     Ok(route)
 }
@@ -285,20 +285,18 @@ pub async fn evidence(
     stop_id: StopId,
     priority: Priority,
 ) -> Result<Evidence, CommandError> {
-    let read = |mut route: Route| {
-        checks.check(&mut route);
-        checks
-            .evidence(&route, &direction, &stop_id)
-            .ok_or_else(|| {
-                tracing::warn!(
-                    "routeLive: {} has no Stop {}",
-                    direction.route_id.0,
-                    stop_id.0
-                );
-                ebus::Error::FormatChanged
-            })
-    };
-    Ok(ebus.route_live(&group, priority.into(), read).await?)
+    let mut route = ebus.route_live(&group, priority.into()).await?;
+    checks.check(&mut route);
+    checks
+        .evidence(&route, &direction, &stop_id)
+        .ok_or_else(|| {
+            tracing::warn!(
+                "routeLive: {} has no Stop {}",
+                direction.route_id.0,
+                stop_id.0
+            );
+            ebus::Error::FormatChanged.into()
+        })
 }
 
 #[tauri::command]
@@ -848,6 +846,13 @@ mod tests {
         stop_id: &str,
     ) -> Result<Value, Value> {
         wait_s(app, 20);
+        evidence_at_once(app, stop_id).await
+    }
+
+    async fn evidence_at_once(
+        app: &tauri::App<tauri::test::MockRuntime>,
+        stop_id: &str,
+    ) -> Result<Value, Value> {
         let result = evidence(
             app.state(),
             app.state(),
@@ -945,31 +950,35 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn evidence_for_a_stop_the_route_lacks_is_asked_again_at_once() {
+    async fn a_route_answer_lacking_the_evidence_stop_is_still_kept_for_the_route() {
         let site = fake_site().await;
         let app = app_for(&site);
         answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
-        let ask = || {
-            let group = RouteGroup(ROUTE_1.to_owned());
-            let stop = StopId("13209".to_owned());
-            evidence(
-                app.state(),
-                app.state(),
-                group,
-                whole("LHY30101"),
-                stop,
-                TAP,
-            )
-        };
+        let group = RouteGroup(ROUTE_1.to_owned());
 
-        let first = to_ui(ask().await);
-        let again = to_ui(ask().await);
+        let lacking = evidence_at_once(&app, "13209").await;
+        let shown = route(app.state(), app.state(), app.state(), group, TAP).await;
+        let checked = run_check_route(&app, ROUTE_1).await;
+
+        assert_eq!(lacking, Err(format_changed()));
+        assert!(shown.is_ok() && checked.is_ok());
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
+    }
+
+    #[tokio::test]
+    async fn evidence_for_a_stop_the_route_lacks_is_not_asked_again_within_20_s() {
+        let site = fake_site().await;
+        let app = app_for(&site);
+        answer_route(&site, &route_1_at("2026-12-10T16:40:14", |_| {})).await;
+
+        let first = evidence_at_once(&app, "13209").await;
+        let again = evidence_at_once(&app, "13209").await;
 
         assert_eq!(
             [first, again],
             [Err(format_changed()), Err(format_changed())]
         );
-        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 2);
+        assert_eq!(requests_to(&site, ROUTE_LIVE).await, 1);
     }
 
     #[tokio::test]
